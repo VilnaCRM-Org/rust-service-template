@@ -14,7 +14,7 @@
 | `research.md` | 115 | `25986fa711e276a3` |
 | `product-brief.md` | 67 | `804a3ef53241a079` |
 | `prd.md` | 135 | `21227382464e97f2` |
-| `architecture.md` | 244 | `de8dc3d2e6ecc2ef` |
+| `architecture.md` | 244 | `a9b0c11d75242335` |
 | `epics.md` | 467 | `02c69dca7de204a8` |
 | `implementation-readiness.md` | 87 | `1f05f19118c8ea3f` |
 | `run-summary.md` | (this file) | (in the commit) |
@@ -125,7 +125,7 @@ Twelve review comments were checked against the bundle and the repository. All t
 
 | Comment id | File | Verdict | What changed |
 | --- | --- | --- | --- |
-| 4817928400 | `architecture.md` | VALID | Constraint on protected files now names the edits of Story 12.1 as section 11 lists them (removal of the AWS entries of `architecture.toml`; removals and added rows in the Bats files on the base ref) next to the additions of Story 12.0. |
+| 4817928400 | `architecture.md` | VALID | Constraint on protected files now names the edits of Story 12.1 as section 11 lists them (removal of the AWS entries of `architecture.toml`; the AWS bans in `deny.toml`; removals and added rows in the Bats files on the base ref) next to the additions of Story 12.0. Round 2 (reply 4817981555): section 11 now assigns the `deny.toml` AWS bans to Story 12.1, matching T12.0.1 and T12.0.2, and the rule permits them. |
 | 4817928403 | `architecture.md` | VALID | The relay claims, publishes, marks and commits one row per transaction, so a crash repeats one row; `RST-FR-18`, the Story 12.8 criteria and T12.8.3 use a batch of more than one row in the forced-crash test. |
 | 4817928408 | `architecture.md` | VALID | Section 10 and Story 12.6 (criterion, T12.6.4) add the one-time provisioning of the service-owned files from a checkout of the template at the synced commit, without overwriting. `Chart.lock` and `vilna-service.digest` leave the ignore list and are synced with `Chart.yaml`, whose chart name is now the neutral `service` (the service name is a value in `values.yaml`); a new Story 12.6 criterion and T12.6.2 cover a `vilna-service` bump through sync. The neutral name is published under the repository name by `service-publish.yml` (external-contracts row, Story 12.5 criterion, AD-21 with its fallback); object names derive from `service.name` (Story 12.4 criterion, T12.4.8). |
 | 4817928410 | `epics.md` | VALID | T12.1.8 adds `docs/make-targets.md` to the allow-list and requires a negative fixture with `AWS_REGION` in service configuration; `RST-FR-7` aligned. |

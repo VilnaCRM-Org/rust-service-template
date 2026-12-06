@@ -17,7 +17,7 @@ Issue #13 (E12) with the template slices of E6 and E24. Current state and target
 When the rust-backend-sdlc:rust-implementer agent is available, independent stories may run as parallel subagents under the DB rule; otherwise implement stories sequentially under the same DB rule.
 DB rule: parallel agents run only the DB-free targets `make.format` (make format), `make.lint_code` (make lint-code), `make.unit_tests` (make unit-tests), `make.architecture` (make architecture) and `make.complexity` (make complexity); one serialized verify step at a time runs the DB-backed targets `make.setup_test_db` (make setup-test-db), `make.integration_tests` (make integration-tests), `make.tests_with_coverage` (make tests-with-coverage), `make.e2e_tests` (make e2e-tests) and `make.sqlx_prepare` (make sqlx-prepare). A target that reads not available is skipped and reported.
 
-- Protected files (`protected-config.toml`) change only under the label `approved-config-change`: the additions in Story 12.0 and the edits that section 11 assigns to Story 12.1 (removal of the AWS entries of `architecture.toml`; removals and added rows in the Bats files on the base ref); a story that needs any other protected edit stops and escalates, never edits it.
+- Protected files (`protected-config.toml`) change only under the label `approved-config-change`: the additions in Story 12.0 and the edits that section 11 assigns to Story 12.1 (removal of the AWS entries of `architecture.toml`; the AWS bans in `deny.toml`; removals and added rows in the Bats files on the base ref); a story that needs any other protected edit stops and escalates, never edits it.
 - Domain crates stay framework-free: krafka, serde and tokio live in infrastructure or application only; run `make architecture` after every crate change.
 - Regenerate the contract snapshots in the story that changes a route; `/metrics` and `/ping` never appear in them.
 - Never write `#[allow]`; use `#[expect]` with a reason where the lint policy permits it; never lower a threshold, a coverage floor or a load budget.
@@ -181,7 +181,7 @@ Rule (a) of `scripts/check-invariants.sh` conflicts with the reusable-workflow c
 | File | Change | Why | Story |
 | --- | --- | --- | --- |
 | `architecture.toml` | allow-lists as in section 4 | AWS out; krafka, serde, serde_json, tokio (infrastructure), serde_json (application), jsonschema in | 12.0 (additions), 12.1 (removals) |
-| `deny.toml` | ban `aws-config`, `aws-sdk-*`, `aws-smithy-*`; licence entries for new crates if the policy lacks them | RST-FR-7 | 12.0 |
+| `deny.toml` | ban `aws-config`, `aws-sdk-*`, `aws-smithy-*`; licence entries for new crates if the policy lacks them | RST-FR-7 | 12.0 (licence entries), 12.1 (AWS bans) |
 | `make/tool-versions.mk` | tool images with tag and digest for helm, helm-unittest, kubeconform; `AWS_CLI_IMAGE` kept for the EC2 runner | RST-FR-37 | 12.0 |
 | `.yamllint.yml`, `.prettierignore` | ignore `deploy/chart/templates/**` | Go-template YAML, FR-43 | 12.0 |
 | `scripts/check-invariants.sh` | accept the bootstrap reusable-workflow ref `@refs/heads/main` for `uses:` of `VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/*`; accept a job with `uses:` and no `timeout-minutes`; accept the write scopes `service-promote.yml` declares for the promote job of a workflow no pull request starts, unless that job can be named `sync` | org decision, strategy 3.10 | 12.0 |
