@@ -13,13 +13,13 @@
 | --- | --- | --- |
 | `research.md` | 115 | `25986fa711e276a3` |
 | `product-brief.md` | 67 | `804a3ef53241a079` |
-| `prd.md` | 135 | `62eb1d23fa7926fc` |
-| `architecture.md` | 244 | `3224fbe419f85e3b` |
-| `epics.md` | 471 | `e1419f1e942058d7` |
-| `implementation-readiness.md` | 87 | `82f46a512272e62d` |
+| `prd.md` | 135 | `0fd55a94537006b6` |
+| `architecture.md` | 247 | `63df0481f9659b2a` |
+| `epics.md` | 480 | `c32ce257d1bcd7a6` |
+| `implementation-readiness.md` | 87 | `ba2a6182573b4107` |
 | `run-summary.md` | (this file) | (in the commit) |
 
-Hashes recomputed after review round 2 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
+Hashes recomputed after review round 3 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
@@ -29,8 +29,8 @@ Hashes recomputed after review round 2 of the pull request. The hash of this fil
 | Non-functional requirements | 16 (`RST-NFR-1` to `RST-NFR-16`) |
 | Epics | 3 (6, 12, 24) |
 | Stories | 14 (6.1, 6.2, 12.0 to 12.10, 24.3) |
-| Tasks | 87 |
-| Acceptance criteria | 97 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2) |
+| Tasks | 88 |
+| Acceptance criteria | 105 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2; one added to Story 12.2 and seven to Story 12.8 in review round 3) |
 | Decisions | 21 (AD-1 to AD-21) |
 | Assumptions recorded | 9 in `research.md`, plus the per-story assumptions in `epics.md` |
 
@@ -151,3 +151,13 @@ Six review comments were checked against the bundle and the repository, and a se
 | 4819101776 | `epics.md` | VALID | `outbox_pending_events` is registered whenever `OUTBOX_ENABLED=true`, independent of the relay switch, and refreshed by its own small task; `architecture.md` (outbox paragraph and metrics table), `prd.md` (`RST-FR-23`), T12.8.5 and the criterion at the end of Story 12.8 aligned. |
 | 4819101784 | `implementation-readiness.md` | VALID | Story 12.1 depends on 12.0 (0.5 day) and 6.1 (1 day); 6.1 is the longer prerequisite, so the critical path starts with 6.1. |
 | 4819101789 | `implementation-readiness.md` | VALID | The 19 days include 1.5 days for Stories 6.1 and 6.2, which the 16-day org baseline does not; both texts state it and give 17.5 days for matching scope. |
+
+## Review round 3 (PR #14)
+
+Three review points were checked against the bundle. All were valid. Added: eight criteria (one in Story 12.2, seven in Story 12.8; 105 criteria in all) and one task (T12.8.7; 88 tasks in all). No decision changed.
+
+| Point | File | Verdict | What changed |
+| --- | --- | --- | --- |
+| Oversized event blocks its aggregate (major) | `prd.md` RST-FR-17, RST-FR-18; `architecture.md` section 6; Stories 12.2 and 12.8 | VALID | The 64 KiB check lived only in the publisher, so an event could commit with its aggregate and then block every later row of that aggregate. `PgOutbox::append` now calls the same encoding function as the publisher (so `audience` and the `traceparent` value count) and returns a typed error before the caller's transaction commits. A broker-level failure (no connection, timeout, no leader, not enough replicas, a topic authorization or unknown-topic error, broker reported failing; the configuration errors are also logged at ERROR, because every event goes to the one configured topic and the error hits every row) ends the cycle without touching the row and never counts toward parking, so events committed during an outage are delivered when the broker returns; only row-attributable failures count. A row the relay still cannot publish is parked: `attempts`, `last_error`, `failed_at` and `resolution` columns, `OUTBOX_RELAY_MAX_ATTEMPTS` (default 10), the counter `outbox_unpublishable_events_total`, the gauge `outbox_unpublishable_events` as alert source (alert rule requested from bootstrap, section 14), an ERROR log line. A parked row keeps blocking its aggregate; other aggregates continue; the runbook offers republish after the fix or an audited skip (a skipped row carries `published_at`, so only `resolution` marks it, and pruning must keep or export such rows). One Story 12.2 criterion (the limit is the same in both paths) and five Story 12.8 criteria (append rejection with rollback, permanent rejection, bounded transient attempts, blocking scope, runbook resolution); T12.2.4, T12.8.1, T12.8.3, T12.8.5, T12.8.6 updated and T12.8.7 added. |
+| No-deadlock claim too wide (minor) | `architecture.md` section 6; Story 12.8 | VALID | The claim is limited to transactions whose only locks are the advisory locks of `append`. The schedule in which a transaction that also holds aggregate-row locks is chosen as a deadlock victim (SQLSTATE `40P01`) is stated, with the rule that the caller retries the whole transaction; a new Story 12.8 criterion tests it and the existing criterion is narrowed. |
+| Service identity of a renamed fork (minor) | `architecture.md` section 3; Story 12.4 | VALID | Precedence: `SERVICE_REPOSITORY`, then an `upstream` remote, then `origin`, then the last segment of `GITHUB_REPOSITORY`; the failure message names all four. The Story 12.4 criterion and T12.4.4 (Bats case per source) updated; `SERVICE_REPOSITORY` is a Make and CI variable documented in `docs/make-targets.md`, and `docs/new-service.md` tells a service whose `upstream` points at the template to set it. |

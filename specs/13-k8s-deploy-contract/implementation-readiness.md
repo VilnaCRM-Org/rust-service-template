@@ -52,7 +52,7 @@ Counts: BLOCKING 0; MAJOR 7 (7 fixed); MINOR 16 (13 fixed, 3 accepted).
 | --- | --- |
 | Every RST-FR (45) and RST-NFR (16) is named in the `Implements` line of at least one story | pass (script) |
 | Every RST requirement names the org FR or NFR it refines, and the cited org rows say what the bundle claims | pass (R-21 accepted) |
-| Every story has one `Implements`, one `Depends on`, one `**Acceptance Criteria:**` block, every criterion a Given, a When and a Then | pass: 14 stories, 97 criteria |
+| Every story has one `Implements`, one `Depends on`, one `**Acceptance Criteria:**` block, every criterion a Given, a When and a Then | pass: 14 stories, 105 criteria |
 | Dependencies are acyclic; every dependency is an earlier story except 6.2 on 12.0 (the human-only protected request, which has no dependencies) | pass: 6.1, 6.2, 12.0 to 12.10, 24.3 |
 | Every org story of E12 (S12.1 to S12.6) and the template slices of S6.1 to S6.3 and S24.3 have a repository story | pass (map in `epics.md`) |
 | Nothing contradicts the org strategy (PostgreSQL 19 on CloudNativePG, Kafka 4 KRaft instead of SQS, `vilna-service`, Argo Rollouts, cosign, `deploy/prod` promotion) | pass after R-05 and R-07 |
