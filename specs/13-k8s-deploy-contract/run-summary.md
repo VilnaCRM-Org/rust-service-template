@@ -5,7 +5,7 @@
 - Org source of truth (read, not changed): `specs/issue-307-k8s-native-platform/` (`migration-strategy.md`, `product-brief.md`, `prd.md`, `architecture.md`, `epics.md`, `research.md`) in VilnaCRM-Org/bootstrap-infrastructure#311. `implementation-readiness-report.md` of that folder did not exist yet when this bundle was written.
 - Scope: planning only. No production code, test, configuration or protected file changed; the only new files are the seven below.
 - Branch: `claude/vilnacrm-sdlc-orchestrator-xcu1qj`, created from `main` before this run with no commit beyond it; reused.
-- Commit convention: `type(#13): subject`. The bundle commit `docs(#13): plan the Kubernetes deploy contract of the Rust template` was amended after the independent review (same subject); its trailer is `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01D9nsiYp2n5xYFmrity1EXs`. The amended commit is local and not pushed.
+- Commit convention: `type(#13): subject`. The bundle commit `docs(#13): plan the Kubernetes deploy contract of the Rust template` was amended after the independent review (same subject); it carries the session's attribution trailers. The amended commit is local and not pushed.
 
 ## Artifacts
 
@@ -45,7 +45,7 @@ Hashes recomputed after the independent review. The hash of this file is not lis
 | Architecture (`create-architecture`) | the worker | `architecture.md`, 20 decisions, protected-configuration impact table |
 | Epics (`create-epics-stories`) | the worker | `epics.md`, 14 stories |
 | Readiness (`implementation-readiness`) | the worker (author's cross-check) | first `implementation-readiness.md`, `Verdict: ready` with conditions F-02 to F-09 |
-| Readiness: independent review | an independent Claude Opus 5.5 subagent that did not write the bundle | done: 23 findings (BLOCKING 0, MAJOR 7 fixed, MINOR 13 fixed and 3 accepted); fixes applied to `research.md`, `prd.md`, `architecture.md`, `epics.md`; `implementation-readiness.md` rewritten; `Verdict: ready`, review verdict READY WITH CONDITIONS, conditions C-1 to C-10 |
+| Readiness: independent review | an independent reviewer subagent that did not write the bundle | done: 23 findings (BLOCKING 0, MAJOR 7 fixed, MINOR 13 fixed and 3 accepted); fixes applied to `research.md`, `prd.md`, `architecture.md`, `epics.md`; `implementation-readiness.md` rewritten; `Verdict: ready`, review verdict READY WITH CONDITIONS, conditions C-1 to C-10 |
 
 Self-check rounds used: 1 of 5 (every check of the plugin skill's `## Verification` passed on the first full run, after two edits made during writing: a wrong cross-reference in `research.md` and a vague requirement text in `prd.md`; one markdown fix to `research.md` after the lint run, see Commands). The independent review ran the same checks again after its fixes: round 2 of 5, every check passed.
 

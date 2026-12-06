@@ -8,7 +8,7 @@ Review verdict: READY WITH CONDITIONS. No finding is left unresolved: every BLOC
 
 ## 1. Reviewer and method
 
-- Reviewer: an independent Claude Opus 5.5 subagent that did not write the bundle, run by the orchestrator of the SDLC session. It replaces the author's own cross-check that this file held before.
+- Reviewer: an independent reviewer subagent that did not write the bundle, run by the orchestrator of the SDLC session. It replaces the author's own cross-check that this file held before.
 - Inputs read in full: the seven files of the bundle; the org plan `specs/issue-307-k8s-native-platform/` of bootstrap-infrastructure (`migration-strategy.md` sections 3.9, 3.10, 4.2 to 4.4; `prd.md` FR and NFR rows that the bundle cites; `architecture.md` ADR-22; `epics.md` E12 and S24.3; `implementation-readiness-report.md`); the repository skill `.claude/skills/bmad-autonomous-planning/SKILL.md` and the plugin skill `rust-backend-sdlc/skills/bmad-autonomous-planning/SKILL.md`.
 - Code checked against the claims: `Dockerfile`, the four compose files, `.env`, `.devcontainer/devcontainer.json`, `.github/dependabot.yml`, `.github/workflows/`, `Makefile`, `make/gates.mk`, `make/tool-versions.mk`, `protected-config.toml`, `architecture.toml`, `deny.toml`, `scripts/check-invariants.sh` (rules (a), (d), (e)), `.templatesyncignore`, the crates named in the tasks, `features/health_check.feature`, `tests/e2e/world.rs`, `tests/CLI/bats/`, `docs/`, and the notification-service krafka pin and `KAFKA_*` names.
 - Scripted checks: requirement coverage, Given/When/Then shape of every criterion, dependency order, the plugin skill's `## Verification` commands, the readiness pattern, `markdownlint-cli2`.
