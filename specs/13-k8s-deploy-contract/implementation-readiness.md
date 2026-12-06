@@ -52,7 +52,7 @@ Counts: BLOCKING 0; MAJOR 7 (7 fixed); MINOR 16 (13 fixed, 3 accepted).
 | --- | --- |
 | Every RST-FR (45) and RST-NFR (16) is named in the `Implements` line of at least one story | pass (script) |
 | Every RST requirement names the org FR or NFR it refines, and the cited org rows say what the bundle claims | pass (R-21 accepted) |
-| Every story has one `Implements`, one `Depends on`, one `**Acceptance Criteria:**` block, every criterion a Given, a When and a Then | pass: 14 stories, 93 criteria |
+| Every story has one `Implements`, one `Depends on`, one `**Acceptance Criteria:**` block, every criterion a Given, a When and a Then | pass: 14 stories, 97 criteria |
 | Dependencies are acyclic; every dependency is an earlier story except 6.2 on 12.0 (the human-only protected request, which has no dependencies) | pass: 6.1, 6.2, 12.0 to 12.10, 24.3 |
 | Every org story of E12 (S12.1 to S12.6) and the template slices of S6.1 to S6.3 and S24.3 have a repository story | pass (map in `epics.md`) |
 | Nothing contradicts the org strategy (PostgreSQL 19 on CloudNativePG, Kafka 4 KRaft instead of SQS, `vilna-service`, Argo Rollouts, cosign, `deploy/prod` promotion) | pass after R-05 and R-07 |
@@ -61,7 +61,7 @@ Counts: BLOCKING 0; MAJOR 7 (7 fixed); MINOR 16 (13 fixed, 3 accepted).
 
 ## 4. Dependency order and critical path
 
-After review round 1 of the pull request: 6.1 and 12.0 can start at once; 6.2 follows both; 12.1 follows both; after 12.1, Stories 12.2, 12.3 (also after 6.1), 12.9 and 12.10 can run in parallel under the DB rule; 12.4 follows 12.2 and 12.3; 12.7 and 12.8 follow 12.2 and 12.4. Critical path: 12.0, 12.1, then 12.2 and 12.3 in parallel, 12.4, 12.5, then 12.6 and 24.3 in parallel (24.3 also needs 6.1). Starting 12.0 to 12.3, 12.9 and 12.10 before the org's P2 is an acceleration, consistent with the issue's criterion that api-gateway-service receives the SQS-free template before P2, and needs none of the hard external stories; 12.4, 12.7 and 12.8 wait for the library chart (C-1).
+After review round 1 of the pull request: 6.1 and 12.0 can start at once; 6.2 follows both; 12.1 follows both; after 12.1, Stories 12.2, 12.3 (also after 6.1), 12.9 and 12.10 can run in parallel under the DB rule; 12.4 follows 12.2 and 12.3; 12.7 and 12.8 follow 12.2 and 12.4. Critical path: 6.1 (1 day, longer than 12.0's half day, and a prerequisite of 12.1 together with it), 12.1, then 12.2 and 12.3 in parallel, 12.4, 12.5, then 12.6 and 24.3 in parallel (24.3 also needs 6.1). Starting 12.0 to 12.3, 12.9 and 12.10 before the org's P2 is an acceleration, consistent with the issue's criterion that api-gateway-service receives the SQS-free template before P2, and needs none of the hard external stories; 12.4, 12.7 and 12.8 wait for the library chart (C-1).
 
 ## 5. Conditions (accepted, each with an owner and a gate)
 
@@ -69,7 +69,7 @@ After review round 1 of the pull request: 6.1 and 12.0 can start at once; 6.2 fo
 | --- | --- | --- | --- |
 | C-1 (was F-02) | Library chart `vilna-service` published with a known digest (S7.11) | bootstrap-infrastructure | Story 12.4 starts only after it |
 | C-2 (was F-03) | Gateway route-set format final (S16.7) | api-gateway-service | contract lint of `service-ci.yml` in 12.4 and 12.5 |
-| C-3 (was F-04) | Signatures and permissions of `service-publish.yml`, `service-promote.yml`, `service-ci.yml` merged (S6.1 to S6.3, S8.3) | bootstrap-infrastructure | Stories 6.2 and 12.5 stop and record a blocker if absent |
+| C-3 (was F-04) | Signatures and permissions of `service-publish.yml`, `service-promote.yml`, `service-ci.yml` merged (S6.1 to S6.3, S8.3); the release PR creates `release.yaml` when it is absent (Story 12.6) | bootstrap-infrastructure | Stories 6.2 and 12.5 stop and record a blocker if absent |
 | C-4 (was F-05) | krafka 0.32.0 supports SCRAM-SHA-512 over TLS with a custom CA, headers and a metadata hook | Story 12.2 spike | first task of 12.2; fallback recorded |
 | C-5 (was F-06) | First-sync behaviour of the sync action and the downstream ignore file | Story 12.6 | sandbox evidence |
 | C-6 (was F-07) | `ubuntu-24.04-arm` runners available to the repository | Story 24.3 | first run |
@@ -80,7 +80,7 @@ After review round 1 of the pull request: 6.1 and 12.0 can start at once; 6.2 fo
 
 ## 6. Risks that remain (not findings)
 
-RK-1 to RK-8 of `research.md` stand. The largest schedule effects are RK-2 (maintainer approval of protected changes, C-7) and RK-1 (library chart, C-1). Capacity: 19 planned engineer-days against 16 in the org plan for the same scope.
+RK-1 to RK-8 of `research.md` stand. The largest schedule effects are RK-2 (maintainer approval of protected changes, C-7) and RK-1 (library chart, C-1). Capacity: 19 planned engineer-days include 1.5 days for Stories 6.1 and 6.2 (the template slices of E6), which the org baseline of 16 days (the six stories of E12 plus S24.3) does not contain; for matching scope the plan is 17.5 days against 16, the difference being the split-out work and the repository additions named in `epics.md`.
 
 ## 7. What was not verified
 

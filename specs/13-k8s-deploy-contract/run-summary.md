@@ -13,13 +13,13 @@
 | --- | --- | --- |
 | `research.md` | 115 | `25986fa711e276a3` |
 | `product-brief.md` | 67 | `804a3ef53241a079` |
-| `prd.md` | 135 | `21227382464e97f2` |
-| `architecture.md` | 244 | `a9b0c11d75242335` |
-| `epics.md` | 467 | `02c69dca7de204a8` |
-| `implementation-readiness.md` | 87 | `1f05f19118c8ea3f` |
+| `prd.md` | 135 | `62eb1d23fa7926fc` |
+| `architecture.md` | 244 | `3224fbe419f85e3b` |
+| `epics.md` | 471 | `e1419f1e942058d7` |
+| `implementation-readiness.md` | 87 | `82f46a512272e62d` |
 | `run-summary.md` | (this file) | (in the commit) |
 
-Hashes recomputed after review round 1 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
+Hashes recomputed after review round 2 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
@@ -30,7 +30,7 @@ Hashes recomputed after review round 1 of the pull request. The hash of this fil
 | Epics | 3 (6, 12, 24) |
 | Stories | 14 (6.1, 6.2, 12.0 to 12.10, 24.3) |
 | Tasks | 87 |
-| Acceptance criteria | 93 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request) |
+| Acceptance criteria | 97 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2) |
 | Decisions | 21 (AD-1 to AD-21) |
 | Assumptions recorded | 9 in `research.md`, plus the per-story assumptions in `epics.md` |
 
@@ -137,3 +137,17 @@ Twelve review comments were checked against the bundle and the repository. All t
 | 4817928443 | `implementation-readiness.md` | VALID | Story 12.5 criterion, T12.5.2 and T12.5.6 require documenting `DEPLOY_ENABLED=true`; C-10 states the effect of leaving it unset. |
 | 4817928446 | `implementation-readiness.md` | VALID | The per-story estimates total 19, not 19.5; corrected in `epics.md` and section 6 of `implementation-readiness.md`. |
 | 4817928452 | `prd.md` | VALID | `RST-FR-26`, the architecture, Story 12.4 criterion, T12.4.1, T12.4.2, T12.4.4 and the sync ownership (synced with `Chart.yaml`) record and verify the OCI artifact digest in `deploy/chart/vilna-service.digest`, apart from `Chart.lock`. |
+
+## Review round 2 (PR #14)
+
+Six review comments were checked against the bundle and the repository, and a seventh point raised on the outbox comment was added to the first of them. All were valid. Added or changed: four criteria (three in Story 12.8, one in Story 12.6; 97 criteria in all), no decision, no task added or removed (87 tasks).
+
+| Comment id | File | Verdict | What changed |
+| --- | --- | --- | --- |
+| 4819101764 | `architecture.md` | VALID | `.devcontainer/devcontainer.json` mounts the checkout at `/app` (`workspaceMount`, `workspaceFolder`), so a name taken from the checkout directory is `app` there. `validate-chart` now compares the service name with the repository name from the `origin` remote URL (or the last segment of `GITHUB_REPOSITORY` without a remote; with neither, the target fails naming both sources); the Story 12.4 criterion matches. |
+| 4819101769 | `architecture.md` | VALID | No outbox exists in the code yet (only the design in `docs/extension-seams.md`), so there is no schema to reuse. The table gains `seq bigint generated always as identity`; the claim orders by `seq` and the earlier-row check compares `seq` of the same aggregate; the index is `(aggregate_id, seq)` on the unpublished rows. `prd.md` (`RST-FR-18`), T12.8.1 and T12.8.3 aligned; a second partial index `(seq)` serves the claim; a Story 12.8 criterion covers equal `created_at`. |
+| 4819101769 (added point) | `architecture.md` | VALID | The earlier-row check sees only committed rows. `PgOutbox::append` now takes a transaction-scoped advisory lock keyed by `aggregate_id` as its first statement, so writers of one aggregate are serialised until commit and, because `seq` is assigned after the lock is held, commit order equals `seq` order for the aggregate. A Story 12.8 criterion covers the wait; `RST-FR-18` and T12.8.3 state it. Appends take all entries of a transaction in one call and lock the distinct keys in ascending order, so two multi-aggregate transactions cannot deadlock (Story 12.8 criterion). |
+| 4819101773 | `architecture.md` | VALID | `release.yaml` leaves the human provisioning pull request. The independent review found that no step makes the App open a special pull request, so the existing path is used: the first `service-publish.yml` run's release pull request creates the file (App-authored, changes only that file, so the rule already admits it); until it merges, a missing file counts as the null placeholder for `validate-chart` and the values schema. `prd.md` (`RST-FR-33`), section 10, T12.6.4 and the Story 12.6 criterion (testable: passes `validate-chart` without the file; the release pull request adds it and passes the rule) updated. |
+| 4819101776 | `epics.md` | VALID | `outbox_pending_events` is registered whenever `OUTBOX_ENABLED=true`, independent of the relay switch, and refreshed by its own small task; `architecture.md` (outbox paragraph and metrics table), `prd.md` (`RST-FR-23`), T12.8.5 and the criterion at the end of Story 12.8 aligned. |
+| 4819101784 | `implementation-readiness.md` | VALID | Story 12.1 depends on 12.0 (0.5 day) and 6.1 (1 day); 6.1 is the longer prerequisite, so the critical path starts with 6.1. |
+| 4819101789 | `implementation-readiness.md` | VALID | The 19 days include 1.5 days for Stories 6.1 and 6.2, which the 16-day org baseline does not; both texts state it and give 17.5 days for matching scope. |
