@@ -91,7 +91,7 @@ Read for precedent only; no file there is changed by this bundle.
 >
 > Assumption: Kafka is optional at run time. With `KAFKA_BOOTSTRAP_SERVERS` unset the service uses only the in-process bus and registers no broker probe; with it set, the publisher and the probe are wired. A deployed service gets the variable from chart values. Rationale: S12.1 requires a start with no external variable beyond the database, and a service may publish nothing.
 >
-> Assumption: the outbox is an opt-in seam (issue #7). The table, the writer port and the relay ship; the relay runs only with `OUTBOX_RELAY_ENABLED=true`, and the example context shows the transactional write in a test.
+> Assumption: the outbox is an opt-in seam (issue #7). The table, the writer port and the relay ship; appends happen only with `OUTBOX_ENABLED=true`, the relay runs only with `OUTBOX_RELAY_ENABLED=true`, and the example context shows the transactional write in a test.
 >
 > Assumption: the envelope schema and fixtures are vendored under `contracts/event-envelope/` with the source commit of bootstrap-infrastructure recorded; the authoritative copy is bootstrap's (S5.2). Drift is a documented update step, not a network fetch in tests.
 >

@@ -11,15 +11,15 @@
 
 | File | Lines | sha256 (first 16 hex) |
 | --- | --- | --- |
-| `research.md` | 115 | `07f1a920a1bcbc36` |
+| `research.md` | 115 | `25986fa711e276a3` |
 | `product-brief.md` | 67 | `804a3ef53241a079` |
-| `prd.md` | 135 | `3f69b6fdd76235f2` |
-| `architecture.md` | 240 | `f252c1964b1843cb` |
-| `epics.md` | 463 | `be09d032d4bf5d88` |
-| `implementation-readiness.md` | 87 | `535c0b84840a7ef9` |
+| `prd.md` | 135 | `21227382464e97f2` |
+| `architecture.md` | 244 | `de8dc3d2e6ecc2ef` |
+| `epics.md` | 467 | `02c69dca7de204a8` |
+| `implementation-readiness.md` | 87 | `1f05f19118c8ea3f` |
 | `run-summary.md` | (this file) | (in the commit) |
 
-Hashes recomputed after the independent review. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
+Hashes recomputed after review round 1 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
@@ -30,8 +30,8 @@ Hashes recomputed after the independent review. The hash of this file is not lis
 | Epics | 3 (6, 12, 24) |
 | Stories | 14 (6.1, 6.2, 12.0 to 12.10, 24.3) |
 | Tasks | 87 |
-| Acceptance criteria | 89 (85 before the review; three compound criteria split, one added to Story 12.6) |
-| Decisions | 20 (AD-1 to AD-20) |
+| Acceptance criteria | 93 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request) |
+| Decisions | 21 (AD-1 to AD-21) |
 | Assumptions recorded | 9 in `research.md`, plus the per-story assumptions in `epics.md` |
 
 ## Stages run
@@ -42,7 +42,7 @@ Hashes recomputed after the independent review. The hash of this file is not lis
 | Research (`analyst`, `technical-research`) | the worker | `research.md`: code of this repository, the org plan, notification-service ADR 0023 and krafka pin as precedents |
 | Brief (`create-brief`) | the worker | `product-brief.md` |
 | PRD (`create-prd`) | the worker | `prd.md`, 45 FR and 16 NFR, each mapped to an org requirement |
-| Architecture (`create-architecture`) | the worker | `architecture.md`, 20 decisions, protected-configuration impact table |
+| Architecture (`create-architecture`) | the worker | `architecture.md`, 21 decisions, protected-configuration impact table |
 | Epics (`create-epics-stories`) | the worker | `epics.md`, 14 stories |
 | Readiness (`implementation-readiness`) | the worker (author's cross-check) | first `implementation-readiness.md`, `Verdict: ready` with conditions F-02 to F-09 |
 | Readiness: independent review | an independent reviewer subagent that did not write the bundle | done: 23 findings (BLOCKING 0, MAJOR 7 fixed, MINOR 13 fixed and 3 accepted); fixes applied to `research.md`, `prd.md`, `architecture.md`, `epics.md`; `implementation-readiness.md` rewritten; `Verdict: ready`, review verdict READY WITH CONDITIONS, conditions C-1 to C-10 |
@@ -118,3 +118,22 @@ Result of the review's lint run: `markdownlint-cli2` v0.24.0 on the seven files,
 1. Independent review of the bundle: done.
 2. The orchestrator pushes the branch and opens the pull request for #13, serially with the other repositories.
 3. After the review and the merge: `/rs-sdlc-implement` on Stories 6.1 and 12.0 (independent), then 12.1.
+
+## Review round 1 (PR #14)
+
+Twelve review comments were checked against the bundle and the repository. All twelve were valid in substance. Added or changed: four criteria (two in Story 12.8, one in Story 12.6, one in Story 12.5; 93 criteria in all), one decision (AD-21, 21 in all), no task added or removed (87 tasks).
+
+| Comment id | File | Verdict | What changed |
+| --- | --- | --- | --- |
+| 4817928400 | `architecture.md` | VALID | Constraint on protected files now names the edits of Story 12.1 as section 11 lists them (removal of the AWS entries of `architecture.toml`; removals and added rows in the Bats files on the base ref) next to the additions of Story 12.0. |
+| 4817928403 | `architecture.md` | VALID | The relay claims, publishes, marks and commits one row per transaction, so a crash repeats one row; `RST-FR-18`, the Story 12.8 criteria and T12.8.3 use a batch of more than one row in the forced-crash test. |
+| 4817928408 | `architecture.md` | VALID | Section 10 and Story 12.6 (criterion, T12.6.4) add the one-time provisioning of the service-owned files from a checkout of the template at the synced commit, without overwriting. `Chart.lock` and `vilna-service.digest` leave the ignore list and are synced with `Chart.yaml`, whose chart name is now the neutral `service` (the service name is a value in `values.yaml`); a new Story 12.6 criterion and T12.6.2 cover a `vilna-service` bump through sync. The neutral name is published under the repository name by `service-publish.yml` (external-contracts row, Story 12.5 criterion, AD-21 with its fallback); object names derive from `service.name` (Story 12.4 criterion, T12.4.8). |
+| 4817928410 | `epics.md` | VALID | T12.1.8 adds `docs/make-targets.md` to the allow-list and requires a negative fixture with `AWS_REGION` in service configuration; `RST-FR-7` aligned. |
+| 4817928411 | `epics.md` | VALID | The consumer reads `<topic>` and `<topic>.retry` under one group and publishes to the DLQ when `x-attempts` reaches the limit; `RST-FR-15`, `RST-FR-16`, `architecture.md` section 6, the Story 12.7 criterion and T12.7.2, T12.7.3, T12.7.5 updated. |
+| 4817928414 | `epics.md` | VALID | Dependencies: 12.7 and 12.8 on 12.4, 12.1 on 6.1, 6.2 on 12.0; the dependency paragraph and the dependency check row of `implementation-readiness.md` follow. |
+| 4817928418 | `epics.md` | VALID | New switch `OUTBOX_ENABLED` (default `false`) for the writer; `OUTBOX_RELAY_ENABLED` controls only publishing; with the outbox on, direct dispatch (T12.2.3) is not registered for the appended events (T12.8.4, `RST-FR-17`), and a Story 12.8 criterion requires exactly one topic record per event; PRD, architecture, research assumption, criteria and tasks aligned. |
+| 4817928423 | `implementation-readiness.md` | VALID | Critical path replaced: 12.0, 12.1, then 12.2 and 12.3 in parallel, 12.4, 12.5, then 12.6 and 24.3 in parallel. |
+| 4817928436 | `implementation-readiness.md` | VALID | T12.2.8 opens a follow-up issue to replace a flagged copy of the envelope schema; T12.5.5 checks it; C-9 names that gate. |
+| 4817928443 | `implementation-readiness.md` | VALID | Story 12.5 criterion, T12.5.2 and T12.5.6 require documenting `DEPLOY_ENABLED=true`; C-10 states the effect of leaving it unset. |
+| 4817928446 | `implementation-readiness.md` | VALID | The per-story estimates total 19, not 19.5; corrected in `epics.md` and section 6 of `implementation-readiness.md`. |
+| 4817928452 | `prd.md` | VALID | `RST-FR-26`, the architecture, Story 12.4 criterion, T12.4.1, T12.4.2, T12.4.4 and the sync ownership (synced with `Chart.yaml`) record and verify the OCI artifact digest in `deploy/chart/vilna-service.digest`, apart from `Chart.lock`. |

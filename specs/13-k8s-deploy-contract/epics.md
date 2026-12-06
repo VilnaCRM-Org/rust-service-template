@@ -1,6 +1,6 @@
 # Epics and stories: the Kubernetes deploy contract of rust-service-template
 
-Issue VilnaCRM-Org/rust-service-template#13 (E12). Story ids inherit the org story ids of `specs/issue-307-k8s-native-platform/epics.md` in VilnaCRM-Org/bootstrap-infrastructure#311 where one exists (S12.1 is Story 12.1 here); stories added by this repository are marked "repository addition" in their description. Epic numbers are the org epic numbers (6, 12, 24) and appear in ascending order so that every story depends only on earlier ones.
+Issue VilnaCRM-Org/rust-service-template#13 (E12). Story ids inherit the org story ids of `specs/issue-307-k8s-native-platform/epics.md` in VilnaCRM-Org/bootstrap-infrastructure#311 where one exists (S12.1 is Story 12.1 here); stories added by this repository are marked "repository addition" in their description. Epic numbers are the org epic numbers (6, 12, 24) and appear in ascending order and every story depends only on earlier ones, except Story 6.2, which also needs the protected request of Story 12.0.
 
 How to read a story: the description states who benefits; the criteria are the proof; `Tasks` name the files and make targets; `Verification` lists the targets that prove the story. Targets in `Verification` run through `make` only. Where the Rust files in the repository change, the story also keeps `make format-check`, `make static-analysis` and `make check-crate-isolation` green, and ends with `make tests-with-coverage` (100 percent lines and functions) and `make mutation-tests-diff` for the code it changed. A story that adds a command, variable, gate, crate or file listed in a doc updates that doc and `workspace.dsl` in the same commit.
 
@@ -18,7 +18,7 @@ Org story to repository story map:
 | S24.3 | 24.3 | |
 | issue #13 checklist | 12.9 (OpenFeature seam), 12.10 (PostgreSQL 19, FR-17) | repository additions |
 
-Planned size (engineer-days): 6.1 1, 6.2 0.5, 12.0 0.5 (human), 12.1 2, 12.2 2, 12.3 2, 12.4 3, 12.5 2, 12.6 1, 12.7 1.5, 12.8 1.5, 12.9 0.5, 12.10 0.5, 24.3 1: 19.5 days against 15 for the six org stories of E12 plus 1 for S24.3; the difference is the split-out work that the org sizing folded into S12.2 and the repository additions.
+Planned size (engineer-days): 6.1 1, 6.2 0.5, 12.0 0.5 (human), 12.1 2, 12.2 2, 12.3 2, 12.4 3, 12.5 2, 12.6 1, 12.7 1.5, 12.8 1.5, 12.9 0.5, 12.10 0.5, 24.3 1: 19 days against 15 for the six org stories of E12 plus 1 for S24.3; the difference is the split-out work that the org sizing folded into S12.2 and the repository additions.
 
 ## Epic 6: Template slice of the supply chain: image contract and publish workflow
 
@@ -66,7 +66,7 @@ As a release manager, I want `publish.yml` to call the reusable publish workflow
 - **Given** the workflow file, **When** `make lint-actions` and `make validate-invariants` run, **Then** they pass with the approved extension of Story 12.0.
 - **Given** the template repository itself, **When** `publish.yml` triggers, **Then** the job is skipped by a guard that does not name the repository (`github.event.repository.is_template`), so that the template never publishes an image and rule (e) of `make validate-invariants` still passes.
 
-**Depends on:** 6.1
+**Depends on:** 6.1, 12.0
 
 **Tasks:**
 
@@ -125,7 +125,7 @@ As a service developer, I want SQS, the SQS probe and the `AWS_REGION` requireme
 - **Given** the database down, **When** `GET /api/health` is requested, **Then** the 500 problem names `database` only; the OpenAPI document differs from before only in the description text of the operation.
 - **Given** the change, **When** `make ci` runs, **Then** coverage stays at 100 percent and no threshold changed.
 
-**Depends on:** 12.0
+**Depends on:** 12.0, 6.1
 
 **Tasks:**
 
@@ -136,7 +136,7 @@ As a service developer, I want SQS, the SQS probe and the `AWS_REGION` requireme
 - T12.1.5 `crates/service/src/bootstrap.rs`: drop the SQS client and `SqsProbe`; probes become database and cache; update `tests`; integration tests `bootstrap.rs`, `check_config.rs`, `serve.rs`, `support.rs` lose the LocalStack setup; `tests/e2e/world.rs` and `features/health_check.feature` lose the queue-unavailable scenario.
 - T12.1.6 Compose and environment: remove the `localstack` service, volume and `depends_on` from `docker-compose.yml`; the AWS variables from `app` and the LocalStack override in `docker-compose.override.yml`, `docker-compose.prod.yml` (including the `AWS_REGION:?` requirement) and `docker-compose.load_test.override.yml`; the `LOCALSTACK_*` and `AWS_*` lines of `.env`; `DEPS ?= database` and `ensure-deps` in the `Makefile`; port 4566 in `.devcontainer/devcontainer.json`; the LocalStack rule in `.github/dependabot.yml`.
 - T12.1.7 EC2 runner dry run: add `tests/Load/stub-aws.sh` answering the calls of `aws-execute-load-tests.sh` and `cleanup.sh` with canned values (precedent: notification-service ADR 0023); `config.sh` selects it when `LOCAL_MODE_ENV=true`; keep `AWS_CLI_IMAGE`.
-- T12.1.8 `scripts/check-no-aws.sh` and Make target `check-no-aws`: reads package names from `cargo metadata --locked`, bans `aws-config`, `aws-sdk-*`, `aws-smithy-*` (not `aws-lc-*`), then greps tracked files case-sensitively for `SQS`, `LocalStack`, `AWS_REGION` with an allow-list of paths (`tests/Load/`, `docs/load-testing.md`, `docs/adr/`, `specs/`, `CHANGELOG.md`, `.github/AUTORELEASE.md`, the script itself and its fixtures under `tests/CLI/bats/fixtures/`); `deny.toml` and `architecture.toml` name the crates in lower case and are not hits; the target is added to `CI_GATES` (preflight stage), to a PR workflow job and to the verification block of `AGENTS.md`; `deny.toml` gains the matching bans.
+- T12.1.8 `scripts/check-no-aws.sh` and Make target `check-no-aws`: reads package names from `cargo metadata --locked`, bans `aws-config`, `aws-sdk-*`, `aws-smithy-*` (not `aws-lc-*`), then greps tracked files case-sensitively for `SQS`, `LocalStack`, `AWS_REGION` with an allow-list of paths (`tests/Load/`, `docs/load-testing.md`, `docs/make-targets.md` (its `aws-load-tests` row names the cloud runner's credentials), `docs/adr/`, `specs/`, `CHANGELOG.md`, `.github/AUTORELEASE.md`, the script itself and its fixtures under `tests/CLI/bats/fixtures/`); `deny.toml` and `architecture.toml` name the crates in lower case and are not hits; a negative fixture with `AWS_REGION` in service configuration (`.env`, a compose file, `crates/`) must still fail the gate; the target is added to `CI_GATES` (preflight stage), to a PR workflow job and to the verification block of `AGENTS.md`; `deny.toml` gains the matching bans.
 - T12.1.9 Subtractive protected edits with the label of Story 12.0: remove `aws-config`, `aws-sdk-sqs`, `aws-smithy-mocks` from `architecture.toml`; update the five Bats files and `test_helper.bash` that name LocalStack or SQS; add Bats rows for `check-no-aws` with a negative fixture under `tests/CLI/bats/fixtures/`.
 - T12.1.10 `scripts/smoke-image.sh` (Story 6.1) gains the `/api/health` 204 check against a throw-away PostgreSQL container.
 - T12.1.11 `workspace.dsl`: remove the SQS wording and the `healthCheckInfrastructure -> messageBroker` relationship; the `messageBroker` system returns in Story 12.2.
@@ -175,12 +175,12 @@ As a service developer, I want events published to Kafka through krafka behind a
 
 - T12.2.1 Spike (first, recorded in `docs/adr/0014-kafka-through-krafka.md`): on the pinned toolchain and the exact krafka version of notification-service, prove SASL SCRAM-SHA-512, TLS with a custom CA file, record headers, acknowledgement from all replicas and a metadata refresh hook; if a capability is missing, record the fallback (upstream change, wrapper) and stop for a decision (finding F-05).
 - T12.2.2 `shared-domain`: `IntegrationEvent {id: Uuid, name, aggregate_id: Uuid, occurred_at, data: EventData, audience: Option<String>, trace_parent: Option<TraceParent>}`, `EventData` (validated JSON text, size-limited), `IntegrationEventPublisher` port (`async fn publish`), typed errors (`PayloadTooLarge`, `Unavailable`); unit tests, fakes in `tests/support`.
-- T12.2.3 `some-module-application`: a subscriber that maps `ExampleApiResourceCreated` to an `IntegrationEvent` (serde) and publishes through the port; failure is logged and counted, never fails the command (at-most-once direct dispatch; Story 12.8 offers the outbox).
+- T12.2.3 `some-module-application`: a subscriber that maps `ExampleApiResourceCreated` to an `IntegrationEvent` (serde) and publishes through the port; failure is logged and counted, never fails the command (at-most-once direct dispatch; Story 12.8 offers the outbox, which replaces it for the events the outbox carries).
 - T12.2.4 `shared-infrastructure/src/messaging/kafka/`: `config.rs` (typed settings), `envelope.rs` (encode/decode, size check), `publisher.rs` (`KafkaPublisher`), `state.rs` (broker-state holder: last success time, last error), `tests.rs`; replaces `messaging.rs`.
 - T12.2.5 `health-check-infrastructure`: `BrokerProbe` reads the holder, no I/O; wired only when Kafka is configured.
 - T12.2.6 `service`: `KAFKA_*` arguments and validation in `cli.rs`/`config.rs` (names and ranges of notification-service; secrets never echoed), wiring in `bootstrap.rs` (`Adapters` gains an optional publisher and the optional probe), `check-config` output, tests.
 - T12.2.7 Compose: a single-node Kafka service (Apache image, KRaft, pinned by tag and digest) in `docker-compose.yml`; `DEPS ?= database kafka`; `.env` and `.env.test` hold the host listener; a test-only override with a SASL_SSL listener and a generated CA for the TLS test.
-- T12.2.8 `contracts/event-envelope/`: schema copy, notification-service sample files, `SOURCE.md` with the source commit of bootstrap `contracts/event-envelope/` (or notification-service#22 until S5.2 merges, flagged); conformance test with `jsonschema` (dev dependency).
+- T12.2.8 `contracts/event-envelope/`: schema copy, notification-service sample files, `SOURCE.md` with the source commit of bootstrap `contracts/event-envelope/` (or notification-service#22 until S5.2 merges, flagged); conformance test with `jsonschema` (dev dependency). While the flag stands, open a follow-up issue that replaces the copy with the bootstrap schema and records the schema's sha256 in `SOURCE.md`; the unchanged conformance test must pass against the replacement.
 - T12.2.9 `workspace.dsl`: external system Apache Kafka, relationships; docs: `docs/environment.md`, `extension-seams.md` (register an adapter), `architecture.md`, `docs/adr/0014`.
 - T12.2.10 `scripts/smoke-image.sh`: no change (Kafka optional).
 
@@ -234,9 +234,9 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 - **Given** the template, **When** `helm template` runs for `values-test.yaml` and `values-prod.yaml`, **Then** both render, and the output passes kubeconform and the admission fixtures run by `service-ci.yml`.
 - **Given** a template file in `deploy/chart/templates/` that is not the include or a named extra, or that defines a resource outside the allow-list, **When** `make validate-chart` runs, **Then** it fails naming the file.
 - **Given** a values file with a missing required value, a wrong type or a secret-looking key set in a plain file, **When** the chart renders, **Then** the render fails with the schema message.
-- **Given** the values, **When** helm-unittest runs, **Then** it proves: startup and liveness on `/ping`, readiness on `/api/health`, `terminationGracePeriodSeconds` greater than `preStop` plus `SHUTDOWN_GRACE_PERIOD`, the PreSync migration Job running `migrate`, canary `maxUnavailable: 0`, topic names starting with the service prefix, ServiceMonitor on `/metrics`, no `latest` tag, requests on every container.
+- **Given** the values, **When** helm-unittest runs, **Then** it proves: startup and liveness on `/ping`, readiness on `/api/health`, `terminationGracePeriodSeconds` greater than `preStop` plus `SHUTDOWN_GRACE_PERIOD`, the PreSync migration Job running `migrate`, canary `maxUnavailable: 0`, topic names starting with the service prefix, every rendered object name and topic prefix derived from `service.name` (none contains the chart name `service` unless it equals `service.name`), ServiceMonitor on `/metrics`, no `latest` tag, requests on every container.
 - **Given** two renders of the same inputs, **When** compared, **Then** they are byte-identical.
-- **Given** `Chart.yaml`, **When** `make validate-chart` runs, **Then** the dependency is pinned by version and digest in `Chart.lock` and the chart name equals the checkout directory name.
+- **Given** `Chart.yaml`, **When** `make validate-chart` runs, **Then** the dependency is pinned by version in `Chart.lock`, the digest of the pulled OCI artifact equals the one in `deploy/chart/vilna-service.digest` (a different digest fails the target), and the service name in `values.yaml` equals the checkout directory name.
 - **Given** `deploy/chart/sealed/`, **When** `make secrets-scan` runs, **Then** it passes; a plain Secret manifest in the chart fails `validate-chart`.
 - **Given** `deploy/routes/<service>.json` and `deploy/flags/*.yaml`, **When** the bootstrap contract lint and `flags-lint` run, **Then** both pass.
 - **Given** the Tilt fragment, **When** Tilt includes it in bootstrap's `local/Tiltfile`, **Then** the image builds from the `prod` target and the chart deploys with `values-local.yaml`; an image without the host architecture is reported by name.
@@ -245,14 +245,14 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 
 **Tasks:**
 
-- T12.4.1 Wait for S7.11 (library chart published, digest known); record the version and digest (finding F-02).
-- T12.4.2 `deploy/chart/Chart.yaml`, `Chart.lock`, `templates/service.yaml` (the include only), `values.yaml`, `values.schema.json`, `values-local.yaml`, `values-test.yaml`, `values-prod.yaml`, `release.yaml` placeholder, `sealed/{test,prod}/README.md`.
+- T12.4.1 Wait for S7.11 (library chart published, digest known); record the version and the OCI artifact digest in `deploy/chart/vilna-service.digest` (finding F-02).
+- T12.4.2 `deploy/chart/Chart.yaml`, `Chart.lock`, `vilna-service.digest`, `templates/service.yaml` (the include only), `values.yaml`, `values.schema.json`, `values-local.yaml`, `values-test.yaml`, `values-prod.yaml`, `release.yaml` placeholder, `sealed/{test,prod}/README.md`.
 - T12.4.3 `deploy/chart/tests/`: helm-unittest suites for the invariants listed above.
-- T12.4.4 `scripts/check-thin-chart.sh` (allow-list header, negative fixtures under `tests/CLI/bats/fixtures/`), `scripts/validate-chart.sh` running pinned containers for `helm lint`, `helm template` (test, prod, twice for determinism), kubeconform and helm-unittest; Make target `validate-chart`; added to `CI_GATES` in the static-analysis stage.
+- T12.4.4 `scripts/check-thin-chart.sh` (allow-list header, negative fixtures under `tests/CLI/bats/fixtures/`), `scripts/validate-chart.sh` running pinned containers for `helm lint`, `helm template` (test, prod, twice for determinism), kubeconform and helm-unittest, and the digest comparison of `vilna-service.digest` against the pulled artifact (with a negative fixture); Make target `validate-chart` (needs read access to the chart registry); added to `CI_GATES` in the static-analysis stage.
 - T12.4.5 `deploy/routes/<service>.json` for the example API paths (not `/metrics`, `/ping`, `/api/docs`), N and N-1 compatible; format from the gateway's route-set schema (finding F-03).
 - T12.4.6 `deploy/flags/test.yaml` and `deploy/flags/prod.yaml`: schema header, no flag.
 - T12.4.7 `deploy/Tiltfile`: `docker_build('ghcr.io/vilnacrm-org/<service>', '.', target='prod')`, `helm()` with `values-local.yaml`, `k8s_resource` port forward 8081, a host-architecture check that prints the image name.
-- T12.4.8 Docs: `docs/new-service.md` (renaming step: chart name, image repository, routes file, hosts, and the topic names, which must start with the service prefix because the `kafka-provision` Job refuses others), `docs/operations.md` (deploy layout, values layering, what the template owns and what the service owns), `docs/make-targets.md`, new `docs/adr/0016-deploy-layout.md`; `.github/` note for the workflow that publishes the chart.
+- T12.4.8 Docs: `docs/new-service.md` (renaming step: the value `service.name` in `values.yaml` (never the neutral `name: service` of `Chart.yaml`, which the sync owns), image repository, routes file, hosts, and the topic names, which must start with the service prefix because the `kafka-provision` Job refuses others), `docs/operations.md` (deploy layout, values layering, what the template owns and what the service owns), `docs/make-targets.md`, new `docs/adr/0016-deploy-layout.md`; `.github/` note for the workflow that publishes the chart.
 - T12.4.9 `workspace.dsl`: deployment view mention of Kubernetes (container instance `service` in an `environment`) only if the existing views validate; otherwise a text note in `docs/architecture.md`.
 
 **Files:** `deploy/**`, `scripts/check-thin-chart.sh`, `scripts/validate-chart.sh`, `Makefile`, `tests/CLI/bats/fixtures/`, docs.
@@ -270,20 +270,21 @@ As a release manager, I want `ci.yml` and `promote.yml` to call the bootstrap re
 - **Given** a repository generated from the template, **When** `service-ci.yml` runs on a pull request, **Then** it passes with no edit to the generated files.
 - **Given** a pull request by a human that changes `deploy/chart/release.yaml`, **When** `service-ci.yml` runs, **Then** it fails.
 - **Given** a pull request that changes only code, **When** `ci.yml` runs, **Then** it calls `service-ci.yml` and does not require the release-PR rule.
-- **Given** `promote.yml`, **When** it is read, **Then** it holds one job that calls `service-promote.yml` and no logic of its own.
+- **Given** `promote.yml`, **When** it is read, **Then** it holds one job that calls `service-promote.yml` and no logic of its own, and `docs/new-service.md` and `docs/repository-settings.md` state that each service must set the repository variable `DEPLOY_ENABLED` to `true` or its scheduled and status-triggered promotion stays disabled.
 - **Given** the new gates `check-no-aws` and `validate-chart`, **When** `make ci-list` and the pull-request workflows are compared, **Then** every gate is run by a pull-request workflow and no workflow runs a target outside the gate and CI-only lists.
 - **Given** `AGENTS.md`, **When** `make docs-check` runs, **Then** its verification block equals `make ci-list`.
+- **Given** a publish run, **When** the chart is pushed, **Then** its OCI name is the repository name, not `service`.
 
 **Depends on:** 12.4, 6.2
 
 **Tasks:**
 
 - T12.5.1 `.github/workflows/ci.yml`: trigger `pull_request` to `main`; one job calling `service-ci.yml@refs/heads/main`; permissions read-only; `concurrency` declared; a guard for the template itself that does not name the repository (`github.event.repository.is_template`, rule (e)).
-- T12.5.2 `.github/workflows/promote.yml`: trigger `schedule` and the status event that bootstrap documents; one job calling `service-promote.yml@refs/heads/main` with the per-repository soak value (default 2 h, never below 1 h, org FR-46) as input; `concurrency` declared; guard for the template through a repository variable (`vars.DEPLOY_ENABLED`), because the `schedule` payload carries no repository object and the name may not appear (rule (e)).
+- T12.5.2 `.github/workflows/promote.yml`: trigger `schedule` and the status event that bootstrap documents; one job calling `service-promote.yml@refs/heads/main` with the per-repository soak value (default 2 h, never below 1 h, org FR-46) as input; `concurrency` declared; guard for the template through a repository variable (`vars.DEPLOY_ENABLED == 'true'`, unset in the template), because the `schedule` payload carries no repository object and the name may not appear (rule (e)); the variable and its required value are documented as in T12.5.6.
 - T12.5.3 Add jobs for `check-no-aws` and `validate-chart` to `repository.yml` (or the matching existing workflow); update `scripts/ci/detect-changes.sh` so `deploy/**`, `contracts/**` and the new scripts trigger the jobs.
 - T12.5.4 `AGENTS.md` verification block regenerated from `make ci-list` (steering file: the edit is the mechanical one that `docs-check` demands, called out in the PR); `docs/make-targets.md`; `.claude/skills/README.md` untouched unless a skill is added.
-- T12.5.5 Run the bootstrap `service-ci.yml` against a repository generated from the template (the throw-away repository of Story 12.6 may be reused) and attach the run to the PR.
-- T12.5.6 Document in `docs/repository-settings.md` the rulesets the repository needs (required workflow, App bypass for merging only), referencing bootstrap S8.3, and list the job of `ci.yml` (rule (d) requires every job of a pull-request workflow there).
+- T12.5.5 Run the bootstrap `service-ci.yml` against a repository generated from the template (the throw-away repository of Story 12.6 may be reused) and attach the run to the PR; confirm that `contracts/event-envelope/SOURCE.md` names a bootstrap commit and not notification-service#22 (the follow-up of T12.2.8 is closed), or record the blocker.
+- T12.5.6 Document in `docs/repository-settings.md` the rulesets the repository needs (required workflow, App bypass for merging only), referencing bootstrap S8.3, and list the job of `ci.yml` (rule (d) requires every job of a pull-request workflow there); in `docs/new-service.md` and the same file add the step "set the repository variable `DEPLOY_ENABLED` to `true`" with the effect of leaving it unset (no scheduled or status-triggered promotion).
 
 **Files:** `.github/workflows/{ci,promote}.yml`, `.github/workflows/repository.yml`, `scripts/ci/detect-changes.sh`, `Makefile`, `AGENTS.md`, docs.
 
@@ -301,16 +302,17 @@ As a release manager, I want a sync of the template layout into a sandbox servic
 - **Given** local edits of `deploy/chart/values-test.yaml`, a file in `deploy/chart/sealed/test/` and `deploy/chart/release.yaml` in the sandbox, **When** the sync runs a second time after a further template change to `values-test.yaml`, **Then** the three files are unchanged.
 - **Given** the template's `.templatesyncignore`, **When** `make docs-check` runs, **Then** it passes and lists the entries of Story 12.4's service-owned paths.
 - **Given** the result, **When** recorded, **Then** the evidence names the sandbox repository, the two sync runs, the pull-request numbers and the ignore behaviour on the first sync (finding F-06).
-- **Given** an existing service whose own `.templatesyncignore` predates this change (the file is itself never synced), **When** a maintainer follows `docs/new-service.md` and `.github/TEMPLATE_SYNC_APP.md`, **Then** the guides name the exact lines to add before the first sync that carries `deploy/`, and the delivery note for api-gateway-service (E16) and notification-service (E17) says so.
+- **Given** a template change that bumps `vilna-service`, **When** the sync runs, **Then** `Chart.yaml`, `Chart.lock` and `vilna-service.digest` change together in one sync pull request and `make validate-chart` passes in the sandbox.
+- **Given** an existing service whose own `.templatesyncignore` predates this change (the file is itself never synced), **When** a maintainer follows `docs/new-service.md` and `.github/TEMPLATE_SYNC_APP.md`, **Then** the guides name the exact lines to add before the first sync that carries `deploy/` and the step that creates the service-owned files from the reference copies in a checkout of the template at the synced commit without overwriting existing ones, and the delivery note for api-gateway-service (E16) and notification-service (E17) says so.
 
 **Depends on:** 12.5
 
 **Tasks:**
 
-- T12.6.1 `.templatesyncignore`: add `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/chart/Chart.lock`, `deploy/routes/`, `deploy/flags/`.
-- T12.6.2 Create the sandbox repository (human step: repository creation in the organization), run the sync action twice as described, capture the two pull requests.
+- T12.6.1 `.templatesyncignore`: add `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`.
+- T12.6.2 Create the sandbox repository (human step: repository creation in the organization), run the sync action twice as described and once more after a `vilna-service` bump in the template, capture the pull requests.
 - T12.6.3 If the first sync copies `.templatesyncignore` after copying `deploy/`, decide whether the sandbox needs the ignore file in place before the first sync and document it in `docs/new-service.md` (step 3 of the guide).
-- T12.6.4 `.github/TEMPLATE_SYNC_APP.md` and `TEMPLATE_SYNC_PAT.md`: a section "What the sync never touches" listing the paths, and the step for an existing service: add the same lines to its own `.templatesyncignore` before the first sync that carries `deploy/`, because the template's copy never reaches it.
+- T12.6.4 `.github/TEMPLATE_SYNC_APP.md` and `TEMPLATE_SYNC_PAT.md`: a section "What the sync never touches" listing the paths, and the step for an existing service: add the same lines to its own `.templatesyncignore` before the first sync that carries `deploy/`, because the template's copy never reaches it; then create the service-owned files from the reference copies in a checkout of the template at the synced commit without overwriting existing ones (`cp -n`), since the sync excludes them.
 - T12.6.5 Delete the sandbox after the evidence is attached (a human step, never an agent step).
 
 **Files:** `.templatesyncignore`, `.github/TEMPLATE_SYNC_APP.md`, `.github/TEMPLATE_SYNC_PAT.md`, `docs/new-service.md`.
@@ -326,21 +328,21 @@ As a service developer, I want a consumer command with retry and dead-letter top
 **Acceptance Criteria:**
 
 - **Given** `service consume --topic <t> --group <g>` and a message, **When** the handler succeeds, **Then** the offset is committed after the handler returned and the message is not redelivered.
-- **Given** a handler that always fails, **When** the message is consumed, **Then** it is re-published to `<topic>.retry` with an incremented `x-attempts` until `KAFKA_MAX_ATTEMPTS`, then to `<topic>.dlq` with `x-error-class`, `x-source-topic`, `x-source-partition`, `x-source-offset` and the original key, and the consumer continues with the next message.
+- **Given** a handler that always fails, **When** the message is consumed, **Then** it is re-published to `<topic>.retry` with an incremented `x-attempts`, read again from `<topic>.retry` by the same consumer and handled again until `KAFKA_MAX_ATTEMPTS`, then to `<topic>.dlq` with `x-error-class`, `x-source-topic`, `x-source-partition`, `x-source-offset` and the original key, and the consumer continues with the next message.
 - **Given** a DLQ record, **When** its headers are read, **Then** they contain no payload content and no secret.
 - **Given** SIGTERM during processing, **When** the grace period is long enough, **Then** the current message finishes, its offset is committed and the process exits 0.
 - **Given** two handlers registered for the same event name, **When** the command starts, **Then** it stops with a duplicate-handler error.
 - **Given** the chart, **When** helm-unittest runs with `workers.consume` set, **Then** one worker Deployment per entry renders with one replica and the command `consume`.
 
-**Depends on:** 12.2
+**Depends on:** 12.2, 12.4
 
 **Tasks:**
 
 - T12.7.1 `shared-domain`: `IntegrationEventHandler` port and a registry type with duplicate detection; unit tests.
-- T12.7.2 `shared-infrastructure/src/messaging/kafka/consumer.rs` and `router.rs` (retry and DLQ routing, header contract), reusing the publisher; unit tests with fakes and integration tests with a broker (success, retry, DLQ, shutdown).
-- T12.7.3 `service/src/command/consume.rs`, `cli.rs` subcommand, wiring, shutdown on SIGTERM within `SHUTDOWN_GRACE_PERIOD`; help text for `docs-check`.
+- T12.7.2 `shared-infrastructure/src/messaging/kafka/consumer.rs` and `router.rs` (retry and DLQ routing, header contract, reading the retry topic and publishing to the DLQ when `x-attempts` reaches `KAFKA_MAX_ATTEMPTS`), reusing the publisher; unit tests with fakes and integration tests with a broker (success, retry, DLQ, shutdown).
+- T12.7.3 `service/src/command/consume.rs`, `cli.rs` subcommand, wiring (subscribe to `<topic>` and `<topic>.retry` with the one group), shutdown on SIGTERM within `SHUTDOWN_GRACE_PERIOD`; help text for `docs-check`.
 - T12.7.4 One duplicate-tolerant example handler in the example context (an audit log line keyed by event id) to show the pattern.
-- T12.7.5 `deploy/chart/values.yaml` worker example (disabled by default) and the helm-unittest case; `kafka.topics` includes the `.retry` and `.dlq` names.
+- T12.7.5 `deploy/chart/values.yaml` worker example (disabled by default; the one worker reads `<topic>` and `<topic>.retry` under one group, so no second worker entry) and the helm-unittest case; `kafka.topics` includes the `.retry` and `.dlq` names.
 - T12.7.6 Docs: `docs/environment.md`, `extension-seams.md` (add a consumer), `operations.md` (DLQ runbook: how to inspect and re-drive), ADR 0014 amendment.
 
 **Files:** `crates/shared/{domain,infrastructure}`, `crates/service/src/command/consume.rs`, `deploy/chart/`, docs.
@@ -356,22 +358,24 @@ As a service developer, I want an opt-in transactional outbox with a relay, so t
 **Acceptance Criteria:**
 
 - **Given** an aggregate saved and an outbox entry appended in one transaction, **When** the transaction rolls back, **Then** neither row exists; **When** it commits, **Then** both exist.
-- **Given** `OUTBOX_RELAY_ENABLED=true` and unpublished rows, **When** the relay runs, **Then** each row is published once in order per aggregate with the envelope of Story 12.2 and `published_at` is set after the acknowledgement.
-- **Given** a crash after publishing and before marking, **When** the relay restarts, **Then** at most that row is published again and its `id` is unchanged.
+- **Given** `OUTBOX_RELAY_ENABLED=true` and unpublished rows, **When** the relay runs, **Then** each row is published once in order per aggregate with the envelope of Story 12.2 and `published_at` is set after the acknowledgement and committed before the next row is claimed.
+- **Given** a batch of at least three unpublished rows and a crash after the second publish and before its mark, **When** the relay restarts, **Then** only the second row is published again, the first is not, and its `id` is unchanged.
 - **Given** two relay instances, **When** they run together, **Then** no row is claimed by both at the same time (`FOR UPDATE SKIP LOCKED`).
-- **Given** the relay disabled (default), **When** the service runs, **Then** no relay task starts and no query touches the outbox table.
+- **Given** `OUTBOX_ENABLED=false` and the relay disabled (defaults), **When** the service runs, **Then** no relay task starts and no query touches the outbox table.
+- **Given** `OUTBOX_ENABLED=true`, `OUTBOX_RELAY_ENABLED=true` and Kafka configured, **When** one aggregate is saved and the relay runs, **Then** the topic holds exactly one record with that event id.
+- **Given** `OUTBOX_ENABLED=true` and `OUTBOX_RELAY_ENABLED=false`, **When** an aggregate is saved, **Then** the outbox row is appended and stays unpublished until the relay is enabled.
 - **Given** the migration pair, **When** `make migrate` and `make migrate-rollback` run, **Then** both succeed; `make validate-sqlx-metadata` passes.
 - **Given** the unpublished backlog, **When** `/metrics` is read, **Then** `outbox_pending_events` reports it.
 
-**Depends on:** 12.2
+**Depends on:** 12.2, 12.4
 
 **Tasks:**
 
 - T12.8.1 `migrations/<timestamp>_create_outbox.up.sql` and `.down.sql` (table and partial index of `architecture.md`, section 6); new files only.
 - T12.8.2 `shared-domain`: `OutboxWriter` port and `OutboxEntry`; unit tests.
-- T12.8.3 `shared-infrastructure/src/persistence/outbox/`: `PgOutbox::append(&mut Transaction, ...)`, `OutboxRelay` (claim, publish, mark), integration tests including the forced crash (drop the process between publish and mark).
-- T12.8.4 `some-module-infrastructure`: the example repository saves the aggregate and appends in one transaction when the outbox is enabled; unit and integration tests.
-- T12.8.5 `service`: `OUTBOX_RELAY_*` configuration, relay task started in `serve` and stopped on shutdown; gauge `outbox_pending_events`; `deploy/chart/values.yaml` and `values.schema.json` gain the `OUTBOX_RELAY_*` values (RST-FR-27) with a helm-unittest case.
+- T12.8.3 `shared-infrastructure/src/persistence/outbox/`: `PgOutbox::append(&mut Transaction, ...)`, `OutboxRelay` (claim of a row with no earlier unpublished row of the same aggregate, publish, mark and commit per row), integration tests including the forced crash with a batch of more than one row (drop the process between publish and mark).
+- T12.8.4 `some-module-infrastructure`: the example repository saves the aggregate and appends in one transaction when `OUTBOX_ENABLED=true`, and in that case the direct-dispatch subscriber of T12.2.3 is not registered for the events the repository appends (the relay is their only publisher; direct dispatch is unchanged when `OUTBOX_ENABLED=false`); unit and integration tests.
+- T12.8.5 `service`: `OUTBOX_ENABLED` and `OUTBOX_RELAY_*` configuration, relay task started in `serve` and stopped on shutdown; gauge `outbox_pending_events`; `deploy/chart/values.yaml` and `values.schema.json` gain the `OUTBOX_ENABLED` and `OUTBOX_RELAY_*` values (RST-FR-27) with a helm-unittest case.
 - T12.8.6 `make sqlx-prepare`, commit `.sqlx/`; `docs/operations.md` (migrations list, relay runbook), `docs/extension-seams.md`, ADR 0014 amendment.
 
 **Files:** `migrations/`, `.sqlx/`, `crates/shared/`, `crates/company-subdomain/some-module/`, `crates/service/`, docs.

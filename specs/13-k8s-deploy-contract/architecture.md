@@ -17,7 +17,7 @@ Issue #13 (E12) with the template slices of E6 and E24. Current state and target
 When the rust-backend-sdlc:rust-implementer agent is available, independent stories may run as parallel subagents under the DB rule; otherwise implement stories sequentially under the same DB rule.
 DB rule: parallel agents run only the DB-free targets `make.format` (make format), `make.lint_code` (make lint-code), `make.unit_tests` (make unit-tests), `make.architecture` (make architecture) and `make.complexity` (make complexity); one serialized verify step at a time runs the DB-backed targets `make.setup_test_db` (make setup-test-db), `make.integration_tests` (make integration-tests), `make.tests_with_coverage` (make tests-with-coverage), `make.e2e_tests` (make e2e-tests) and `make.sqlx_prepare` (make sqlx-prepare). A target that reads not available is skipped and reported.
 
-- Protected files (`protected-config.toml`) change only in Story 12.0 under the label `approved-config-change`; a story that needs one stops and escalates, never edits it.
+- Protected files (`protected-config.toml`) change only under the label `approved-config-change`: the additions in Story 12.0 and the edits that section 11 assigns to Story 12.1 (removal of the AWS entries of `architecture.toml`; removals and added rows in the Bats files on the base ref); a story that needs any other protected edit stops and escalates, never edits it.
 - Domain crates stay framework-free: krafka, serde and tokio live in infrastructure or application only; run `make architecture` after every crate change.
 - Regenerate the contract snapshots in the story that changes a route; `/metrics` and `/ping` never appear in them.
 - Never write `#[allow]`; use `#[expect]` with a reason where the lint policy permits it; never lower a threshold, a coverage floor or a load budget.
@@ -57,7 +57,8 @@ Dockerfile                          # build args and labels (Story 6.1)
 deploy/
   chart/
     Chart.yaml                      # dependency vilna-service (OCI), version pinned
-    Chart.lock                      # digest of the dependency
+    Chart.lock                      # version pin of the dependency
+    vilna-service.digest            # digest of the OCI artifact
     values.yaml                     # service defaults, one entry per deployable variable
     values.schema.json              # typed contract; render fails on a missing or invalid value
     values-local.yaml values-test.yaml values-prod.yaml
@@ -74,7 +75,7 @@ scripts/check-no-aws.sh scripts/check-base-images.sh scripts/check-thin-chart.sh
 .github/workflows/ci.yml publish.yml promote.yml multi-arch.yml
 ```
 
-The service name used by the chart, the image and the routes file is the repository name; `docs/new-service.md` gains the renaming step and `validate-chart` fails when `Chart.yaml` `name` differs from the checkout directory name.
+The service name used by the chart, the image and the routes file is the repository name; `docs/new-service.md` gains the renaming step and `validate-chart` fails when the service name in `values.yaml` differs from the checkout directory name.
 
 ## 4. Component placement by layer
 
@@ -109,7 +110,8 @@ Added (all optional unless stated; names and ranges follow notification-service 
 | `KAFKA_EVENTS_TOPIC` | topic of the example context's events | `example.events.v1` |
 | `KAFKA_REQUEST_TIMEOUT`, `KAFKA_CONNECT_TIMEOUT` | `1s` to `30s`, `100ms` to `30s` (connect not longer than request) | `3s`, `2s` |
 | `KAFKA_MAX_ATTEMPTS`, `KAFKA_BROKER_STATE_WINDOW` | consumer attempts before the DLQ; freshness window of the probe | `3`, `30s` |
-| `OUTBOX_RELAY_ENABLED`, `OUTBOX_RELAY_INTERVAL`, `OUTBOX_RELAY_BATCH` | relay switch and pacing | `false`, `500ms`, `100` |
+| `OUTBOX_ENABLED` | switch of the writer: the example repository appends to the outbox only when `true` | `false` |
+| `OUTBOX_RELAY_ENABLED`, `OUTBOX_RELAY_INTERVAL`, `OUTBOX_RELAY_BATCH` | relay switch (publishing only) and pacing (rows per cycle) | `false`, `500ms`, `100` |
 
 `HEALTH_PROBE_TIMEOUT` stays with its own bounds and the rule `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`. `docs/environment.md` lists the union and is checked by `make docs-check`.
 
@@ -119,9 +121,9 @@ Envelope on the wire (JSON, UTF-8): `{"id": "<uuid v7>", "type": "<event_name>",
 
 Publisher: `KafkaPublisher` implements `IntegrationEventPublisher`; one producer per process, acknowledgement from all in-sync replicas, bounded retries inside `KAFKA_REQUEST_TIMEOUT`, a failed publish returns a typed error and never panics. Success and failure update the broker-state holder and the counters.
 
-Consumer (`service consume --topic <t> --group <g>`): one consumer per process (the chart scales pods, not threads), manual offset commit after the handler succeeded, handlers registered in the composition root like command handlers (a duplicate registration stops start-up). On handler failure: publish to `<topic>.retry` with the attempt count header; when the count reaches `KAFKA_MAX_ATTEMPTS` publish to `<topic>.dlq` with headers `x-error-class`, `x-attempts`, `x-source-topic`, `x-source-partition`, `x-source-offset`, then commit and continue. Delivery is at-least-once; handlers must tolerate duplicates (the `id` is the dedupe key); the template ships one duplicate-tolerant example handler.
+Consumer (`service consume --topic <t> --group <g>`): one consumer per process, subscribed to `<t>` and `<t>.retry` with the group `<g>` (the retry is read by the same consumer group; no second worker, no extra chart value) (the chart scales pods, not threads), manual offset commit after the handler succeeded, handlers registered in the composition root like command handlers (a duplicate registration stops start-up). On handler failure: when the `x-attempts` count (absent on the first read, so 0) plus one is below `KAFKA_MAX_ATTEMPTS`, publish to `<topic>.retry` with the incremented header; when it reaches `KAFKA_MAX_ATTEMPTS` publish to `<topic>.dlq` with headers `x-error-class`, `x-attempts`, `x-source-topic`, `x-source-partition`, `x-source-offset`, then commit and continue. Delivery is at-least-once; handlers must tolerate duplicates (the `id` is the dedupe key); the template ships one duplicate-tolerant example handler. No backoff: retries are immediate; a delayed retry is out of scope (follow-up).
 
-Outbox: table `outbox(id uuid primary key, aggregate_id uuid, type text, occurred_at timestamptz, payload jsonb, trace_parent text null, created_at timestamptz, published_at timestamptz null)` with a partial index on `published_at IS NULL`. `PgOutbox::append` runs inside the caller's `sqlx` transaction. `OutboxRelay` selects a batch `ORDER BY created_at, id FOR UPDATE SKIP LOCKED` (ordered per aggregate by selecting the oldest unpublished row of each aggregate first), publishes, and sets `published_at` only after the acknowledgement; a crash between the two re-publishes that row only. A gauge reports the unpublished count. Migration pairs are new files (never edit an applied migration); `.sqlx/` is regenerated in the same story.
+Outbox: table `outbox(id uuid primary key, aggregate_id uuid, type text, occurred_at timestamptz, payload jsonb, trace_parent text null, created_at timestamptz, published_at timestamptz null)` with a partial index on `published_at IS NULL`. `PgOutbox::append` runs inside the caller's `sqlx` transaction. `OutboxRelay` handles one row per transaction: it opens a transaction, claims the oldest unpublished row `ORDER BY created_at, id FOR UPDATE SKIP LOCKED` that has no earlier unpublished row for the same aggregate (so two relay instances never publish one aggregate's rows out of order), publishes it, sets `published_at` after the acknowledgement and commits before it claims the next row; `OUTBOX_RELAY_BATCH` only bounds the rows handled per cycle. A crash therefore re-publishes the one row in flight and never an acknowledged row of the same batch. `PgOutbox::append` is gated by `OUTBOX_ENABLED` (default `false`), which the example repository reads; `OUTBOX_RELAY_ENABLED` controls only the relay task, so pausing the relay never stops appends and no event committed during a pause is lost. A gauge reports the unpublished count. Migration pairs are new files (never edit an applied migration); `.sqlx/` is regenerated in the same story.
 
 Health: `BrokerProbe` reads the broker-state holder (timestamp of the last acknowledged publish, consumed batch or metadata refresh, plus the last error) and answers within the window or fails. It never opens a connection (AD-8). A background metadata refresh keeps the holder fresh when the process is idle.
 
@@ -145,7 +147,7 @@ Trace context: `trace_context` middleware runs outermost after request-id saniti
 
 ## 8. Chart design
 
-`Chart.yaml`: `apiVersion: v2`, `name: <service>`, `type: application`, dependency `vilna-service` from `oci://ghcr.io/vilnacrm-org/charts` at an exact version, `Chart.lock` with the digest. `templates/service.yaml` is `{{ include "vilna-service.all" . }}`. The thin-chart check allows that file and files named `extra-*.yaml`, each limited to the resource kinds listed in `scripts/check-thin-chart.sh` (the allow-list is data, in the script header, and is itself covered by a test).
+`Chart.yaml`: `apiVersion: v2`, `name: service` (neutral and template-owned; the service name is the value `service.name` of `values.yaml`, whose exact key Story 12.4 takes from the library chart; the publish workflow sets the published chart name to the repository name), `type: application`, dependency `vilna-service` from `oci://ghcr.io/vilnacrm-org/charts` at an exact version, `Chart.lock` pins the version; `deploy/chart/vilna-service.digest` holds the digest of the OCI artifact (as `helm pull` reports it), because the digest in `Chart.lock` is computed from the dependency metadata and cannot detect a replaced artifact at the same version; `validate-chart` pulls the version and compares the two digests. `templates/service.yaml` is `{{ include "vilna-service.all" . }}`. The thin-chart check allows that file and files named `extra-*.yaml`, each limited to the resource kinds listed in `scripts/check-thin-chart.sh` (the allow-list is data, in the script header, and is itself covered by a test).
 
 Values contract (what `values.schema.json` types): `image.repository` (`ghcr.io/vilnacrm-org/<service>`), `image.digest` (from `release.yaml`), `service.port: 8081`, `env.*` (every deployable variable of section 5 plus `APP_ENV`, `APP_HOST`, `APP_PORT`, `LOG_LEVEL`, `DATABASE_*`, `HEALTH_PROBE_TIMEOUT`, `HTTP_*`, `SHUTDOWN_GRACE_PERIOD`), `secretRefs.*` (names of SealedSecret-backed Secrets for `DATABASE_URL` and `KAFKA_SASL_PASSWORD`; the value is never in values), `kafka.caConfigMap` (the `kafka-ca` public certificate that kubernetes-replicator copies as a ConfigMap, mounted at the path `KAFKA_TLS_CA_FILE` names), `probes.startup|liveness.path: /ping`, `probes.readiness.path: /api/health`, `lifecycle.preStop.sleepSeconds`, `terminationGracePeriodSeconds`, `replicas`, `autoscaling.{min,max}`, `kafka.topics|users|acls`, `serviceMonitor.{enabled,port,path}`, `migrations.preSync.command: [migrate]`, `workers.consume[]` (name, topic, group).
 
@@ -172,7 +174,7 @@ Rule (a) of `scripts/check-invariants.sh` conflicts with the reusable-workflow c
 
 ## 10. Template sync
 
-`.templatesyncignore` is itself listed in `.templatesyncignore`, so the template's copy reaches a new service only when the service is created and never reaches an existing one by sync. The template's copy gains (for new services, and as the reference list for existing ones, which add the same lines to their own copy before their first sync that carries `deploy/`): `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/chart/Chart.lock`, `deploy/routes/`, `deploy/flags/`. Template-owned and synced: `deploy/chart/Chart.yaml` (version bump of the library), `templates/`, `tests/`, `values.schema.json`, `deploy/Tiltfile`, the new workflows. The sandbox test (Story 12.6) uses a throw-away repository generated from the template, applies a template change and a local `values-test.yaml` edit, runs the sync action in a branch, and checks the two outcomes with a script that is kept in the story's evidence, not in the template.
+`.templatesyncignore` is itself listed in `.templatesyncignore`, so the template's copy reaches a new service only when the service is created and never reaches an existing one by sync. The template's copy gains (for new services, and as the reference list for existing ones, which add the same lines to their own copy before their first sync that carries `deploy/`): `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`. Template-owned and synced: `deploy/chart/Chart.yaml`, `Chart.lock` and `vilna-service.digest` (they depend only on the shared `vilna-service` version, so a version bump arrives in one sync pull request and `validate-chart` keeps passing; the chart name in `Chart.yaml` is the neutral `service`, so a sync never overwrites a service-specific value), `templates/`, `tests/`, `values.schema.json`, `deploy/Tiltfile`, the new workflows. Because the ignored paths are never synced, an existing service also needs a one-time provisioning step in the same pull request: after adding the ignore lines it creates the service-owned files (`values.yaml`, the environment values files, `release.yaml`, `sealed/`, `routes/`, `flags/`) from the reference copies in a checkout of the template at the synced commit without overwriting any file it already has (`cp -n`), documented in `docs/new-service.md`. The sandbox test (Story 12.6) uses a throw-away repository generated from the template, applies a template change and a local `values-test.yaml` edit, runs the sync action in a branch, and checks the two outcomes with a script that is kept in the story's evidence, not in the template.
 
 ## 11. Protected configuration impact
 
@@ -210,6 +212,7 @@ Rule (a) of `scripts/check-invariants.sh` conflicts with the reusable-workflow c
 - **AD-18 PostgreSQL 19 and a direct connection.** The Pooler in transaction mode serves PHP services; Rust services use session mode. Local, CI and test stay on 19 (FR-17, ADR-22); the 18 fallback of ADR-22 is a prod-only gate and is never a template default.
 - **AD-19 One maintainer request for all protected changes.** Story 12.0; later stories assume it is applied.
 - **AD-20 The Tilt fragment builds the `prod` target.** Live-update of a Rust binary is not worth a second image; cargo-chef caches dependencies.
+- **AD-21 The chart name is neutral and the publish workflow renames it.** `Chart.yaml` holds `name: service` so that a sync never overwrites a service-specific value, and `service-publish.yml` pushes the chart under the repository name. Fallback if bootstrap cannot take the rename on: `Chart.yaml` becomes service-owned (back in `.templatesyncignore`) and a library bump arrives through a documented `make chart-lock` step that rewrites `Chart.yaml`, `Chart.lock` and `vilna-service.digest`. Taking the fallback also requires revising AD-16, the section 10 sync list, T12.6.1 and the Story 12.6 bump criterion. Rejected: a service-specific name in a synced file (overwritten by every sync).
 
 ## 13. Test strategy per layer
 
@@ -228,7 +231,8 @@ Coverage stays at 100 percent of lines and functions; mutation testing runs on t
 
 | Contract | Owner | What this repository needs | Verified when |
 | --- | --- | --- | --- |
-| Library chart `vilna-service` published, signed, digest known | bootstrap S7.1 to S7.11 | version and digest for `Chart.lock`; value names | before Story 12.4 starts |
+| Library chart `vilna-service` published, signed, digest known | bootstrap S7.1 to S7.11 | version for `Chart.lock`, artifact digest for `vilna-service.digest`; value names, including the key the library uses for the service name; objects are named from that value (or the release name), never from `.Chart.Name` | before Story 12.4 starts |
+| `service-publish.yml` packages and pushes the chart under the repository name (it overrides the neutral `name: service` at package time) | bootstrap S6.1 | the push target name | Story 12.5 |
 | Required `service-ci.yml`: inputs, jobs, release-PR rule | bootstrap S8.3 | input names (assumed: none beyond the repository), the check list | Story 12.5 |
 | Reusable `service-publish.yml` and `service-promote.yml`: inputs and permissions | bootstrap S6.1 to S6.3, S8 | call signatures, required permissions of the caller | Stories 6.2, 12.5 |
 | Per-architecture smoke command | bootstrap S24.2 | agreed command: `make smoke-image IMAGE=<ref>` | Story 6.1 |
