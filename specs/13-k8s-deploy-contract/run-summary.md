@@ -5,7 +5,7 @@
 - Org source of truth (read, not changed): `specs/issue-307-k8s-native-platform/` (`migration-strategy.md`, `product-brief.md`, `prd.md`, `architecture.md`, `epics.md`, `research.md`) in VilnaCRM-Org/bootstrap-infrastructure#311. `implementation-readiness-report.md` of that folder did not exist yet when this bundle was written.
 - Scope: planning only. No production code, test, configuration or protected file changed; the only new files are the seven below.
 - Branch: `claude/vilnacrm-sdlc-orchestrator-xcu1qj`, created from `main` before this run with no commit beyond it; reused.
-- Commit convention: `type(#13): subject`. The bundle commit `docs(#13): plan the Kubernetes deploy contract of the Rust template` was amended after the independent review (same subject); it carries the session's attribution trailers. The amended commit is local and not pushed.
+- Commit convention: `type(#13): subject`. The bundle commit `docs(#13): plan the Kubernetes deploy contract of the Rust template` was amended after the independent review (same subject); it carries the session's attribution trailers. The commit was then pushed, followed by `docs(#13): drop model names from the plan's review records`, which touched `implementation-readiness.md` and this file; the hashes below are recomputed after it.
 
 ## Artifacts
 
@@ -16,7 +16,7 @@
 | `prd.md` | 135 | `3f69b6fdd76235f2` |
 | `architecture.md` | 240 | `f252c1964b1843cb` |
 | `epics.md` | 463 | `be09d032d4bf5d88` |
-| `implementation-readiness.md` | 87 | `016d91c6f9577ad9` |
+| `implementation-readiness.md` | 87 | `535c0b84840a7ef9` |
 | `run-summary.md` | (this file) | (in the commit) |
 
 Hashes recomputed after the independent review. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
