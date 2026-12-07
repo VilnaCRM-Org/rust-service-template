@@ -1,24 +1,27 @@
 # Epics and stories: the Kubernetes deploy contract of rust-service-template
 
-Issue VilnaCRM-Org/rust-service-template#13 (E12). Story ids inherit the org story ids of `specs/issue-307-k8s-native-platform/epics.md` in VilnaCRM-Org/bootstrap-infrastructure#311 where one exists (S12.1 is Story 12.1 here); stories added by this repository are marked "repository addition" in their description. Epic numbers are the org epic numbers (6, 12, 24) and appear in ascending order and every story depends only on earlier ones, except Story 6.2, which also needs the protected request of Story 12.0.
+Issue VilnaCRM-Org/rust-service-template#13 (E12). Story ids inherit the org story ids of `specs/issue-307-k8s-native-platform/epics.md` in VilnaCRM-Org/bootstrap-infrastructure#311 where one exists (S12.1 is Story 12.1 here); stories added by this repository are marked "repository addition" in their description. Stories 12.11 to 12.14 and the amendments to Stories 6.2, 12.0, 12.4, 12.5, 12.9, 12.10 and 24.3 come from the parity amendment of 2026-12-07 (org decisions P-D1 to P-D10, org story S12.11). Epic numbers are the org epic numbers (6, 12, 24) and appear in ascending order and every story depends only on earlier ones, except Story 6.2, which also needs the protected request of Story 12.0.
 
 How to read a story: the description states who benefits; the criteria are the proof; `Tasks` name the files and make targets; `Verification` lists the targets that prove the story. Targets in `Verification` run through `make` only. Where the Rust files in the repository change, the story also keeps `make format-check`, `make static-analysis` and `make check-crate-isolation` green, and ends with `make tests-with-coverage` (100 percent lines and functions) and `make mutation-tests-diff` for the code it changed. A story that adds a command, variable, gate, crate or file listed in a doc updates that doc and `workspace.dsl` in the same commit.
 
 Org story to repository story map:
 
-| Org story | Repository stories | Note |
-| --- | --- | --- |
-| S6.1, S6.2, S6.3 (consumer side) | 6.1, 6.2 | the template calls the reusable workflow and supplies the image contract; bootstrap owns the workflow |
-| S12.1 | 12.0 (approval), 12.1 | |
-| S12.2 | 12.2 (publisher and envelope), 12.7 (consumer, retry, DLQ), 12.8 (outbox) | split so that one session holds one story; 5 planned days in total |
-| S12.3 | 12.3 | |
-| S12.4 | 12.4 | also consumes S10.3 (Tilt) and S7.13 (ignore rules) |
-| S12.5 | 12.5 (`ci.yml`, `promote.yml`, gates), 6.2 (`publish.yml`) | |
-| S12.6 | 12.6 | |
-| S24.3 | 24.3 | |
-| issue #13 checklist | 12.9 (OpenFeature seam), 12.10 (PostgreSQL 19, FR-17) | repository additions |
+| Org story                                  | Repository stories                                                                                                    | Note                                                                                                                                                            |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S6.1, S6.2, S6.3 (consumer side)           | 6.1, 6.2                                                                                                              | the template calls the reusable workflow and supplies the image contract; bootstrap owns the workflow                                                           |
+| S12.1                                      | 12.0 (approval), 12.1                                                                                                 |                                                                                                                                                                 |
+| S12.2                                      | 12.2 (publisher and envelope), 12.7 (consumer, retry, DLQ), 12.8 (outbox)                                             | split so that one session holds one story; 5 planned days in total                                                                                              |
+| S12.3                                      | 12.3                                                                                                                  |                                                                                                                                                                 |
+| S12.4                                      | 12.4                                                                                                                  | also consumes S10.3 (Tilt) and S7.13 (ignore rules)                                                                                                             |
+| S12.5                                      | 12.5 (`ci.yml`, `promote.yml`, gates), 6.2 (`publish.yml`)                                                            |                                                                                                                                                                 |
+| S12.6                                      | 12.6                                                                                                                  |                                                                                                                                                                 |
+| S12.11                                     | 12.11 (layer 1 and the delivery contract gate), 12.12 (layer 2), 12.13 (layer 3 and nightly), 12.14 (day-2 documents) | the org story is 2 days; it is split so that one session holds one story; the org file `contract file` is the `publish.yml` declaration plus the values (AD-22) |
+| S36.1, S36.2, S36.4, S36.6 (consumer side) | 12.11, 12.12, 12.13                                                                                                   | the template declares and supplies; bootstrap owns the workflows and the analysis templates                                                                     |
+| S36.27 to S36.35, S36.39 (consumer side)   | 6.2, 12.4, 12.5, 12.14                                                                                                | pins, labels, chart guards, rendered diff, k3d install, runbooks and checklist                                                                                  |
+| S24.3                                      | 24.3                                                                                                                  | also covers the verify image                                                                                                                                    |
+| issue #13 checklist                        | 12.9 (OpenFeature seam and OFREP adapter), 12.10 (PostgreSQL 19, FR-17)                                               | repository additions                                                                                                                                            |
 
-Planned size (engineer-days): 6.1 1, 6.2 0.5, 12.0 0.5 (human), 12.1 2, 12.2 2, 12.3 2, 12.4 3, 12.5 2, 12.6 1, 12.7 1.5, 12.8 1.5, 12.9 0.5, 12.10 0.5, 24.3 1: 19 days against 16 in the org baseline (15 for the six org stories of E12 plus 1 for S24.3), which has no E6 slice; without Stories 6.1 and 6.2 (1.5 days) the plan is 17.5 days; the difference is the split-out work that the org sizing folded into S12.2 and the repository additions.
+Planned size (engineer-days): 6.1 1, 6.2 0.5, 12.0 0.5 (human), 12.1 2, 12.2 2, 12.3 2, 12.4 3.5, 12.5 2.5, 12.6 1, 12.7 1.5, 12.8 1.5, 12.9 1.5, 12.10 0.5, 12.11 2, 12.12 3, 12.13 2, 12.14 1, 24.3 1.5: 29.5 days. Without Stories 6.1 and 6.2 (1.5 days) the plan is 28 days against 22 in the org plan (21 for the twelve org stories of E12 and 1 for S24.3), which has no E6 slice. Before the amendment the plan was 19 days; the amendment adds 10.5 days: 8 for Stories 12.11 to 12.14 and 2.5 for the amended Stories 12.4 (+0.5), 12.5 (+0.5), 12.9 (+1) and 24.3 (+0.5). The difference to the org baseline is the split-out work that the org sizing folded into S12.2, the repository additions, and the deployed lanes, probes and documents that the org plan leaves to the services.
 
 ## Epic 6: Template slice of the supply chain: image contract and publish workflow
 
@@ -56,28 +59,30 @@ As a release manager, I want the production image to carry provenance labels, to
 
 As a release manager, I want `publish.yml` to call the reusable publish workflow on every push to `main` that changes more than the release record, so that every Rust service publishes signed multi-arch images by digest the same way (org S6.1 to S6.3, consumer side).
 
-**Implements:** RST-FR-3, RST-NFR-11
+**Implements:** RST-FR-3, RST-FR-55, RST-NFR-11
 
 **Acceptance Criteria:**
 
-- **Given** a push to `main` that changes code, **When** `publish.yml` runs in a repository generated from the template, **Then** the job `release` calls `VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@refs/heads/main` and the called workflow publishes `ghcr.io/vilnacrm-org/<service>@sha256:<digest>` with both architectures.
+- **Given** a push to `main` that changes code, **When** `publish.yml` runs in a repository generated from the template, **Then** the job `release` calls `VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@<40-character SHA>` with the release in a trailing comment, and the called workflow publishes `ghcr.io/vilnacrm-org/<service>@sha256:<digest>` with both architectures.
 - **Given** a push that changes only `deploy/chart/release.yaml`, **When** the event arrives, **Then** `publish.yml` does not run.
 - **Given** a pull request or a `workflow_dispatch`, **When** the event arrives, **Then** `publish.yml` does not run (the policy of strategy 3.10 admits only the `push` trigger).
-- **Given** the workflow file, **When** `make lint-actions` and `make validate-invariants` run, **Then** they pass with the approved extension of Story 12.0.
+- **Given** the workflow file, **When** `make lint-actions` and `make validate-invariants` run, **Then** they pass with the approved extension of Story 12.0 (no `@refs/heads/main`; the SHA rule (a) already accepts the call).
+- **Given** a new release of the bootstrap workflows, **When** the dependency bot runs, **Then** it opens one pull request that changes the SHA and the comment, and a call with a branch ref fails `make validate-invariants` (Bats row).
 - **Given** the template repository itself, **When** `publish.yml` triggers, **Then** the job is skipped by a guard that does not name the repository (`github.event.repository.is_template`), so that the template never publishes an image and rule (e) of `make validate-invariants` still passes.
 
 **Depends on:** 6.1, 12.0
 
 **Tasks:**
 
-- T6.2.1 `.github/workflows/publish.yml`: `on: push: branches: [main]`, `paths-ignore: [deploy/chart/release.yaml]`, one job `release` with `uses:` and the guard `if: ${{ !github.event.repository.is_template }}` (rule (e) of `scripts/check-invariants.sh` refuses the repository name in a workflow), top-level `permissions: contents: read`, job-level permissions exactly those the called workflow declares (assumed `contents: write`, `pull-requests: write`, `packages: write`, `id-token: write`, `attestations: write`; confirmed against the workflow header of bootstrap S6.1), `concurrency: {group: publish, cancel-in-progress: false}`, explicit named secrets (not `secrets: inherit`, which zizmor reports).
+- T6.2.1 `.github/workflows/publish.yml`: `on: push: branches: [main]`, `paths-ignore: [deploy/chart/release.yaml]`, one job `release` with `uses:` pinned by full SHA and the version comment (one pin rule for every reusable workflow, org S36.31) and the guard `if: ${{ !github.event.repository.is_template }}` (rule (e) of `scripts/check-invariants.sh` refuses the repository name in a workflow), top-level `permissions: contents: read`, job-level permissions exactly those the called workflow declares (assumed `contents: write`, `pull-requests: write`, `packages: write`, `id-token: write`, `attestations: write`; confirmed against the workflow header of bootstrap S6.1), `concurrency: {group: publish, cancel-in-progress: false}`, explicit named secrets (not `secrets: inherit`, which zizmor reports).
 - T6.2.2 Read the signature of `service-publish.yml` (inputs, secrets) from bootstrap at implementation time; if it is not merged, stop and record the blocker (see readiness, finding F-04).
 - T6.2.3 `docs/operations.md` section "Publishing and verifying an image": the `cosign verify` commands for the keyless identity and the key, and the statement that `release.yaml` is written only by the org GitHub App.
 - T6.2.4 `.github/AUTORELEASE.md` cross-reference: the `release.yml` workflow (semantic releases) and `publish.yml` (images) are separate; no change to `release.yml`.
+- T6.2.5 `.github/dependabot.yml`: confirm the `github-actions` ecosystem covers the called workflow and keeps the pin current; add a Bats row `tests/CLI/bats/workflow_pins.bats` that fails on a bootstrap call with a branch or tag ref.
 
-**Files:** `.github/workflows/publish.yml`, `docs/operations.md`, `.github/AUTORELEASE.md`.
+**Files:** `.github/workflows/publish.yml`, `.github/dependabot.yml`, `tests/CLI/bats/workflow_pins.bats`, `docs/operations.md`, `.github/AUTORELEASE.md`.
 
-**Verification:** `make lint-actions`, `make validate-invariants`, `make docs-check`; template CI run in a generated repository (evidence in the PR).
+**Verification:** `make lint-actions`, `make validate-invariants`, `make bats`, `make docs-check`; template CI run in a generated repository (evidence in the PR).
 
 ## Epic 12: Deploy contract in the Rust template
 
@@ -93,18 +98,18 @@ As a maintainer, I want one reviewed request that lists every additive change to
 
 - **Given** the table "Protected configuration impact" of `architecture.md`, **When** a maintainer reviews the request, **Then** each row is approved or rejected with a reason in the pull request, and the pull request carries the label `approved-config-change`.
 - **Given** the approved pull request, **When** `make validate-configuration CONFIG_CHANGE_APPROVED=1` runs, **Then** it passes and lists exactly the approved files.
-- **Given** a rejected row for `scripts/check-invariants.sh`, **When** the review ends, **Then** the fallback of AD-13 (pin the caller by SHA and change the SAN rule in bootstrap) is recorded and Stories 6.2 and 12.5 are re-planned accordingly.
+- **Given** a rejected row for `scripts/check-invariants.sh`, **When** the review ends, **Then** the reason is recorded and Stories 6.2 and 12.5 are re-planned accordingly (the SHA pin of AD-13 stays; only the timeout and write-scope exceptions are at stake, and the fallback is a repository-level wrapper job that the maintainer must accept).
 - **Given** the approved changes, **When** `make ci` runs, **Then** every pre-existing gate keeps its threshold.
 
 **Depends on:** none
 
 **Tasks:**
 
-- T12.0.1 Additive protected edits only, prepared as a diff for the maintainer: `architecture.toml` (add `krafka`, `serde`, `serde_json` and `tokio` to the infrastructure `external` list, `jsonschema` to the infrastructure `dev_external` list, `serde_json` to the application `external` list, `krafka` to the domain and application `forbidden_transitive` lists), `deny.toml` (ban `aws-config`, `aws-sdk-*`, `aws-smithy-*` is done in 12.1; licences for new crates here), `make/tool-versions.mk` (pinned images by tag and digest read from the registry for helm, helm-unittest, kubeconform), `.yamllint.yml` and `.prettierignore` (`deploy/chart/templates/**`), `scripts/check-invariants.sh` (rule (a): accept `uses:` of `VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/*@refs/heads/main`, a job with `uses:` and no `timeout-minutes`, and the write scopes of the promote job if `service-promote.yml` declares any). The request also states that a crate named by the spikes of Stories 12.2 and 12.3 beyond this list comes as one amendment under the same label.
+- T12.0.1 Additive protected edits only, prepared as a diff for the maintainer: `architecture.toml` (add `krafka`, `serde`, `serde_json` and `tokio` to the infrastructure `external` list, `jsonschema` to the infrastructure `dev_external` list, `serde_json` to the application `external` list, `krafka` to the domain and application `forbidden_transitive` lists), `deny.toml` (ban `aws-config`, `aws-sdk-*`, `aws-smithy-*` is done in 12.1; licences for new crates here), `make/tool-versions.mk` (pinned images by tag and digest read from the registry for helm, helm-unittest, kubeconform), `.yamllint.yml` and `.prettierignore` (`deploy/chart/templates/**`), `scripts/check-invariants.sh` (rule (a): accept a job with `uses:` of `VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/*` and no `timeout-minutes`, and the write scopes of the promote job if `service-promote.yml` declares any; the 40-character SHA rule stays untouched), `protected-config.toml` (list `scripts/validate-delivery-contract.sh` and `deploy/verify/layers.txt`, with the creation of both by Story 12.11 pre-approved under the same label). The request also states that a crate named by the spikes of Stories 12.2, 12.3 and 12.9 (an HTTP client for the OFREP adapter, if the workspace has none) beyond this list comes as one amendment under the same label.
 - T12.0.2 State in the request that the subtractive edits (removing `aws-config` and `aws-sdk-sqs` from the infrastructure `external` and the application `forbidden_transitive` lists and `aws-smithy-mocks` from the infrastructure `dev_external` list of `architecture.toml`, the LocalStack rows from `tests/CLI/bats/`, adding the AWS bans to `deny.toml`) travel with Story 12.1, because removing them earlier breaks the build; they use the same label.
 - T12.0.3 Record the decision and the label in the pull request; add nothing else to the change.
 
-**Files:** `architecture.toml`, `deny.toml`, `make/tool-versions.mk`, `.yamllint.yml`, `.prettierignore`, `scripts/check-invariants.sh`.
+**Files:** `architecture.toml`, `deny.toml`, `make/tool-versions.mk`, `.yamllint.yml`, `.prettierignore`, `scripts/check-invariants.sh`, `protected-config.toml`.
 
 **Verification:** `make validate-configuration CONFIG_CHANGE_APPROVED=1`, `make validate-invariants`, `make architecture`, `make check-security`, `make lint-repo`.
 
@@ -228,7 +233,7 @@ As a service developer, I want Prometheus `/metrics`, JSON logs with the trace i
 
 As a service developer, I want the layout of strategy section 4.2, so that new services start in the platform shape (org S12.4).
 
-**Implements:** RST-FR-26, RST-FR-27, RST-FR-28, RST-FR-29, RST-FR-30, RST-FR-31, RST-FR-32, RST-FR-34, RST-FR-35, RST-FR-36, RST-FR-37, RST-FR-42, RST-NFR-10, RST-NFR-12
+**Implements:** RST-FR-26, RST-FR-27, RST-FR-28, RST-FR-29, RST-FR-30, RST-FR-31, RST-FR-32, RST-FR-34, RST-FR-35, RST-FR-36, RST-FR-37, RST-FR-42, RST-FR-56, RST-FR-57, RST-NFR-10, RST-NFR-12
 
 **Acceptance Criteria:**
 
@@ -240,6 +245,9 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 - **Given** `Chart.yaml`, **When** `make validate-chart` runs, **Then** the dependency is pinned by version in `Chart.lock`, the digest of the pulled OCI artifact equals the one in `deploy/chart/vilna-service.digest` (a different digest fails the target), and the service name in `values.yaml` equals the repository name taken from the first present of `SERVICE_REPOSITORY`, the `upstream` remote URL, the `origin` remote URL and the last segment of `GITHUB_REPOSITORY` (with none present the target fails with a message naming all four sources; a fork whose `origin` has another name passes when `SERVICE_REPOSITORY` names the service), so the target passes in the development container, where the checkout directory is `/app`, and fails when the name differs.
 - **Given** `deploy/chart/sealed/`, **When** `make secrets-scan` runs, **Then** it passes; a plain Secret manifest in the chart fails `validate-chart`.
 - **Given** `deploy/routes/<service>.json` and `deploy/flags/*.yaml`, **When** the bootstrap contract lint and `flags-lint` run, **Then** both pass.
+- **Given** the values, **When** rendered, **Then** every workload carries `vilna.io/owner`, `vilna.io/cost-center` and `app.kubernetes.io/part-of`, and a values file without them fails the schema.
+- **Given** a rendered or declared ClusterRole, ClusterRoleBinding, wildcard Role, Role granting `secrets`, PersistentVolumeClaim, StatefulSet, CloudNativePG `Cluster`, Namespace or CRD, **When** `make validate-chart` runs, **Then** it fails naming the kind and the file, with one negative fixture per kind.
+- **Given** `values-test.yaml` and `values-prod.yaml`, **When** helm-unittest runs, **Then** the PreSync migration Job and the service use the same database host value, which is exactly the read-write service of the shared CloudNativePG cluster `pg` as a fully qualified name, `pg-rw.<databases namespace>.svc` taken from a platform value of the library chart, and no value names a pooler host or derives the host from `service.name` (the database name and login do).
 - **Given** the Tilt fragment, **When** Tilt includes it in bootstrap's `local/Tiltfile`, **Then** the image builds from the `prod` target and the chart deploys with `values-local.yaml`; an image without the host architecture is reported by name.
 
 **Depends on:** 12.3, 12.2
@@ -255,6 +263,9 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 - T12.4.7 `deploy/Tiltfile`: `docker_build('ghcr.io/vilnacrm-org/<service>', '.', target='prod')`, `helm()` with `values-local.yaml`, `k8s_resource` port forward 8081, a host-architecture check that prints the image name.
 - T12.4.8 Docs: `docs/new-service.md` (renaming step: the value `service.name` in `values.yaml` (never the neutral `name: service` of `Chart.yaml`, which the sync owns), image repository, routes file, hosts, and the topic names, which must start with the service prefix because the `kafka-provision` Job refuses others), `docs/operations.md` (deploy layout, values layering, what the template owns and what the service owns), `docs/make-targets.md`, new `docs/adr/0016-deploy-layout.md`; `.github/` note for the workflow that publishes the chart.
 - T12.4.9 `workspace.dsl`: deployment view mention of Kubernetes (container instance `service` in an `environment`) only if the existing views validate; otherwise a text note in `docs/architecture.md`.
+- T12.4.10 Labels (RST-FR-56): `vilna.io/owner`, `vilna.io/cost-center`, `app.kubernetes.io/part-of` in `values.yaml` (service-owned values keep the real owner), required by `values.schema.json`, asserted in helm-unittest.
+- T12.4.11 Guard kinds (RST-FR-57): extend `scripts/check-thin-chart.sh` and its negative fixtures for the eight kinds; `docs/new-service.md` states that state belongs to the platform, not to a service chart.
+- T12.4.12 Database host (owner decision C4): a single platform value for the host (the key is read from `vilna-service` at start) shared by the migration Job and the service, defaulting to `pg-rw.<databases namespace>.svc` (the org runs one shared cluster `pg` per environment in the databases add-on namespace); the database name and login derive from `service.name`; helm-unittest asserts that exact host.
 
 **Files:** `deploy/**`, `scripts/check-thin-chart.sh`, `scripts/validate-chart.sh`, `Makefile`, `tests/CLI/bats/fixtures/`, docs.
 
@@ -264,7 +275,7 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 
 As a release manager, I want `ci.yml` and `promote.yml` to call the bootstrap reusable workflows and the new gates to run on every pull request, so that a generated service passes `service-ci.yml` unmodified (org S12.5; `publish.yml` is Story 6.2).
 
-**Implements:** RST-FR-33, RST-FR-38, RST-FR-42, RST-NFR-11, RST-NFR-16
+**Implements:** RST-FR-33, RST-FR-38, RST-FR-42, RST-FR-55, RST-FR-59, RST-NFR-11, RST-NFR-16
 
 **Acceptance Criteria:**
 
@@ -275,17 +286,21 @@ As a release manager, I want `ci.yml` and `promote.yml` to call the bootstrap re
 - **Given** the new gates `check-no-aws` and `validate-chart`, **When** `make ci-list` and the pull-request workflows are compared, **Then** every gate is run by a pull-request workflow and no workflow runs a target outside the gate and CI-only lists.
 - **Given** `AGENTS.md`, **When** `make docs-check` runs, **Then** its verification block equals `make ci-list`.
 - **Given** a publish run, **When** the chart is pushed, **Then** its OCI name is the repository name, not `service`.
+- **Given** `ci.yml` and `promote.yml`, **When** read, **Then** each calls its reusable workflow by 40-character SHA with the version in a comment, and the dependency bot keeps both current.
+- **Given** a service pull request that changes the chart, **When** `service-ci.yml` runs, **Then** it shows the rendered manifest diff in the run summary (org S36.28).
+- **Given** a service pull request, **When** `service-ci.yml` runs, **Then** the chart installs in an ephemeral k3d cluster within 15 minutes, and a failure is reproducible with `make validate-chart` (org S36.32, `docs/troubleshooting.md`).
 
 **Depends on:** 12.4, 6.2
 
 **Tasks:**
 
-- T12.5.1 `.github/workflows/ci.yml`: trigger `pull_request` to `main`; one job calling `service-ci.yml@refs/heads/main`; permissions read-only; `concurrency` declared; a guard for the template itself that does not name the repository (`github.event.repository.is_template`, rule (e)).
-- T12.5.2 `.github/workflows/promote.yml`: trigger `schedule` and the status event that bootstrap documents; one job calling `service-promote.yml@refs/heads/main` with the per-repository soak value (default 2 h, never below 1 h, org FR-46) as input; `concurrency` declared; guard for the template through a repository variable (`vars.DEPLOY_ENABLED == 'true'`, unset in the template), because the `schedule` payload carries no repository object and the name may not appear (rule (e)); the variable and its required value are documented as in T12.5.6.
+- T12.5.1 `.github/workflows/ci.yml`: trigger `pull_request` to `main`; one job calling `service-ci.yml` pinned by commit SHA with the version in a comment; permissions read-only; `concurrency` declared; a guard for the template itself that does not name the repository (`github.event.repository.is_template`, rule (e)).
+- T12.5.2 `.github/workflows/promote.yml`: trigger `schedule` and the status event that bootstrap documents; one job calling `service-promote.yml` pinned by commit SHA with the version in a comment, with the per-repository soak value (default 2 h, never below 1 h, org FR-46) as input; `concurrency` declared; guard for the template through a repository variable (`vars.DEPLOY_ENABLED == 'true'`, unset in the template), because the `schedule` payload carries no repository object and the name may not appear (rule (e)); the variable and its required value are documented as in T12.5.6.
 - T12.5.3 Add jobs for `check-no-aws` and `validate-chart` to `repository.yml` (or the matching existing workflow); update `scripts/ci/detect-changes.sh` so `deploy/**`, `contracts/**` and the new scripts trigger the jobs.
 - T12.5.4 `AGENTS.md` verification block regenerated from `make ci-list` (steering file: the edit is the mechanical one that `docs-check` demands, called out in the PR); `docs/make-targets.md`; `.claude/skills/README.md` untouched unless a skill is added.
 - T12.5.5 Run the bootstrap `service-ci.yml` against a repository generated from the template (the throw-away repository of Story 12.6 may be reused) and attach the run to the PR; confirm that `contracts/event-envelope/SOURCE.md` names a bootstrap commit and not notification-service#22 (the follow-up of T12.2.8 is closed), or record the blocker.
 - T12.5.6 Document in `docs/repository-settings.md` the rulesets the repository needs (required workflow, App bypass for merging only), referencing bootstrap S8.3, and list the job of `ci.yml` (rule (d) requires every job of a pull-request workflow there); in `docs/new-service.md` and the same file add the step "set the repository variable `DEPLOY_ENABLED` to `true`" with the effect of leaving it unset (no scheduled or status-triggered promotion).
+- T12.5.7 Record the run time of the k3d install and the rendered-diff output of the first `service-ci.yml` run in `docs/operations.md` ("First measurements"); `docs/troubleshooting.md` gets the line "k3d install failed: run `make validate-chart`" (the full table is Story 12.14).
 
 **Files:** `.github/workflows/{ci,promote}.yml`, `.github/workflows/repository.yml`, `scripts/ci/detect-changes.sh`, `Makefile`, `AGENTS.md`, docs.
 
@@ -401,28 +416,33 @@ As a service developer, I want an opt-in transactional outbox with a relay, so t
 
 ### Story 12.9: OpenFeature client seam (repository addition, issue #13 checklist)
 
-As a service developer, I want a feature-flag port that defaults to off, so that new behaviour ships dark and the provider can be chosen after spike E28 without touching call sites (org FR-52).
+As a service developer, I want a feature-flag port that defaults to off and an OFREP adapter behind it, so that new behaviour ships dark and a Rust slice evaluates a flag through OFREP and returns its value (org FR-52 and the Rust criterion of org S28.3).
 
-**Implements:** RST-FR-40
+**Implements:** RST-FR-40, RST-FR-60
 
 **Acceptance Criteria:**
 
 - **Given** the port `FeatureFlags`, **When** a flag is evaluated and the provider fails or is absent, **Then** the answer is `false`.
 - **Given** the public in-memory implementation `InMemoryFeatureFlags` in `shared-application`, **When** a test sets a flag, **Then** the evaluation returns it, and `make architecture` passes (the test-support layer may depend on domain crates only, so the implementation does not live in `tests/support`).
 - **Given** the example context, **When** a flag-guarded branch exists in one use case (a documented example, off by default), **Then** the default behaviour is unchanged and a test covers both branches.
-- **Given** E28 records no Rust provider yet, **When** this story ends, **Then** no OFREP adapter exists and `docs/extension-seams.md` says where it goes.
+- **Given** a Rust slice of the example context and a stub OFREP server that answers a flag as on, **When** the slice evaluates the flag through `OfrepFeatureFlags` with `FLAGS_OFREP_URL` set, **Then** it returns the flag value `true` (the criterion of org S28.3).
+- **Given** the OFREP endpoint down, slow beyond `FLAGS_OFREP_TIMEOUT` or answering an error, **When** a flag is evaluated, **Then** the answer is `false` and no request fails.
+- **Given** `FLAGS_OFREP_URL` unset, **When** the service starts, **Then** it uses the default-off implementation and makes no network call; `docs/environment.md` and the chart values list both variables and `make validate-chart` passes.
 
-**Depends on:** 12.1
+**Depends on:** 12.1, 12.4
 
 **Tasks:**
 
 - T12.9.1 `shared-application`: trait `FeatureFlags { async fn is_enabled(&self, key: &FlagKey) -> bool }`, `FlagKey` value object, default-off wrapper; unit tests.
 - T12.9.2 `InMemoryFeatureFlags` in `shared-application` (public, not test-only, so the composition root and the e2e crate can use it); wiring of `Adapters.flags`; example guarded branch.
 - T12.9.3 Docs: `docs/extension-seams.md`, `docs/new-service.md` (flag files in `deploy/flags/`, code default off, change by pull request).
+- T12.9.4 `OfrepFeatureFlags` in `shared-infrastructure` (`src/flags/`): one OFREP evaluation request per call with the timeout of `FLAGS_OFREP_TIMEOUT`, any failure returns off; the HTTP client crate is one already in the workspace graph or the one allow-list amendment of Story 12.0; the endpoint form and response shape are read from bootstrap S28.1 at start (architecture section 14).
+- T12.9.5 Configuration and chart: `FLAGS_OFREP_URL` and `FLAGS_OFREP_TIMEOUT` in the configuration with validation, `docs/environment.md`, `values.yaml` and `values.schema.json`; the egress rule to the flag service is the platform's (org S4.x network classes), documented in `docs/operations.md`.
+- T12.9.6 Integration test with a stub OFREP server (on, off, error, timeout) and a Rust slice test in the example context; `workspace.dsl` relationship to the flag service (external system) if the existing views validate.
 
-**Files:** `crates/shared/application/`, `crates/service/src/bootstrap.rs`, docs.
+**Files:** `crates/shared/application/`, `crates/shared/infrastructure/src/flags/`, `crates/service/src/bootstrap.rs`, `crates/service/src/config.rs`, `deploy/chart/values.yaml`, `deploy/chart/values.schema.json`, `workspace.dsl`, docs.
 
-**Verification:** `make architecture`, `make unit-tests`, `make tests-with-coverage`, `make mutation-tests-diff`, `make docs-check`.
+**Verification:** `make architecture`, `make unit-tests`, `make integration-tests`, `make validate-chart`, `make validate-architecture-model`, `make tests-with-coverage`, `make mutation-tests-diff`, `make docs-check`.
 
 ### Story 12.10: PostgreSQL 19 and the direct connection (repository addition, FR-17)
 
@@ -434,7 +454,7 @@ As a service developer, I want local, CI and test runs on PostgreSQL 19, so that
 
 - **Given** the compose files and `.env`, **When** `make start` runs, **Then** the database container is PostgreSQL 19.
 - **Given** PostgreSQL 19, **When** `make setup-test-db`, `make integration-tests`, `make e2e-tests` and `make validate-sqlx-metadata` run, **Then** all pass.
-- **Given** `docs/environment.md` and `docs/operations.md`, **When** read, **Then** they state that deployed services connect directly to the instance in session mode and that nothing in the code depends on PgBouncer.
+- **Given** `docs/environment.md` and `docs/operations.md`, **When** read, **Then** they state that deployed services, the migration Job included, connect with a direct connection, no pooler, to the read-write service of the shared CloudNativePG cluster `pg` as a fully qualified name, `pg-rw.<databases namespace>.svc` and that nothing in the code depends on PgBouncer.
 - **Given** a regression on 19 that does not occur on 18, **When** found, **Then** the default stays 19, the regression is fixed in code or escalated to the org plan's owners as a blocker, and nothing falls back to 18 (org FR-17 and ADR-22 put local, CI and test on 19; the 18 fallback is a prod-only gate).
 
 **Depends on:** 12.1
@@ -449,6 +469,139 @@ As a service developer, I want local, CI and test runs on PostgreSQL 19, so that
 
 **Verification:** `make setup-test-db`, `make integration-tests`, `make e2e-tests`, `make validate-sqlx-metadata`, `make smoke-load-tests`, `make docs-check`.
 
+### Story 12.11: Verification hooks in the reference layout (org S12.11; layer 1 and the delivery contract gate)
+
+As a service developer, I want the reference layout to declare the quality target and the verify Job inputs and to fail when a generated service drops them, so that every service made from the template meets the three-layer CD test gate (org S12.11, decision P-D6, audit row TPL-P-44).
+
+**Implements:** RST-FR-46, RST-FR-47, RST-FR-54, RST-NFR-17, RST-NFR-18
+
+**Acceptance Criteria:**
+
+- **Given** a service made from the template, **When** `publish.yml` runs on a push to `main`, **Then** it passes `quality_target: ci` to the called workflow, which runs `make ci` on the exact commit before any image is built, and the status `deploy/ci` reports the result (org S36.1).
+- **Given** a service whose `publish.yml` has no `quality_target` input or a value other than `ci`, **When** `make validate-delivery-contract` runs, **Then** it exits non-zero and names the file and the missing declaration.
+- **Given** a service whose `values-test.yaml` lacks the verify values (Job, `backoffLimit: 0`, deadline, analysis template reference, preview Service target), whose layer 2 files under `deploy/verify/` are missing or partial while `deploy/verify/layers.txt` lists layer 2, or whose `values-prod.yaml` lacks the canary smoke and the probes, declares the smoke as an Argo CD hook or places the analysis step after the final `setWeight` while the file lists layer 3, **When** `make validate-delivery-contract` runs, **Then** it exits non-zero naming the first missing item. All three layer functions and one negative fixture per layer, per hook form and for the nightly CronJob are written in this story, and each function checks only the layers that `layers.txt` lists (this story ships it with `1`; Stories 12.12 and 12.13 add `2` and `3`), so `make ci` is green after every story, and Stories 12.12 and 12.13 change only `deploy/verify/layers.txt` among protected files (one line each, under the label).
+- **Given** a service pull request that removes a layer from `deploy/verify/layers.txt`, **When** `make validate-configuration` runs, **Then** it fails without `approved-config-change`.
+- **Given** a lane script reduced to `exit 0` or `true`, **When** `make validate-delivery-contract` runs, **Then** it fails (the script must call its tool and propagate the exit code).
+- **Given** a template-sync pull request that deletes the declaration or the verify values from a service, **When** `repository.yml` runs on it, **Then** the job `validate-delivery-contract` fails.
+- **Given** the sandbox of Story 12.6 or a second sandbox, **When** a template change to `publish.yml` is synced, **Then** the sync pull request carries it and the service-owned values stay as they were (evidence named as in Story 12.6).
+- **Given** `docs/adr/0018-delivery-test-gate.md` and `docs/operations.md`, **When** read, **Then** each test lane of the template has a named binding equivalent or an accepted residual, and the lanes that run as a subset name their full lane (mutation: the sharded full run on push to `main` and the weekly run).
+- **Given** the merge commit of a pull request whose change needed the label `approved-config-change`, `openapi-diff` or `graphql-diff` approval, **When** layer 1 runs `make ci` on it, **Then** either the called workflow passes the approval switches from the merged pull request's labels or the open question Q-6 is answered in the pull request; the criterion is closed only then.
+
+**Depends on:** 12.5, 12.6
+
+**Tasks:**
+
+- T12.11.1 Declaration (org T12.11.1): `publish.yml` gains `with: quality_target: ci` on the called workflow (the input name is read from bootstrap S36.1 at start; stop and record the blocker if it is not merged, see RK-9). There is no separate contract file: the declaration and the values are the contract (AD-22).
+- T12.11.2 Verify values skeleton (org T12.11.2): the keys of the verify Job, its deadline and the analysis reference in `deploy/chart/values.yaml` (defaults off) and `values-test.yaml` (on); `values.schema.json` makes the render fail when the Job is enabled without a smoke script path or a deadline.
+- T12.11.3 Sync test (org T12.11.3): a second sandbox repository (human step), template change to `publish.yml`, one sync, evidence recorded; delete the sandbox afterwards (human step). It uses its own sandbox so that no task depends on T12.6.5.
+- T12.11.4 `scripts/validate-delivery-contract.sh` (reads files only, no network; three functions, one per layer, each run only for the layers named in `deploy/verify/layers.txt`, which this story creates with the line `1`) and Make target `validate-delivery-contract`, added to `CI_PREFLIGHT_TARGETS` and to a `repository.yml` job with the group tag of the `bats-group` matrix; the script and `deploy/verify/layers.txt` are listed in `protected-config.toml` by the request of Story 12.0, which pre-approves their creation under the label (question Q-7). This pull request is opened with a maintainer request and merges only with the `approved-config-change` label (human step); its protected-file edit is additive checks only.
+- T12.11.5 `tests/CLI/bats/make_delivery_contract.bats` with the negative fixtures of all three layers, the hook form, the late analysis step, the nightly CronJob, a no-op lane and a dropped `layers.txt` entry (a `validate-configuration` fixture against a base ref: it fails without the label; synthetic trees, valid for layers that do not exist yet) under `tests/CLI/bats/fixtures/delivery/`.
+- T12.11.6 `docs/adr/0018-delivery-test-gate.md` (the decision, the three layers, the rejected options of AD-22 to AD-26, the lane table of the readiness report) and `docs/operations.md` section "Delivery test gate"; `docs/make-targets.md`; `workspace.dsl` unchanged unless a relationship is added.
+
+**Files:** `.github/workflows/publish.yml`, `.github/workflows/repository.yml`, `deploy/chart/values.yaml`, `deploy/chart/values-test.yaml`, `deploy/chart/values.schema.json`, `scripts/validate-delivery-contract.sh`, `Makefile`, `tests/CLI/bats/make_delivery_contract.bats`, `tests/CLI/bats/fixtures/delivery/`, `docs/adr/0018-delivery-test-gate.md`, `docs/operations.md`, `docs/make-targets.md`, `AGENTS.md` (verification block: the mechanical regeneration from `make ci-list` under maintainer review, as in T12.5.4), `deploy/verify/layers.txt`.
+
+**Verification:** `make validate-delivery-contract`, `make bats`, `make validate-chart`, `make lint-repo`, `make validate-invariants`, `make docs-check`; the sandbox sync is the evidence.
+
+### Story 12.12: Layer 2, the verify image and the deployed lanes (repository addition, org S36.2 consumer side)
+
+As a release manager, I want a verify Job in test that proves the deployed release before it takes traffic, so that a red smoke, Schemathesis or k6 result stops the promotion (decision P-D6 layer 2, audit row TPL-P-44).
+
+**Implements:** RST-FR-39, RST-FR-48, RST-FR-49, RST-FR-50, RST-NFR-17, RST-NFR-18, RST-NFR-19, RST-NFR-20, RST-NFR-21
+
+**Acceptance Criteria:**
+
+- **Given** a release deployed in test, **When** the pre-promotion analysis runs the verify Job, **Then** the Job, aimed only at the preview Service of the new revision, first compares the revision in `service_build_info` served by that Service with the `source-sha` of `release.yaml` and fails on a mismatch, then runs the deployed smoke, Schemathesis and the k6 smoke, and exits 0 only when all three passed.
+- **Given** any one lane that does not run (missing script, killed, skipped), **When** `run.sh` ends, **Then** it exits non-zero naming the lane (Bats stub for each lane).
+- **Given** a service from which `deploy/verify/Dockerfile` or any lane script is removed, **When** `make validate-delivery-contract` runs, **Then** it fails naming the file (the layer 2 function written in Story 12.11, active because this story sets `deploy/verify/layers.txt` to `1 2`).
+- **Given** a service with no verify Job in `values-test.yaml`, **When** the render or `make validate-delivery-contract` runs, **Then** it fails.
+- **Given** a verify Job that does not end inside its deadline, **When** the analysis evaluates it, **Then** the analysis fails closed and the Rollout aborts.
+- **Given** the smoke script, **When** it runs against the example service, **Then** it checks `/ping` (`pong`), `/api/health` (204), the REST create, read by id and list of `/api/example_api_resources`, and one GraphQL round trip on `POST /api/graphql`, with checks at 100 percent, and the objects it writes have names starting with `verify-` (the smoke lane only; Schemathesis writes go to the disposable test database, question Q-8).
+- **Given** Schemathesis in the Job, **When** it runs, **Then** its flags equal `SCHEMATHESIS_FLAGS` of `make/gates.mk` (a Bats row compares the two) and the target is the deployed OpenAPI document.
+- **Given** the k6 lane, **When** it runs, **Then** it runs the scenarios of `tests/Load/scripts/` with the smoke profile and the unchanged budgets of `tests/Load/config.json.dist`.
+- **Given** the verify image, **When** `make verify-image` runs, **Then** the image builds from the `K6_IMAGE` and `SCHEMATHESIS_IMAGE` digests (a check compares them with `make/tool-versions.mk`), runs as a non-root user, answers its self-test and builds for both architectures.
+- **Given** the rendered verify Job and the chart tests, **When** helm-unittest runs, **Then** it asserts `backoffLimit: 0`, the preview Service as the only target, the deadline, the requests and limits, and that the Job reaches no stable Service or ingress host.
+- **Given** a namespace other than the test namespace, **When** `guard.sh` runs, **Then** it exits non-zero and sends no request.
+- **Given** the Job, **When** rendered, **Then** it sets requests, limits and `activeDeadlineSeconds` of at most 900, and the measured peak memory is recorded in `docs/operations.md`.
+- **Given** `.templatesyncignore`, **When** the sandbox sync of this story runs, **Then** `deploy/verify/smoke/` is never overwritten and the other `deploy/verify/` files are updated (evidence as in Story 12.6).
+
+**Depends on:** 12.3, 12.11
+
+**Tasks:**
+
+- T12.12.1 `deploy/verify/Dockerfile` (bases by digest from `make/tool-versions.mk`, non-root, no shell beyond the lane scripts, labels like the service image), `run.sh`, `guard.sh`, `revision.sh`, `schemathesis.sh`, `k6-smoke.sh`.
+- T12.12.2 `deploy/verify/smoke/smoke.js`, a k6 functional script (the Gherkin suite builds its own application and database in process and cannot target a deployed release, so it stays in layer 1, AD-23).
+- T12.12.3 Make targets `verify-image` (build, self-test, both architectures through the Story 24.3 job) and `verify-run BASE_URL=<url>` (runs the lanes against a given URL, local reproduction); `verify-image` is added to `CI_DELIVERY_TARGETS` after `build-prod-image`.
+- T12.12.4 Chart values: the verify Job (`backoffLimit: 0`, base URL the preview Service of the new revision only), the pre-promotion analysis reference, deadline, requests and limits, the image reference (the digest key in `release.yaml` is read from the bootstrap workflow at start, finding O-2); `deploy/chart/tests/verify_test.yaml` (a new file; no later story edits it).
+- T12.12.5 Bats tests `tests/CLI/bats/make_verify.bats` with stubbed `k6` and `schemathesis`: every lane runs, a lane not run is red, the flags equal `SCHEMATHESIS_FLAGS`, the namespace guard, the revision mismatch; `revision.sh` is called with the same Service URL as the lanes.
+- T12.12.6 `.templatesyncignore`: add `deploy/verify/smoke/`; second sandbox sync as in T12.11.3 (a third sync in the same sandbox is acceptable).
+- T12.12.7 Docs: `docs/operations.md` (verify Job, how to reproduce with `make verify-run`, measured peak), `docs/new-service.md` (own smoke script), `docs/environment.md` unchanged (no service variable).
+- T12.12.8 `workspace.dsl`: no change unless the verify Job is modelled; record the decision in the pull request.
+- T12.12.9 Set `deploy/verify/layers.txt` to `1 2`: a one-line additive edit of a protected file, in a pull request opened with a maintainer request that merges only with the `approved-config-change` label (human step).
+
+**Files:** `deploy/verify/**`, `deploy/chart/values-test.yaml`, `deploy/chart/tests/verify_test.yaml`, `Makefile`, `.templatesyncignore`, `deploy/verify/layers.txt`, `tests/CLI/bats/make_verify.bats`, docs.
+
+**Verification:** `make verify-image`, `make verify-run BASE_URL=<local url>`, `make validate-chart`, `make validate-delivery-contract`, `make bats`, `make lint-shell`, `make lint-docker`, `make schemathesis-validate`, `make smoke-load-tests`, `make docs-check`.
+
+### Story 12.13: Layer 3 and the nightly suites (repository addition, org S36.4 consumer side)
+
+As an SRE, I want a read-only smoke as a canary analysis step on every prod release, a one-minute probe and nightly suites in test, so that a bad release is rolled back by the canary and a slow regression is found overnight (decision P-D6 layer 3 and nightly, audit rows TPL-P-46 and TPL-P-44).
+
+**Implements:** RST-FR-51, RST-FR-52, RST-FR-53, RST-NFR-18, RST-NFR-19, RST-NFR-20
+
+**Acceptance Criteria:**
+
+- **Given** a red smoke Job after a prod sync, **When** it ends, **Then** the Rollout aborts and the previous digest serves.
+- **Given** a green smoke Job after a prod sync, **When** it ends, **Then** the canary continues to the next step.
+- **Given** the rendered prod Rollout, **When** helm-unittest runs, **Then** the smoke is an inline `analysis` step of `strategy.canary.steps` with the Job provider and `failureLimit: 0`, placed before the final `setWeight`, the Job has `backoffLimit: 0`, addresses only the canary Service and runs `revision.sh` against it, and no resource carries an Argo CD hook annotation for the smoke.
+- **Given** `values-prod.yaml` that declares the smoke as an Argo CD hook (a fixture), **When** `make validate-delivery-contract` runs, **Then** it fails.
+- **Given** a k3d cluster with the prod values installed and a smoke fixture that fails, **When** the canary runs, **Then** the Rollout aborts and the previous digest serves (evidence per org S36.4 T36.4.4 and success criterion SC-12).
+- **Given** a script that sends any request other than GET or HEAD, **When** `readonly.sh` runs, **Then** it exits 2 and sends nothing (Bats test with a stub `curl`).
+- **Given** the canary with too little traffic to judge, **When** the analysis evaluates it, **Then** it neither stalls nor passes: the probe traffic supplies the signal and no data by the deadline aborts the Rollout (org FR-81, S36.6); the unit test renders the analysis with a zero-traffic fixture.
+- **Given** the probe values, **When** rendered, **Then** `/ping` (body `pong`) and `/api/health` (204) of the prod host are requested once per minute, and three consecutive failures feed the canary analysis and the alert rule.
+- **Given** `values-prod.yaml` without the canary smoke or the probe values, or `values-test.yaml` without the nightly CronJob, **When** `make validate-delivery-contract` runs, **Then** it fails naming them (the layer 3 function written in Story 12.11, active because this story sets `deploy/verify/layers.txt` to `1 2 3`).
+- **Given** the nightly CronJob, **When** rendered, **Then** it exists in `values-test.yaml` only, runs the three lanes with Schemathesis at a larger example count and the `average` profile of `health`, never `stress` or `spike`, and sets requests, limits and a deadline.
+- **Given** `docs/operations.md`, **When** read, **Then** it says that `make stress-load-tests` and `make spike-load-tests` stay on demand and why.
+
+**Depends on:** 12.12
+
+**Tasks:**
+
+- T12.13.1 `deploy/verify/readonly.sh` (GET and HEAD only, otherwise exit 2) and `deploy/verify/postsync.sh` (the body of the smoke Job) (the read routes of the example resource and the two probes paths).
+- T12.13.2 `values-prod.yaml`: `canary.smoke` (renamed from a post-sync key so that no one declares a hook) and `probes.synthetic`; the inline `analysis` step of `strategy.canary.steps` (Job provider, `failureLimit: 0`) before the final `setWeight`, which aborts the Rollout on a red Job (names read from `vilna-service` and bootstrap S36.4 at start, finding RK-9); `deploy/chart/tests/postsync_test.yaml` (a new file, with the step form, position, Service target and no-hook assertions).
+- T12.13.3 `values-test.yaml`: CronJob `verify-nightly`, schedule outside the working hours of the test node, profile `nightly` of the verify image.
+- T12.13.4 Bats tests for `readonly.sh` and `postsync.sh` in a new file `tests/CLI/bats/make_postsync.bats` (not in `make_verify.bats`, which exists on the base ref by now and is protected); Make target `canary-abort-test` (on demand, not a gate): k3d install of `values-prod.yaml` with a failing smoke fixture, asserting the abort; its run is recorded in `docs/operations.md` as the evidence for the criterion above.
+- T12.13.5 Docs: `docs/operations.md` (post-sync, probes, nightly, what a red Job means and how to roll back by hand).
+- T12.13.6 Set `deploy/verify/layers.txt` to `1 2 3`: a one-line additive edit of a protected file, in a pull request opened with a maintainer request that merges only with the `approved-config-change` label (human step).
+
+**Files:** `deploy/verify/readonly.sh`, `deploy/verify/postsync.sh`, `deploy/chart/values-prod.yaml`, `deploy/chart/values-test.yaml`, `deploy/chart/tests/postsync_test.yaml`, `deploy/verify/layers.txt`, `Makefile`, `tests/CLI/bats/make_postsync.bats`, docs.
+
+**Verification:** `make validate-chart`, `make validate-delivery-contract`, `make verify-run BASE_URL=<local url>`, `make canary-abort-test`, `make bats`, `make lint-shell`, `make docs-check`.
+
+### Story 12.14: Day-2 documents and the extension checklist (repository addition, audit rows TPL-P-41 and TPL-P-42)
+
+As a service developer, I want documents that map every platform status and every CI failure to a local command and a security checklist for extensions, so that I can reproduce and fix a failure without asking the platform team (org S36.34 and S36.35, consumer side).
+
+**Implements:** RST-FR-58, RST-NFR-22
+
+**Acceptance Criteria:**
+
+- **Given** `docs/operations.md`, **When** read, **Then** each status (`deploy/ci`, `deploy/verify`, `deploy/test-e2e`, the prod smoke commit status) and each Argo CD health state has the local command that reproduces it or the runbook of the org plan.
+- **Given** `docs/troubleshooting.md`, **When** read, **Then** each CI job of `ci.yml`, `repository.yml`, `multi-arch.yml` and `publish.yml` maps to one make target.
+- **Given** `docs/new-service.md`, **When** read, **Then** it holds a security checklist for an extension (a new secret, a new egress destination, a new image, a new data store) with the owner of each step, the step that sets the owner and cost-center values, and the step that adds the service's RTO and RPO row to the availability and recovery record (org S36.44).
+- **Given** a Make target, workflow job or deploy file added by this bundle, **When** `make docs-check` runs, **Then** it passes and the new item is described in one of the three documents.
+
+**Depends on:** 12.13, 12.5
+
+**Tasks:**
+
+- T12.14.1 Status-to-command and failure-to-target tables in `docs/operations.md` and `docs/troubleshooting.md`.
+- T12.14.2 Security checklist and cost-center step in `docs/new-service.md`.
+- T12.14.3 Link check and doc-drift run; list the new files in the documents that `docs-check` reads.
+
+**Files:** `docs/operations.md`, `docs/troubleshooting.md`, `docs/new-service.md`.
+
+**Verification:** `make docs-check`, `make lint-markdown`, `make lint-spelling`.
+
 ## Epic 24: Template slice of the arm64 epic: multi-arch images
 
 Keep the multi-arch build and smoke matrix green in the template (org E24). Refines FR-39, FR-63, NFR-25.
@@ -457,7 +610,7 @@ Keep the multi-arch build and smoke matrix green in the template (org E24). Refi
 
 As a service developer, I want rust-service-template building and smoke-testing images for linux/amd64 and linux/arm64 before any push, so that generated Rust services are multi-arch by default (org S24.3).
 
-**Implements:** RST-FR-43, RST-FR-44, RST-NFR-3, RST-NFR-4, RST-NFR-11
+**Implements:** RST-FR-43, RST-FR-44, RST-FR-50, RST-NFR-3, RST-NFR-4, RST-NFR-11
 
 **Acceptance Criteria:**
 
@@ -465,9 +618,10 @@ As a service developer, I want rust-service-template building and smoke-testing 
 - **Given** a dependency that needs a C library missing on arm64, **When** the job runs, **Then** the arm64 leg fails and names the step, and the amd64 leg's success does not mask it.
 - **Given** a `FROM` whose digest is a single-architecture manifest, **When** `make check-base-images` runs, **Then** it fails naming the image and the missing platform.
 - **Given** the publish path, **When** `publish.yml` runs, **Then** the images it publishes were already smoke-tested on both architectures by the called workflow (S24.2) and this repository adds no second publish step.
+- **Given** `deploy/verify/Dockerfile`, **When** the multi-arch job runs, **Then** `check-base-images` covers its bases and `make verify-image` builds and self-tests it on both runners.
 - **Given** the Tilt fragment, **When** a developer on either architecture starts it, **Then** the image builds natively and a missing architecture is reported by image name.
 
-**Depends on:** 6.1, 12.5
+**Depends on:** 6.1, 12.5, 12.12
 
 External: org S24.2 (the matrix inside `service-publish.yml`) is a hard prerequisite of the publish criterion above; the other criteria need only this repository.
 
@@ -478,6 +632,7 @@ External: org S24.2 (the matrix inside `service-publish.yml`) is a hard prerequi
 - T24.3.3 Confirm on the first run that `ubuntu-24.04-arm` is available for the repository (public repository assumption; finding F-07) and record the build times in `docs/operations.md` ("First measurements").
 - T24.3.4 `docs/adr/0017-multi-arch-images.md`: native builds, no QEMU, the arm64 smoke is the proof; `docs/operations.md` section.
 - T24.3.5 Bats rows for `check-base-images`.
+- T24.3.6 Extend `check-base-images` and the matrix job to `deploy/verify/Dockerfile` and add `make verify-image` to the matrix steps.
 
 **Files:** `scripts/check-base-images.sh`, `.github/workflows/multi-arch.yml`, `Makefile`, `scripts/ci/detect-changes.sh`, `docs/repository-settings.md`, `AGENTS.md`, docs, `tests/CLI/bats/`.
 
