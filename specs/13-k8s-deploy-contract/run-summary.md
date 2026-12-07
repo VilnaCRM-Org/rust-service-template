@@ -13,13 +13,13 @@
 | --- | --- | --- |
 | `research.md` | 115 | `25986fa711e276a3` |
 | `product-brief.md` | 67 | `804a3ef53241a079` |
-| `prd.md` | 135 | `0fd55a94537006b6` |
-| `architecture.md` | 247 | `b4635c3e4d251b5e` |
-| `epics.md` | 481 | `53b95286d81648a2` |
-| `implementation-readiness.md` | 87 | `a16c2625c713de91` |
+| `prd.md` | 135 | `367ce5e467434ac5` |
+| `architecture.md` | 247 | `10e48af0dde99b59` |
+| `epics.md` | 484 | `b115693bf7be46a2` |
+| `implementation-readiness.md` | 87 | `bf95e767ba74a4f8` |
 | `run-summary.md` | (this file) | (in the commit) |
 
-Hashes recomputed after review round 3 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
+Hashes recomputed after review round 4 of the pull request. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
@@ -30,7 +30,7 @@ Hashes recomputed after review round 3 of the pull request. The hash of this fil
 | Epics | 3 (6, 12, 24) |
 | Stories | 14 (6.1, 6.2, 12.0 to 12.10, 24.3) |
 | Tasks | 88 |
-| Acceptance criteria | 106 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2; one added to Story 12.2 and eight to Story 12.8 in review round 3) |
+| Acceptance criteria | 109 (85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2; one added to Story 12.2 and eight to Story 12.8 in review round 3; three added to Story 12.8 in review round 4) |
 | Decisions | 21 (AD-1 to AD-21) |
 | Assumptions recorded | 9 in `research.md`, plus the per-story assumptions in `epics.md` |
 
@@ -161,3 +161,16 @@ Three review points were checked against the bundle. All were valid. Added: nine
 | Oversized event blocks its aggregate (major) | `prd.md` RST-FR-17, RST-FR-18; `architecture.md` section 6; Stories 12.2 and 12.8 | VALID | The 64 KiB check lived only in the publisher, so an event could commit with its aggregate and then block every later row of that aggregate. `PgOutbox::append` now calls the same encoding function as the publisher (so `audience` and the `traceparent` value count) and returns a typed error before the caller's transaction commits. A broker-level failure (no connection, timeout, no leader, not enough replicas, a topic authorization or unknown-topic error, broker reported failing; the configuration errors are also logged at ERROR, because every event goes to the one configured topic and the error hits every row) ends the cycle without touching the row and never counts toward parking, so events committed during an outage are delivered when the broker returns; only row-attributable failures count. A row the relay still cannot publish is parked: `attempts`, `last_error`, `failed_at` and `resolution` columns, `OUTBOX_RELAY_MAX_ATTEMPTS` (default 10), the counter `outbox_unpublishable_events_total`, the gauge `outbox_unpublishable_events` (rows with `failed_at` set and `published_at` null, so an audited skip, which keeps `failed_at` as audit, clears the alert) as alert source (alert rule requested from bootstrap, section 14), an ERROR log line. A parked row keeps blocking its aggregate; other aggregates continue; the runbook offers republish after the fix or an audited skip (a skipped row carries `published_at`, so only `resolution` marks it, and pruning must keep or export such rows). One Story 12.2 criterion (the limit is the same in both paths) and five Story 12.8 criteria (append rejection with rollback, permanent rejection, bounded transient attempts, blocking scope, runbook resolution); T12.2.4, T12.8.1, T12.8.3, T12.8.5, T12.8.6 updated and T12.8.7 added. |
 | No-deadlock claim too wide (minor) | `architecture.md` section 6; Story 12.8 | VALID | The claim is limited to transactions whose only locks are the advisory locks of `append`. The schedule in which a transaction that also holds aggregate-row locks is chosen as a deadlock victim (SQLSTATE `40P01`) is stated, with the rule that the caller retries the whole transaction; a new Story 12.8 criterion tests it and the existing criterion is narrowed. |
 | Service identity of a renamed fork (minor) | `architecture.md` section 3; Story 12.4 | VALID | Precedence: `SERVICE_REPOSITORY`, then an `upstream` remote, then `origin`, then the last segment of `GITHUB_REPOSITORY`; the failure message names all four. The Story 12.4 criterion and T12.4.4 (Bats case per source) updated; `SERVICE_REPOSITORY` is a Make and CI variable documented in `docs/make-targets.md`, and `docs/new-service.md` tells a service whose `upstream` points at the template to set it. |
+
+## Review round 4 (PR #14)
+
+Review 6214113119 raised four points, all valid. Added: three criteria in Story 12.8 (109 criteria in all; the Story 12.2 boundary criterion was narrowed, not added); no task added or removed (88 tasks).
+
+| Point | File | Verdict | What changed |
+| --- | --- | --- | --- |
+| Story 12.2 cannot test `PgOutbox::append` (major) | `epics.md` Stories 12.2 and 12.8 | VALID | Story 12.2 keeps only the publisher boundary (exactly 64 KiB accepted, one byte more rejected before any network call); the shared check is exported for Story 12.8, whose new criterion tests that the publisher and `PgOutbox::append` accept and reject the same boundary. T12.2.4 and T12.8.3 adjusted. |
+| The relay could not publish what append measured (major) | `architecture.md` section 6; `prd.md` RST-FR-17; Story 12.8 | VALID | The row did not store `audience`, and a JSONB payload could change the body. The table now holds `envelope bytea` (the encoded body, `audience` included, stored unchanged) and `trace_parent` (captured at append from the current span); `payload` and `occurred_at` are dropped. The size check runs on those bytes; the relay publishes them unchanged with the aggregate id as key and the stored `traceparent` header. A new criterion checks that the record bytes equal the bytes measured at append. T12.8.1 and T12.8.3 updated. |
+| Gauge absent when only the relay is enabled (major) | `architecture.md` sections 6 and 7; `prd.md` RST-FR-23; Story 12.8 | VALID | `outbox_pending_events`, `outbox_unpublishable_events` and `outbox_unpublishable_events_total` are present when `OUTBOX_ENABLED=true` or `OUTBOX_RELAY_ENABLED=true`. The existing criterion now covers both switches off (absent) and writer off with relay on (present); T12.8.5 aligned. |
+| Two relays record the same permanent error (minor) | `architecture.md` section 6; Story 12.8 | VALID | The recording transaction locks the row (`SELECT ... FOR UPDATE`) and re-checks `published_at IS NULL AND failed_at IS NULL`; `attempts`, `last_error`, `failed_at`, the counter and the ERROR line are written only on that guarded transition, so the counter is incremented once per parked row. A new criterion covers two relays; T12.8.7 updated. |
+
+Consistency edits after the approval of round 4 (no count changes): in `architecture.md` section 6 and `prd.md` RST-FR-18 the relay no longer lists an encode error, because it publishes the stored bytes and `PgOutbox::append` rejects encode errors; the row-attributable and permanent failures are now "a stored envelope that the broker rejects as invalid or too large". Section 7 states that the `traceparent` of a relayed record is the value captured at append, forwarded unchanged. `prd.md` RST-FR-23 names the three outbox metrics (`outbox_pending_events`, `outbox_unpublishable_events`, `outbox_unpublishable_events_total`) in its presence rule.
