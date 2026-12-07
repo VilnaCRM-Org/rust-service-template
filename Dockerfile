@@ -2,7 +2,7 @@
 # Stages: base -> chef -> planner -> builder -> prod   (production image)
 #         base -> dev                                  (development image)
 # The tag of this image is the toolchain version: it equals rust-toolchain.toml and rust-version (G31 rule (c)).
-FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS base
+FROM rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS base
 WORKDIR /app
 ENV CARGO_TERM_COLOR=always \
     CARGO_NET_RETRY=10 \
@@ -56,7 +56,7 @@ ENV CARGO_INCREMENTAL=1 \
 EXPOSE 8081
 CMD ["watchexec", "--restart", "--stop-signal", "SIGTERM", "--watch", "crates", "--watch", "migrations", "--watch", "Cargo.toml", "--watch", "Cargo.lock", "--", "cargo", "run", "--locked", "-p", "service", "--", "serve"]
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cc66d222f0a7ec996b78a99fe76a969bc80b539a5016ad866c14d1949bc6d0ab AS prod
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS prod
 LABEL org.opencontainers.image.licenses="CC0-1.0"
 COPY --from=builder /out/service /app/service
 ENV APP_ENV=prod \
