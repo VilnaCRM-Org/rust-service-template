@@ -11,30 +11,30 @@
 
 | File                          | Lines       | sha256 (first 16 hex) |
 | ----------------------------- | ----------- | --------------------- |
-| `research.md`                 | 141         | `61a25bdaaf07ac5f`    |
-| `product-brief.md`            | 74          | `c60f9418fa92b327`    |
-| `prd.md`                      | 163         | `e80bf16d171cd506`    |
-| `architecture.md`             | 287         | `b09886b1fa3c0b3d`    |
-| `epics.md`                    | 643         | `9f0cee5e69058019`    |
-| `implementation-readiness.md` | 250         | `3623d1d3cd705ed5`    |
+| `research.md`                 | 153         | `1e651caf7ab9280d`    |
+| `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
+| `prd.md`                      | 163         | `09f8c71fd535dee2`    |
+| `architecture.md`             | 312         | `837bf5001538d2c8`    |
+| `epics.md`                    | 654         | `93d8884e2dff5bb7`    |
+| `implementation-readiness.md` | 276         | `9e95ad99ed861e56`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
-| Item                        | Count                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Epics                       | 3 (6, 12, 24)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Tasks                       | 122 (88 before the parity amendment)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Acceptance criteria         | 159 (109 before the parity amendment; 85 before the first review; three compound criteria split, one added to Story 12.6; two added to Story 12.8, one to Story 12.6 and one to Story 12.5 in review round 1 of the pull request; three added to Story 12.8 and one to Story 12.6 in review round 2; one added to Story 12.2 and eight to Story 12.8 in review round 3; three added to Story 12.8 in review round 4; the amendment added 40, new stories and amended ones) |
-| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Risks                       | 12 (RK-1 to RK-12)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Assumptions recorded        | 18 in `research.md` (9 plus 9 from the amendment), plus the per-story assumptions in `epics.md`                                                                                                                                                                                                                                                                                                                                                                            |
+| Item                        | Count                                                                                                                                              |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                               |
+| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                              |
+| Epics                       | 3 (6, 12, 24)                                                                                                                                      |
+| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                 |
+| Tasks                       | 125 (122 before review round 5; 88 before the parity amendment)                                                                                    |
+| Acceptance criteria         | 163 (159 before review round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
+| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                 |
+| Risks                       | 14 (RK-1 to RK-14)                                                                                                                                 |
+| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                       |
+| Assumptions recorded        | 22 in `research.md` (9, plus 9 from the amendment, plus 4 from the hosting alignment), plus the per-story assumptions in `epics.md`                |
 
 ## Stages run
 
@@ -54,19 +54,23 @@ Self-check rounds used: 1 of 5 (every check of the plugin skill's `## Verificati
 
 ## Assumptions and decisions taken for the owner
 
-The nine `> Assumption:` lines of `research.md` (metrics on the application port; `prometheus-client`; probe without a network call and the identifier `message_broker`; Kafka optional at run time; outbox as an opt-in seam; vendored envelope schema; EC2 load-test runner kept with an AWS CLI stub; placeholder route and flag files; native arm64 runners) are the answers a maintainer would otherwise be asked. Other decisions that a maintainer may overrule: the split of S12.2 into Stories 12.2, 12.7 and 12.8; the repository additions 12.0, 12.9 and 12.10; the default `DB_VERSION` 19; the name `release` for the publish job so that rule (a) of the invariants script allows its write permissions. Decisions added by the independent review: the template guard of the caller workflows reads `github.event.repository.is_template` (and a repository variable for `schedule`), never the repository name; `InMemoryFeatureFlags` lives in `shared-application`; `smoke-image` becomes a delivery gate; PostgreSQL 19 never falls back to 18 outside prod.
+The nine `> Assumption:` lines of `research.md` (metrics on the application port; `prometheus-client`; probe without a network call and the identifier `message_broker`; Kafka optional at run time; outbox as an opt-in seam; vendored envelope schema; legacy EC2 load-test runner kept with an AWS CLI stub; placeholder route and flag files; native arm64 runners) are the answers a maintainer
+would otherwise be asked. Other decisions that a maintainer may overrule: the split of S12.2 into Stories 12.2, 12.7 and 12.8; the repository additions 12.0, 12.9 and 12.10; the default `DB_VERSION` 19; the name `release` for the publish job so that rule (a) of the invariants script allows its write permissions. Decisions added by the independent review: the template guard of the caller
+workflows reads `github.event.repository.is_template` (and a repository variable for `schedule`), never the repository name; `InMemoryFeatureFlags` lives in `shared-application`; `smoke-image` becomes a delivery gate; PostgreSQL 19 never falls back to 18 outside prod.
 
 ## Open questions for the maintainers
 
 Q-1. Done: the independent review ran and its verdict is recorded above and in `implementation-readiness.md`. Conditions C-1 to C-10 stay open with their owners.
 Q-2. Bootstrap contracts needed before Stories 6.2, 12.4 and 12.5: signature of `service-publish.yml`, `service-promote.yml` and `service-ci.yml`; the per-architecture smoke command (this bundle proposes `make smoke-image IMAGE=<ref>`); the route-set format; the `flags-lint` header; the label names for the recording rules.
 Q-3. Maintainer approval of Story 12.0 (protected files) and the extension of `scripts/check-invariants.sh` for a `uses:` job with no timeout and the promote write scopes (the SHA pin of AD-13 needs no extension).
-Q-4. Whether api-gateway-service should receive the SQS removal by template-sync only (the plan) or also directly.
+Q-4. Whether api-gateway-service should receive the SQS removal by template-sync only (the plan) or also directly. Decided in review round 5: by sync plus the service-side migration step of T12.6.6, in its own pull request; this repository opens none there.
 Q-5. Org plan: org S6.4 and FR-36 verify the signer SAN of `service-publish.yml@refs/heads/main`, while org S36.31 pins callers by SHA; which identity does the policy accept (finding O-1)?
 Q-6. Org plan: layer 1 runs `make ci` on a merge commit, and three gates read pull-request labels (`validate-configuration`, `openapi-diff`, `graphql-diff`); does the called workflow pass the approval switches from the merged pull request (finding O-3)?
 Q-7. Maintainer: may an approved pull request create a file that `protected-config.toml` lists (`scripts/validate-delivery-contract.sh`) when the file is not on the base ref?
 Q-8. Maintainer: the verify smoke writes objects named `verify-<run>` into the disposable test database and the template has no delete operation; is that acceptable until a delete exists?
 Q-9. Org plan: does `vilna-service` (S7.11) render `spec.strategy` from the values key `rollout.strategy` and support blue-green with `prePromotionAnalysis` in TEST (finding O-4)?
+Q-10. Org plan: the EC2, S3, IAM and STS resources of the legacy load-test runner are outside the remaining AWS footprint of 10.6; should E30 drop the runner (finding O-5)?
+Q-11. Org plan: which rule admits the verify and smoke Jobs to the preview or canary Service inside the service namespace under the default-deny policy (finding O-6)?
 
 ## Skill triage
 
@@ -197,6 +201,21 @@ An independent review of the amendment then blocked it (4 blocking and 15 minor 
 
 Follow-up after the approved review: the TEST Rollout is now stated to be blue-green (`previewService`, `prePromotionAnalysis`, `autoPromotionEnabled` unset or `true`, so promotion waits for the analysis and a failed analysis aborts the Rollout and keeps the active pods; the strategy is the values key `rollout.strategy`) because Argo Rollouts rejects those fields in a canary; prod stays a replica-ratio canary. Added helm-unittest and k3d acceptance criteria (`make rollout-accept-test`), deadline and `backoffLimit` bounds on both Jobs, `failureLimit: 0`, and negative fixtures in `validate-delivery-contract` (finding R-54). Totals: 60 FR, 22 NFR, 18 stories, 159 criteria, 122 tasks, 29.5 days unchanged. The independent re-review of this follow-up approved it after its points (strategy key and activeService, autoPromotionEnabled unset or true, restartPolicy Never, one Job metric, O-4) were fixed.
 
-Owner-open item: decision P-D7 (single node and Kafka RF 1 stay the owner's budget decision; the per-service RTO and RPO record of org S36.44 needs the owner's signature before any flag goes above 5 percent); Story 12.14 adds the service's row, and the template cannot close it.
+Owner-open item: the per-service RTO and RPO record of org S36.44 needs the owner's signature before any flag goes above 5 percent; Story 12.14 adds the service's row, and the template cannot close it. Decision P-D7 is settled in favour of HA by the hosting decision of 2026-12-12.
 
 Not reconciled with the org plan: O-1 (signer identity against SHA pins), O-2 (second image build and the digest key of the verify image), O-3 (label-approved gates on a merge commit), O-4 (the `rollout.strategy` contract of `vilna-service`), and the wording "contract file" of org S12.11 (this repository has none; the `publish.yml` declaration and the values are the contract).
+
+## Review round 5 (PR #14) and hosting alignment (2026-12-12)
+
+Five review comments were checked against the text and all were valid. The hosting decision of org plan 1.3 (issue 307, section 10.6) was applied to the deploy contract. Only planning documents changed; nothing was committed, pushed or posted. Ids are stable; new ids are listed below.
+
+- 4896949064 (major, `implementation-readiness.md` 8.6, `epics.md` 12.12, 24.3): the two-architecture verify-image criterion moved to Story 24.3; Story 12.12 keeps a single-architecture criterion; `AD-15`, RST-FR-50, the dependency order and the critical-path note follow. Story graph rechecked: acyclic.
+- 4896949057 (major, `architecture.md` section 10): the one-time provisioning step copies `deploy/verify/smoke/` with `cp -n` once Story 12.12 delivers it; a Story 12.12 criterion and T12.12.6 extend the existing-service provisioning test with a service that has no script.
+- 4896949067 (major, `prd.md` traceability): service-side SQS migration step T12.6.6 and a Story 12.6 criterion that uses the template's ignore list and checks for no SQS import and a passing build; T12.1.14, RST-FR-39 and `architecture.md` section 10 follow; Q-4 is answered.
+- 4896949065 (minor, RST-FR-46, Story 12.11): the precondition applies before the release image build, not before every image build; the `quality_target` declaration stays unchangeable.
+- 4896949062 (minor, C-14): the `deny.toml` AWS bans and the `check-no-aws` Bats rows are named as additive protected edits of Story 12.1; the 12.9 allow-list entry stays.
+- Hosting alignment: `architecture.md` section 8 (platform fit) and AD-15, AD-26; RST-FR-28 to RST-FR-30, RST-FR-53, RST-NFR-20; Story 12.4 (two criteria, T12.4.13); T12.9.5, T12.13.3; Story 24.3 (why multi-arch stays: nodes are x86-64); product brief, research (four assumptions) and readiness (8.7) aligned.
+- Legacy AWS mentions kept and marked legacy: the EC2 load-test runner and its stub, and the audit rows of the legacy infrastructure template.
+- New ids: R-55 to R-61, C-17, C-18, O-5, O-6, RK-13, RK-14, Q-10, Q-11, T12.4.13, T12.6.6, T12.12.11, and four criteria (two in Story 12.4, one in Story 12.6, one in Story 12.12). Sizes are unchanged at 29.5 engineer-days: the new values sit in files that T12.4.2 and T12.4.3 already plan; re-estimate at the start of Story 12.4.
+- Open points reported to the org plan: O-5 (the runner outside the remaining AWS footprint) and O-6 (no same-namespace NetworkPolicy rule for the verify and smoke Jobs).
+- Checks: counts, story graph, requirement coverage and Given/When/Then shape by script; the verification commands of the planning skill with `N=13`; Prettier 3.8.1 with the repository configuration and `--ignore-path /dev/null`; the file table at the top was regenerated last. `make docs-check` was not run (it needs the container toolchain and excludes `specs/`).
