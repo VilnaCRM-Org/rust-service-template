@@ -206,7 +206,8 @@ Rule (a) of `scripts/check-invariants.sh` already requires a 40-character SHA fo
 ## 10. Template sync
 
 `.templatesyncignore` is itself listed in `.templatesyncignore`, so the template's copy reaches a new service only when the service is created and never reaches an existing one by sync.
-The template's copy gains (for new services, and as the reference list for existing ones, which add the same lines to their own copy before their first sync that carries `deploy/`): `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`, `deploy/verify/smoke/`.
+The template's copy gains (for new services, and as the reference list for existing ones, which add the same lines to their own copy before their first sync that carries `deploy/`): `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`, `deploy/verify/smoke/`
+(T12.4.15 carries all of them, since the template's own copy never reaches an existing service).
 Template-owned and synced: `deploy/chart/Chart.yaml`, `Chart.lock` and `vilna-service.digest` (they depend only on the shared `vilna-service` version, so a version bump arrives in one sync pull request and `validate-chart` keeps passing;
 the chart name in `Chart.yaml` is the neutral `service`, so a sync never overwrites a service-specific value), `templates/`, `tests/`, `values.schema.json`, `deploy/Tiltfile`, the new workflows.
 Because the ignored paths are never synced, an existing service also needs a one-time provisioning step in the same pull request: after adding the ignore lines it creates the service-owned files (`values.yaml`, the environment values files, `sealed/`, `routes/`,
@@ -223,8 +224,8 @@ Once Story 12.12 delivers `deploy/verify/smoke/smoke.js`, the same one-time prov
 The existing-service provisioning test of Story 12.6 gains a service without the script (finding 4896949057).
 
 The template's ignore list also keeps `bootstrap.rs`, `config.rs`, `cli.rs`, the health-check probe files, the manifests, `.env`, `deny.toml`, `architecture.toml` and `docs/environment.md` out of the sync. An existing service that keeps it therefore receives Story 12.1 without those edits and still imports `sqs_client` and `SqsSettings` once the module is gone.
-The service-side migration step (T12.6.6, `docs/new-service.md`) is generic: a sync never deletes a file, so it first
-removes the SQS files the template deleted (`messaging.rs` and its tests in `crates/shared/infrastructure`, the SQS probe files of the health-check infrastructure crate), then the member entries `aws-config.workspace`, `aws-sdk-sqs.workspace` and `aws-smithy-mocks.workspace` from the member manifests,
+The service-side migration step is delivered with Story 12.1 (T12.1.15, `docs/new-service.md`), so a service that syncs that story can build; Story 12.6 only runs it in the sandbox (T12.6.6). It is generic: a sync never deletes a file, so it first
+removes the SQS files the template deleted (`messaging.rs` and its tests in `crates/shared/infrastructure`, the SQS probe files of the health-check infrastructure crate), the line `pub mod sqs;` of the ignored `probe.rs`, then the member entries `aws-config.workspace`, `aws-sdk-sqs.workspace` and `aws-smithy-mocks.workspace` from the member manifests,
 and then `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` (`aws-lc-rs` stays where a service declares it, and `deny.toml` denies unused workspace dependencies, which the case-sensitive grep would not catch),
 then runs `cargo update --workspace` and `make check-no-aws` in the service and clears every hit in a file that the service's own `.templatesyncignore` keeps out of the sync, whatever that list holds.
 api-gateway-service's list adds `crates/service/tests/integration/{bootstrap,check_config,serve,support}.rs`,

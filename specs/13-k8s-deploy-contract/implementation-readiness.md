@@ -319,3 +319,11 @@ Today a pull request runs `make ci` (every gate of `make ci-list`), `tests.yml` 
 - Option chosen: move the guidance, not gate the sync. The ignore entries and the guides are the content that a first sync needs, and a gate would leave the template unsyncable until Story 12.6 lands. The text moved to T12.4.15 (ignore entries) and T12.4.16 (sync guides and `docs/new-service.md`).
 - T12.6.1 and T12.6.4 keep their ids as sandbox checks of those two tasks; Story 12.6 keeps the sandbox runs, T12.6.3, T12.6.5 and the SQS migration step T12.6.6. The Story 12.4 Files line gains the ignore file, the two guides and `docs/new-service.md`.
 - Re-run of the structural checks: 18 stories; 166 criteria; 128 tasks (T12.4.15 and T12.4.16 added); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+
+### 8.12 Review round 10 (2026-12-12)
+
+- Comments 4897929632 and 4897929636 were checked against `epics.md` and `architecture.md`; both were valid and are fixed.
+- SQS migration guide: Story 12.1 removes SQS from the template, but the guide for services that keep SQS in ignored files was planned in Story 12.6, so a service that synced Story 12.1 first could not build. The guide now ships as T12.1.15 with `docs/new-service.md`; T12.6.6 keeps its id as the sandbox run of that guide. Section 10 also names the `pub mod sqs;` line of the ignored `probe.rs`.
+- Smoke path: Story 12.12 added `deploy/verify/smoke/` only to the template's ignore list, which never reaches an existing service, so a sync could replace a customized `smoke.js`. T12.4.15 and T12.4.16 now carry the entry, and T12.12.6 says that existing services already hold it.
+- Re-run of the structural checks: 18 stories; 166 criteria; 129 tasks (T12.1.15 added); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+- Forward mentions, such as T12.1.15 naming T12.6.6 and T12.4.14 naming Story 12.12, are informational and not dependencies, so the round 5 note that no task names a task of a later story still holds in spirit.

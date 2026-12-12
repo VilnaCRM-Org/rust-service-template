@@ -14,9 +14,9 @@
 | `research.md`                 | 153         | `31271727f5b4893d`    |
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
 | `prd.md`                      | 163         | `d3167ef3e47bf940`    |
-| `architecture.md`             | 338         | `7e5c490b3894f7e5`    |
-| `epics.md`                    | 694         | `9d2a65282700c954`    |
-| `implementation-readiness.md` | 321         | `4978bd69abb3adfe`    |
+| `architecture.md`             | 339         | `c88fd75c32125468`    |
+| `epics.md`                    | 697         | `b9b07e009890ae32`    |
+| `implementation-readiness.md` | 329         | `9b8791eb69a9cfae`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
@@ -29,7 +29,7 @@ Hashes recomputed after the parity amendment and Prettier formatting. The hash o
 | Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                          |
 | Epics                       | 3 (6, 12, 24)                                                                                                                                                                                  |
 | Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                             |
-| Tasks                       | 128 (126 before review round 9; 125 before review round 7; 122 before review round 5; 88 before the parity amendment)                                                                          |
+| Tasks                       | 129 (128 before review round 10; 126 before review round 9; 125 before review round 7; 122 before review round 5; 88 before the parity amendment)                                              |
 | Acceptance criteria         | 166 (165 before round 7; 163 before round 6, added two; 159 before round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
 | Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                             |
 | Risks                       | 14 (RK-1 to RK-14)                                                                                                                                                                             |
@@ -273,3 +273,9 @@ Four review comments and one carried follow-up were checked against the bundle a
 - 4897622705 (reply; `epics.md` Story 12.4 and Story 12.6, `architecture.md` section 10): valid. The provisioning target was in Story 12.4 but the ignore entries and the existing-service guide stayed in Story 12.6.
 - Fix: the text moves into Story 12.4 as T12.4.15 (ignore entries) and T12.4.16 (sync guides and `docs/new-service.md`). T12.6.1 and T12.6.4 stay as sandbox checks of those tasks, so no id is removed. A gate on `deploy/` was rejected because it would block the template's sync.
 - Counts: 18 stories, 166 criteria, 128 tasks (126 before round 9); sizes unchanged. The file table at the top was regenerated last.
+
+## Review round 10 (2026-12-12)
+
+- 4897929632 (`architecture.md` section 10, `epics.md` Story 12.1 and Story 12.6): valid. The SQS migration guide moves into Story 12.1 as T12.1.15; T12.6.6 stays as the sandbox run. Section 10 names the `pub mod sqs;` line of the ignored `probe.rs`.
+- 4897929636 (`epics.md` T12.4.15, T12.4.16, T12.12.6, `architecture.md` section 10): valid. `deploy/verify/smoke/` joins the first-sync ignore entries and the existing-service guidance, so a later sync cannot replace a customized `smoke.js`.
+- Counts: 18 stories, 166 criteria, 129 tasks (128 before round 10); sizes unchanged. The file table at the top was regenerated last.
