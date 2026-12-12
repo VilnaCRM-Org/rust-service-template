@@ -13,28 +13,28 @@
 | ----------------------------- | ----------- | --------------------- |
 | `research.md`                 | 153         | `31271727f5b4893d`    |
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
-| `prd.md`                      | 163         | `14fa8d384598d2ab`    |
-| `architecture.md`             | 331         | `e92e48e04e124ad1`    |
-| `epics.md`                    | 667         | `2ba4c49138b4d791`    |
-| `implementation-readiness.md` | 288         | `fd87e26db3c3af7a`    |
+| `prd.md`                      | 163         | `d3167ef3e47bf940`    |
+| `architecture.md`             | 332         | `03628aa94c846477`    |
+| `epics.md`                    | 680         | `93a82f95fdd0c41a`    |
+| `implementation-readiness.md` | 301         | `bc718437031247b7`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
-| Item                        | Count                                                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                                                                           |
-| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                          |
-| Epics                       | 3 (6, 12, 24)                                                                                                                                                                                  |
-| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                             |
-| Tasks                       | 125 (122 before review round 5; 88 before the parity amendment)                                                                                                                                |
-| Acceptance criteria         | 165 (163 before review round 6, which added two; 159 before review round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
-| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                             |
-| Risks                       | 14 (RK-1 to RK-14)                                                                                                                                                                             |
-| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                                                                   |
-| Assumptions recorded        | 22 in `research.md` (9, plus 9 from the amendment, plus 4 from the hosting alignment), plus the per-story assumptions in `epics.md`                                                            |
+| Item                        | Count                                                                                                                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                                                                                                                       |
+| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                                                                      |
+| Epics                       | 3 (6, 12, 24)                                                                                                                                                                                                                              |
+| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                                                                         |
+| Tasks                       | 125 (122 before review round 5; 88 before the parity amendment)                                                                                                                                                                            |
+| Acceptance criteria         | 166 (165 before review round 7, which added one; 163 before review round 6, which added two; 159 before review round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
+| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                                                                         |
+| Risks                       | 14 (RK-1 to RK-14)                                                                                                                                                                                                                         |
+| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                                                                                                               |
+| Assumptions recorded        | 22 in `research.md` (9, plus 9 from the amendment, plus 4 from the hosting alignment), plus the per-story assumptions in `epics.md`                                                                                                        |
 
 ## Stages run
 
@@ -210,7 +210,7 @@ Not reconciled with the org plan: O-1 (signer identity against SHA pins), O-2 (s
 Five review comments were checked against the text and all were valid. The hosting decision of org plan 1.3 (issue 307, section 10.6) was applied to the deploy contract. Only planning documents changed; no code, configuration or protected file changed. Ids are stable; new ids are listed below.
 
 - 4896949064 (major, `implementation-readiness.md` 8.6, `epics.md` 12.12, 24.3): the two-architecture verify-image criterion moved to Story 24.3; Story 12.12 keeps a single-architecture criterion; `AD-15`, RST-FR-50, the dependency order and the critical-path note follow. Story graph rechecked: acyclic.
-- 4896949057 (major, `architecture.md` section 10): the one-time provisioning step copies `deploy/verify/smoke/` with `cp -R --update=none` once Story 12.12 delivers it; a Story 12.12 criterion and T12.12.6 extend the existing-service provisioning test with a service that has no script.
+- 4896949057 (major, `architecture.md` section 10): the one-time provisioning step copies `deploy/verify/smoke/` with the portable create-only copy `make provision-service-files` once Story 12.12 delivers it; a Story 12.12 criterion and T12.12.6 extend the existing-service provisioning test with a service that has no script.
 - 4896949067 (major, `prd.md` traceability): service-side SQS migration step T12.6.6 and a Story 12.6 criterion that uses the template's ignore list and checks for no SQS import and a passing build; T12.1.14, RST-FR-39 and `architecture.md` section 10 follow; Q-4 is answered.
 - 4896949065 (minor, RST-FR-46, Story 12.11): the precondition applies before the release image build, not before every image build; the `quality_target` declaration stays unchangeable.
 - 4896949062 (minor, C-14): the `deny.toml` AWS bans and the `check-no-aws` Bats rows are named as additive protected edits of Story 12.1; the 12.9 allow-list entry stays.
@@ -228,7 +228,7 @@ The findings of the sixth review were checked against the text and the two servi
   The extra api-gateway-service files were verified against its ignore list and its files and are named in T12.1.14 and T12.6.6: the four integration files of `crates/service/tests/integration/` (`bootstrap.rs` has no hit today), the four compose files, `docs/operations.md`, `docs/extension-seams.md` (also a hit) and `.env`.
   `crates/shared/infrastructure/tests/integration/support.rs` is not in its ignore list but differs from the template's copy, so it is recorded as a by-hand merge. The `deny.toml` AWS bans are lines added, and `architecture.toml` keeps its `forbidden_transitive` AWS names.
 - Must-fix 2: T12.1.9 is "Protected edits" and names the `deny.toml` bans of `aws-config`, `aws-sdk-*` and `aws-smithy-*`; a Story 12.1 criterion runs the `cargo deny` bans check negatively; readiness C-14 lists Stories 12.0, 12.1, 12.9, 12.11, 12.12 and 12.13.
-- Should-fix: RST-FR-53 (stress and spike locally through the load-test make targets, or only in the test namespace as a k6 Job, off peak); RK-11; the egress namespaces per environment in `architecture.md` section 8 with a new Story 12.4 criterion; `cp -R --update=none` in place of the non-recursive copy; MiB for the 256 MiB limit; R-57 cites RST-FR-5;
+- Should-fix: RST-FR-53 (stress and spike locally through the load-test make targets, or only in the test namespace as a k6 Job, off peak); RK-11; the egress namespaces per environment in `architecture.md` section 8 with a new Story 12.4 criterion; a create-only copy (`make provision-service-files`) in place of the non-recursive copy; MiB for the 256 MiB limit; R-57 cites RST-FR-5;
   the Story 12.4 criterion on the rendered values; the hard-wrapped sentences of sections 8 and 10 joined.
 - Org plan: the trusted-header row of section 10.6 asks for a reader replacement that does not exist here (open point O-7);
   section 10.5 moves the deployed suites to `deployed-verify.yml` and keeps only a minimal in-cluster smoke, which this bundle keeps while not planning the suite declaration or the thin caller (open point O-8, reconciliation in `architecture.md` section 15 and `implementation-readiness.md` 8.8).
@@ -241,3 +241,15 @@ The findings of the sixth review were checked against the text and the two servi
   Fixed in `architecture.md` section 4 and section 10, T12.0.2, T12.1.9, T12.6.6, `research.md` and readiness C-14; `research.md` now names the application list, not the domain list.
 - The template's `deny.toml` `ignore` list is empty, so T12.1.9 no longer removes an exception; T12.6.6 and `architecture.md` section 10 state that api-gateway-service removes its RUSTSEC-2026-0543 exception from its own `deny.toml` together with the adapter.
 - The Story 12.4 egress criterion applies the flags selector only when `FLAGS_OFREP_URL` is set. Counts are unchanged: 18 stories, 165 criteria, 125 tasks.
+
+## Review round 7 (2026-12-12)
+
+Four review comments and one carried follow-up were checked against the bundle and the repository. All five were valid. Only planning documents of this bundle changed.
+
+- 4897314849 (`epics.md` T12.1.8, T12.1.9 and the Story 12.1 criteria; `architecture.md` section 10): `deny.toml` lists the exact names of the AWS crates in `Cargo.lock`, because cargo-deny matches crate names exactly; the `check-no-aws` gate enforces the prefix rule; a new criterion tests it against a fixture naming `aws-smithy-mocks` and a crate absent from `deny.toml`.
+- 4897314845 (`architecture.md` section 10, `epics.md` T12.6.4 and Story 12.12, `prd.md` RST-FR-39, readiness R-56, this file): `cp -R --update=none` is replaced by `make provision-service-files SRC=<template checkout>`, a portable script that copies a file only when the destination is absent.
+- 4897314856 (`prd.md` RST-NFR-20): each Job fits the ResourceQuota of its own target namespace, the prod smoke Job included.
+- 4897314851 (`epics.md` T12.6.6): `cargo update --workspace` and a committed `Cargo.lock` come before `make check-no-aws`.
+- Carried follow-up on 4896949067 (T12.1.8): `sqs_client` and `SqsSettings` join the grep, one negative fixture each.
+- New ids: R-62 to R-66, one criterion in Story 12.1. Stories stay at 18 and tasks at 125; criteria are 166. Sizes are unchanged at 29.5 engineer-days.
+- Checks: counts, story graph and Given/When/Then shape by script; Prettier with `--check`; the file table at the top was regenerated last.
