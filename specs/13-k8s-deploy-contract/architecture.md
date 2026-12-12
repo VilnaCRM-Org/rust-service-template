@@ -213,6 +213,7 @@ Because the ignored paths are never synced, an existing service also needs a one
 `flags/`) from the reference copies in a checkout of the template at the synced commit without overwriting any file it already has (`make provision-service-files SRC=<template checkout>`, created by T12.4.14 in Story 12.4, so it exists before the first sync that carries `deploy/`:
 `scripts/provision-service-files.sh`, POSIX shell, no GNU-only `cp` flag: it walks the source tree and copies each file with plain `cp` only when the destination does not exist,
 never touches an existing file and changes nothing on a second run), documented in `docs/new-service.md`.
+The ignore entries (T12.4.15) and the guides (T12.4.16) land in the same story, and Story 12.6 only proves them in the sandbox.
 `release.yaml` is the exception: the release-file rule rejects a human-authored pull request that changes it, so it is not part of that pull request and no one asks the App for a special pull request.
 The first `service-publish.yml` run of the service opens its normal release pull request, which creates `deploy/chart/release.yaml`; that pull request is authored by the org GitHub App and changes only that file, so the rule already admits it, and from then on the rule applies without exception.
 Until that pull request merges, a missing `release.yaml` counts as the null placeholder of section 8 for `validate-chart` and for `values.schema.json`, so a provisioned service passes its gates without the file.

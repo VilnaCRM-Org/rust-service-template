@@ -287,9 +287,15 @@ As a service developer, I want the layout of strategy section 4.2, so that new s
 - T12.4.12 Database host (owner decision C4): a single platform value for the host (the key is read from `vilna-service` at start) shared by the migration Job and the service, defaulting to `pg-rw.<databases namespace>.svc` (the org runs one shared cluster `pg` per environment in the databases add-on namespace); the database name and login derive from `service.name`; helm-unittest asserts that exact host.
 - T12.4.13 Platform fit (org plan 1.3, sections 3.4 to 3.9): the value names for namespaces, PriorityClass, resources, per-topic replication and egress classes are read from `vilna-service` at start (condition C-18); requests 50m CPU and 64 MiB, limits 1 CPU and 256 MiB are estimates that the P2 capacity measurement may change.
 - T12.4.14 `scripts/provision-service-files.sh` and Make target `provision-service-files` (`SRC=<template checkout>`), created here so that it exists before the first sync that carries `deploy/`: POSIX shell, create-only copy of the service-owned paths with plain `cp`, no GNU-only flag;
-  `deploy/verify/smoke/` is copied once the source holds it (Story 12.12); a `docs/make-targets.md` row; Bats file `tests/CLI/bats/make_provision_service_files.bats` with a case where a second run changes nothing and a case where an existing file is left untouched. Story 12.6 documents and tests it.
+  `deploy/verify/smoke/` is copied once the source holds it (Story 12.12); a `docs/make-targets.md` row; Bats file `tests/CLI/bats/make_provision_service_files.bats` with a case where a second run changes nothing and a case where an existing file is left untouched. T12.4.16 documents it and Story 12.6 tests it in the sandbox.
+- T12.4.15 `.templatesyncignore`: add `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`. The first-sync guidance lands with the `deploy/` files, so no service can sync them without it.
+- T12.4.16 `.github/TEMPLATE_SYNC_APP.md` and `TEMPLATE_SYNC_PAT.md`: a section "What the sync never touches" listing the paths, and the step for an existing service: add the same lines to its own `.templatesyncignore` before the first sync that carries `deploy/`, because the template's copy never reaches it;
+  then create the service-owned files from the reference copies in a checkout of the template at the synced commit without overwriting existing ones (`make provision-service-files SRC=<template checkout>`, created by T12.4.14: `scripts/provision-service-files.sh`, POSIX shell, no GNU-only `cp` flag:
+  it walks the source tree and copies each file with plain `cp` only when the destination does not exist, never touches an existing file and changes nothing on a second run, documented in `docs/new-service.md`; `cp -R --update=none` is not used, since BSD `cp` on macOS and GNU coreutils before 9.3 reject it), since the sync excludes them, except `release.yaml`,
+  which an existing service receives only from its first release pull request of `service-publish.yml` (never in a human-authored pull request;
+  until then a missing file counts as the null placeholder).
 
-**Files:** `deploy/**`, `scripts/check-thin-chart.sh`, `scripts/validate-chart.sh`, `scripts/provision-service-files.sh`, `Makefile`, `tests/CLI/bats/fixtures/`, `tests/CLI/bats/make_provision_service_files.bats`, docs.
+**Files:** `deploy/**`, `scripts/check-thin-chart.sh`, `scripts/validate-chart.sh`, `scripts/provision-service-files.sh`, `.templatesyncignore`, `.github/TEMPLATE_SYNC_APP.md`, `.github/TEMPLATE_SYNC_PAT.md`, `docs/new-service.md`, `Makefile`, `tests/CLI/bats/fixtures/`, `tests/CLI/bats/make_provision_service_files.bats`, docs.
 
 **Verification:** `make validate-chart`, `make secrets-scan`, `make lint-repo`, `make docs-check`, `make validate-invariants`, `make bats`, `make validate-architecture-model`; `service-ci.yml` run on a generated repository (Story 12.5).
 
@@ -352,14 +358,10 @@ As a release manager, I want a sync of the template layout into a sandbox servic
 
 **Tasks:**
 
-- T12.6.1 `.templatesyncignore`: add `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/sealed/`, `deploy/routes/`, `deploy/flags/`.
+- T12.6.1 Sandbox check of the ignore entries of T12.4.15: the template's `.templatesyncignore` lists them and the sandbox sync leaves the service-owned files untouched (the entries themselves are added in Story 12.4).
 - T12.6.2 Create the sandbox repository (human step: repository creation in the organization), run the sync action twice as described and once more after a `vilna-service` bump in the template, capture the pull requests.
 - T12.6.3 If the first sync copies `.templatesyncignore` after copying `deploy/`, decide whether the sandbox needs the ignore file in place before the first sync and document it in `docs/new-service.md` (step 3 of the guide).
-- T12.6.4 `.github/TEMPLATE_SYNC_APP.md` and `TEMPLATE_SYNC_PAT.md`: a section "What the sync never touches" listing the paths, and the step for an existing service: add the same lines to its own `.templatesyncignore` before the first sync that carries `deploy/`, because the template's copy never reaches it;
-  then create the service-owned files from the reference copies in a checkout of the template at the synced commit without overwriting existing ones (`make provision-service-files SRC=<template checkout>`, created by T12.4.14 in Story 12.4: `scripts/provision-service-files.sh`, POSIX shell, no GNU-only `cp` flag:
-  it walks the source tree and copies each file with plain `cp` only when the destination does not exist, never touches an existing file and changes nothing on a second run, documented in `docs/new-service.md`; `cp -R --update=none` is not used, since BSD `cp` on macOS and GNU coreutils before 9.3 reject it), since the sync excludes them, except `release.yaml`,
-  which an existing service receives only from its first release pull request of `service-publish.yml` (never in a human-authored pull request;
-  until then a missing file counts as the null placeholder).
+- T12.6.4 Sandbox check of the existing-service guide of T12.4.16: follow `docs/new-service.md` and the two sync guides in a service created before Story 12.4, run `make provision-service-files`, and record that the provisioning pull request omits `release.yaml` and that `make validate-chart` passes.
 - T12.6.5 Delete the sandbox after the evidence is attached (a human step, never an agent step).
 - T12.6.6 Service-side SQS migration step (finding 4896949067), in this order.
   First remove the files that the template deleted, because a sync never deletes a file: `crates/shared/infrastructure/src/messaging.rs`, `src/messaging/tests.rs`, `tests/integration/messaging.rs`, and in the health-check infrastructure crate `src/probe/sqs.rs`, `src/probe/sqs/tests.rs` and `tests/integration/sqs_probe.rs`
@@ -374,7 +376,7 @@ As a release manager, I want a sync of the template layout into a sandbox servic
   In `deny.toml` the step adds the AWS bans (lines added, not only removed); `architecture.toml` keeps its application `forbidden_transitive` AWS names and loses the crates from `external` and `dev_external`; api-gateway-service removes its RUSTSEC-2026-0543 exception from its own `deny.toml` together with the adapter, since that file is in its ignore list.
   List all of this in `docs/new-service.md` with the lines to remove, and run the step in the sandbox before T12.6.5.
 
-**Files:** `.templatesyncignore`, `.github/TEMPLATE_SYNC_APP.md`, `.github/TEMPLATE_SYNC_PAT.md`, `docs/new-service.md`.
+**Files:** `docs/new-service.md`.
 
 **Verification:** `make docs-check`, `make lint-repo`; the sandbox runs are the evidence.
 

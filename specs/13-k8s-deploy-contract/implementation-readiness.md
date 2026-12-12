@@ -306,8 +306,16 @@ Today a pull request runs `make ci` (every gate of `make ci-list`), `tests.yml` 
 
 - Comments 4897622705, 4897622706 and 4897622708 were checked against the text and the repository files; all were valid and are fixed.
 - Provisioning order: Story 12.4 creates the `deploy/` files but the target `provision-service-files` came only in Story 12.6, so an existing service that synced in between could not run its first-sync provisioning. The script, the target, its Bats test and its `docs/make-targets.md` row now land in Story 12.4 as T12.4.14 (T12.6.7 removed; Story 12.6 documents and tests the step).
+  (The documentation moved to T12.4.16 in round 9.)
 - Removal order: T12.6.6 now removes the inherited member entries (`aws-config.workspace`, `aws-sdk-sqs.workspace`, `aws-smithy-mocks.workspace` in the two infrastructure manifests) before the root declarations, then updates the lock. T12.1.1 has the same order: it drops only its own member entries, and T12.1.2 removes the root declarations last.
 - Deleted files: a sync does not delete files the template deleted, so T12.6.6 and the Story 12.6 criterion also remove `messaging.rs`, its two test files and the three SQS probe files, none of which the ignore list covers; a search of the repository found no other SQS file that the template deletes.
-- Sync between Stories 12.4 and 12.6: a sync in that window delivers the values files itself, so the ignore lines that Story 12.6 adds later do not break it.
+- Sync between Stories 12.4 and 12.6: this note was wrong, because the ignore entries and the existing-service guides stayed in Story 12.6 and an existing service syncing in that window had the target but not the instructions; see section 8.11.
 - Module lines: `probe.rs` is ignored and still declares `pub mod sqs;`, so T12.6.6 names that line; the shared infrastructure `lib.rs` is synced and loses `pub mod messaging;` by itself.
 - Re-run of the structural checks: 18 stories; 166 criteria; 126 tasks (T12.4.14 added, T12.6.7 removed); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+
+### 8.11 Review round 9 (2026-12-12)
+
+- Comment 4897622705 (reply) was checked against `epics.md`: the target was in Story 12.4 but the ignore entries (T12.6.1) and the existing-service guide (T12.6.4) were in Story 12.6. Valid; fixed.
+- Option chosen: move the guidance, not gate the sync. The ignore entries and the guides are the content that a first sync needs, and a gate would leave the template unsyncable until Story 12.6 lands. The text moved to T12.4.15 (ignore entries) and T12.4.16 (sync guides and `docs/new-service.md`).
+- T12.6.1 and T12.6.4 keep their ids as sandbox checks of those two tasks; Story 12.6 keeps the sandbox runs, T12.6.3, T12.6.5 and the SQS migration step T12.6.6. The Story 12.4 Files line gains the ignore file, the two guides and `docs/new-service.md`.
+- Re-run of the structural checks: 18 stories; 166 criteria; 128 tasks (T12.4.15 and T12.4.16 added); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
