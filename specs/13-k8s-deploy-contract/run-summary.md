@@ -14,27 +14,27 @@
 | `research.md`                 | 153         | `31271727f5b4893d`    |
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
 | `prd.md`                      | 163         | `d3167ef3e47bf940`    |
-| `architecture.md`             | 332         | `03628aa94c846477`    |
-| `epics.md`                    | 680         | `93a82f95fdd0c41a`    |
-| `implementation-readiness.md` | 301         | `bc718437031247b7`    |
+| `architecture.md`             | 334         | `18cf34dc4db785d2`    |
+| `epics.md`                    | 683         | `da7af4e08e3232b5`    |
+| `implementation-readiness.md` | 303         | `69e3a70600c8f8ce`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
 
 ## Counts
 
-| Item                        | Count                                                                                                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                                                                                                                       |
-| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                                                                      |
-| Epics                       | 3 (6, 12, 24)                                                                                                                                                                                                                              |
-| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                                                                         |
-| Tasks                       | 125 (122 before review round 5; 88 before the parity amendment)                                                                                                                                                                            |
-| Acceptance criteria         | 166 (165 before review round 7, which added one; 163 before review round 6, which added two; 159 before review round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
-| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                                                                         |
-| Risks                       | 14 (RK-1 to RK-14)                                                                                                                                                                                                                         |
-| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                                                                                                               |
-| Assumptions recorded        | 22 in `research.md` (9, plus 9 from the amendment, plus 4 from the hosting alignment), plus the per-story assumptions in `epics.md`                                                                                                        |
+| Item                        | Count                                                                                                                                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Functional requirements     | 60 (`RST-FR-1` to `RST-FR-60`; 45 plus 15 from the parity amendment)                                                                                                                           |
+| Non-functional requirements | 22 (`RST-NFR-1` to `RST-NFR-22`; 16 plus 6 from the parity amendment)                                                                                                                          |
+| Epics                       | 3 (6, 12, 24)                                                                                                                                                                                  |
+| Stories                     | 18 (6.1, 6.2, 12.0 to 12.14, 24.3)                                                                                                                                                             |
+| Tasks                       | 126 (125 before review round 7; 122 before review round 5; 88 before the parity amendment)                                                                                                     |
+| Acceptance criteria         | 166 (165 before round 7; 163 before round 6, added two; 159 before round 5, which added four; 109 before the parity amendment, which added 40; the earlier rounds are in their sections below) |
+| Decisions                   | 26 (AD-1 to AD-26)                                                                                                                                                                             |
+| Risks                       | 14 (RK-1 to RK-14)                                                                                                                                                                             |
+| Planned size                | 29.5 engineer-days (19 before the amendment)                                                                                                                                                   |
+| Assumptions recorded        | 22 in `research.md` (9, plus 9 from the amendment, plus 4 from the hosting alignment), plus the per-story assumptions in `epics.md`                                                            |
 
 ## Stages run
 
@@ -253,3 +253,9 @@ Four review comments and one carried follow-up were checked against the bundle a
 - Carried follow-up on 4896949067 (T12.1.8): `sqs_client` and `SqsSettings` join the grep, one negative fixture each.
 - New ids: R-62 to R-66, one criterion in Story 12.1. Stories stay at 18 and tasks at 125; criteria are 166. Sizes are unchanged at 29.5 engineer-days.
 - Checks: counts, story graph and Given/When/Then shape by script; Prettier with `--check`; the file table at the top was regenerated last.
+
+### Round 7 follow-up
+
+- Must-fix 1: Story 12.6 owns `make provision-service-files` and `scripts/provision-service-files.sh` in the new task T12.6.7, with a Bats test for create-only, idempotent behaviour and a `docs/make-targets.md` row; the script is in the `architecture.md` section 3 tree and T12.6.4 names T12.6.7.
+- Must-fix 2: T12.6.6 and `architecture.md` section 10 remove `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` before `cargo update --workspace`, because `deny.toml` denies unused workspace dependencies; `aws-lc-rs` stays. The Story 12.6 criterion adds `make check-security-offline`.
+- Should-fix: the Counts table is back to its narrow width. Counts: 18 stories, 166 criteria, 126 tasks; sizes unchanged. Checks: Prettier with `--check`; the file table above was regenerated last.

@@ -268,7 +268,7 @@ Today a pull request runs `make ci` (every gate of `make ci-list`), `tests.yml` 
 
 ### 8.6 Re-run of the structural checks and the arithmetic
 
-- Scripted checks on the amended bundle (counts after review round 7): 18 stories; 166 criteria; 125 tasks; `Depends on:` blocks 18 and `**Acceptance Criteria:**` blocks 18 (the plugin check requires the three counts to agree); story ids unique; story graph acyclic; the only forward edge is Story 6.2 on Story 12.0, as before; every RST-FR (60) and RST-NFR (22)
+- Scripted checks on the amended bundle (counts after review round 7): 18 stories; 166 criteria; 126 tasks; `Depends on:` blocks 18 and `**Acceptance Criteria:**` blocks 18 (the plugin check requires the three counts to agree); story ids unique; story graph acyclic; the only forward edge is Story 6.2 on Story 12.0, as before; every RST-FR (60) and RST-NFR (22)
   named in the `Implements` line of at least one story; no unknown requirement id; every criterion has a Given, a When and a Then.
 - Task-level graph: no task names a task of a later story; the sandbox evidence of Stories 12.11 and 12.12 uses its own sandbox runs, so no task depends on T12.6.5 (deleting the first sandbox).
 - Story order: 12.9 depends on 12.1 and 12.4; 12.11 depends on 12.5 and 12.6; 12.12 on 12.3 and 12.11; 12.13 on 12.12; 12.14 on 12.13 and 12.5; 24.3 on 6.1, 12.5 and 12.12. Story 12.12 proves the verify image on one architecture and the two-architecture build is a criterion of 24.3, so 12.12 needs nothing from 24.3 and the graph has no cycle (R-55).
@@ -298,4 +298,6 @@ Today a pull request runs `make ci` (every gate of `make ci-list`), `tests.yml` 
 ### 8.9 Review round 7 (2026-12-12)
 
 - Comments 4897314849, 4897314845, 4897314856, 4897314851 and the carried follow-up on 4896949067 were checked against the text, `deny.toml`, `Cargo.lock`, `README.md` and `docs/getting-started.md`; all were valid and are fixed (R-62 to R-66).
-- Re-run of the structural checks: 18 stories; 166 criteria (165 plus one in Story 12.1); 125 tasks (no task id added); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+- Re-run of the structural checks: 18 stories; 166 criteria (165 plus one in Story 12.1); 126 tasks (125 plus T12.6.7, see the follow-up below); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+- Follow-up, must-fix 1: no task created `make provision-service-files`, which T12.6.4, `architecture.md` section 10 and Story 12.12 rely on. Story 12.6 now owns it in T12.6.7, with a create-only and idempotent Bats test and a `docs/make-targets.md` row.
+- Follow-up, must-fix 2: `deny.toml` denies unused workspace dependencies, so T12.6.6 removes `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` before `cargo update --workspace`, and the Story 12.6 criterion adds `make check-security-offline`.

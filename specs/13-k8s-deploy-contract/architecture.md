@@ -77,9 +77,9 @@ deploy/
   Tiltfile                          # fragment included by bootstrap's local/Tiltfile
 contracts/event-envelope/           # vendored schema, fixtures, source commit record
 migrations/<ts>_create_outbox.{up,down}.sql
-scripts/check-no-aws.sh scripts/check-base-images.sh scripts/check-thin-chart.sh scripts/smoke-image.sh scripts/validate-delivery-contract.sh
+scripts/check-no-aws.sh scripts/check-base-images.sh scripts/check-thin-chart.sh scripts/smoke-image.sh scripts/validate-delivery-contract.sh scripts/provision-service-files.sh
 docs/adr/0018-delivery-test-gate.md docs/operations.md docs/troubleshooting.md
-tests/CLI/bats/make_delivery_contract.bats
+tests/CLI/bats/make_delivery_contract.bats tests/CLI/bats/make_provision_service_files.bats
 .github/workflows/ci.yml publish.yml promote.yml multi-arch.yml
 ```
 
@@ -210,8 +210,8 @@ The template's copy gains (for new services, and as the reference list for exist
 Template-owned and synced: `deploy/chart/Chart.yaml`, `Chart.lock` and `vilna-service.digest` (they depend only on the shared `vilna-service` version, so a version bump arrives in one sync pull request and `validate-chart` keeps passing;
 the chart name in `Chart.yaml` is the neutral `service`, so a sync never overwrites a service-specific value), `templates/`, `tests/`, `values.schema.json`, `deploy/Tiltfile`, the new workflows.
 Because the ignored paths are never synced, an existing service also needs a one-time provisioning step in the same pull request: after adding the ignore lines it creates the service-owned files (`values.yaml`, the environment values files, `sealed/`, `routes/`,
-`flags/`) from the reference copies in a checkout of the template at the synced commit without overwriting any file it already has (`make provision-service-files SRC=<template checkout>` (`scripts/provision-service-files.sh`, POSIX shell, no GNU-only `cp` flag: it walks the source tree and copies each file with plain `cp` only when the destination does not exist,
-never touches an existing file and changes nothing on a second run)), documented in `docs/new-service.md`.
+`flags/`) from the reference copies in a checkout of the template at the synced commit without overwriting any file it already has (`make provision-service-files SRC=<template checkout>`, created by T12.6.7: `scripts/provision-service-files.sh`, POSIX shell, no GNU-only `cp` flag: it walks the source tree and copies each file with plain `cp` only when the destination does not exist,
+never touches an existing file and changes nothing on a second run), documented in `docs/new-service.md`.
 `release.yaml` is the exception: the release-file rule rejects a human-authored pull request that changes it, so it is not part of that pull request and no one asks the App for a special pull request.
 The first `service-publish.yml` run of the service opens its normal release pull request, which creates `deploy/chart/release.yaml`; that pull request is authored by the org GitHub App and changes only that file, so the rule already admits it, and from then on the rule applies without exception.
 Until that pull request merges, a missing `release.yaml` counts as the null placeholder of section 8 for `validate-chart` and for `values.schema.json`, so a provisioned service passes its gates without the file.
@@ -221,7 +221,9 @@ Once Story 12.12 delivers `deploy/verify/smoke/smoke.js`, the same one-time prov
 The existing-service provisioning test of Story 12.6 gains a service without the script (finding 4896949057).
 
 The template's ignore list also keeps `bootstrap.rs`, `config.rs`, `cli.rs`, the health-check probe files, the manifests, `.env`, `deny.toml`, `architecture.toml` and `docs/environment.md` out of the sync. An existing service that keeps it therefore receives Story 12.1 without those edits and still imports `sqs_client` and `SqsSettings` once the module is gone.
-The service-side migration step (T12.6.6, `docs/new-service.md`) is generic: after the sync it runs `make check-no-aws` in the service and clears every hit in a file that the service's own `.templatesyncignore` keeps out of the sync, whatever that list holds. api-gateway-service's list adds `crates/service/tests/integration/{bootstrap,check_config,serve,support}.rs`,
+The service-side migration step (T12.6.6, `docs/new-service.md`) is generic: after the sync it first removes `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` (`aws-lc-rs` stays where a service declares it, and `deny.toml` denies unused workspace dependencies, which the case-sensitive grep would not catch),
+then runs `cargo update --workspace` and `make check-no-aws` in the service and clears every hit in a file that the service's own `.templatesyncignore` keeps out of the sync, whatever that list holds.
+api-gateway-service's list adds `crates/service/tests/integration/{bootstrap,check_config,serve,support}.rs`,
 its four compose files, `docs/operations.md`, `docs/extension-seams.md` and `.env`, and `crates/shared/infrastructure/tests/integration/support.rs` is synced but differs from the template's copy, so it is merged by hand.
 The step adds the AWS bans to `deny.toml` (lines added, not only removed) and keeps the AWS names in the application `forbidden_transitive` list of `architecture.toml`. api-gateway-service also removes its RUSTSEC-2026-0543 exception from its own `deny.toml` together with the adapter, since that file is in its ignore list.
 Its sandbox test uses the template's list and checks that the gate lists those hits, that no SQS import remains once they are cleared and that the build passes (finding 4896949067).
