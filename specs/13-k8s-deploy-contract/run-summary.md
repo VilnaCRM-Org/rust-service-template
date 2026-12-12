@@ -14,9 +14,9 @@
 | `research.md`                 | 153         | `31271727f5b4893d`    |
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
 | `prd.md`                      | 163         | `d3167ef3e47bf940`    |
-| `architecture.md`             | 334         | `18cf34dc4db785d2`    |
-| `epics.md`                    | 684         | `93e7adbeaf54c613`    |
-| `implementation-readiness.md` | 303         | `69e3a70600c8f8ce`    |
+| `architecture.md`             | 337         | `415914a0055eb6f4`    |
+| `epics.md`                    | 692         | `b9c6afbf8029a4db`    |
+| `implementation-readiness.md` | 313         | `6ef9325f7ab4c42c`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
@@ -256,7 +256,14 @@ Four review comments and one carried follow-up were checked against the bundle a
 
 ### Round 7 follow-up
 
-- Must-fix 1: Story 12.6 owns `make provision-service-files` and `scripts/provision-service-files.sh` in the new task T12.6.7, with a Bats test for create-only, idempotent behaviour and a `docs/make-targets.md` row; the script is in the `architecture.md` section 3 tree and T12.6.4 names T12.6.7.
+- Must-fix 1: Story 12.6 owns `make provision-service-files` and `scripts/provision-service-files.sh` in the new task T12.6.7 (moved to T12.4.14 in review round 8), with a Bats test for create-only, idempotent behaviour and a `docs/make-targets.md` row; the script is in the `architecture.md` section 3 tree and T12.6.4 names T12.6.7.
 - Must-fix 2: T12.6.6 and `architecture.md` section 10 remove `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` before `cargo update --workspace`, because `deny.toml` denies unused workspace dependencies; `aws-lc-rs` stays. The Story 12.6 criterion adds `make check-security-offline`.
 - Should-fix: the Counts table is back to its narrow width. Counts: 18 stories, 166 criteria, 126 tasks; sizes unchanged. Checks: Prettier with `--check`; the file table above was regenerated last.
 - Should-fix from the follow-up review: T12.1.1 also removes `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the template's own root `Cargo.toml` `[workspace.dependencies]`, because `unused = "deny"` would otherwise fail `make check-security`. Counts are unchanged.
+
+## Review round 8 (2026-12-12)
+
+- 4897622705 (`architecture.md` section 10, `epics.md` Story 12.4 and Story 12.6): valid. `make provision-service-files` and its script, Bats test and docs row move from T12.6.7 to the new T12.4.14, so they exist before the first sync that carries `deploy/`; T12.6.7 is removed.
+- 4897622706 (`epics.md` T12.6.6 and T12.1.1): valid. Member manifest entries (`aws-config.workspace`, `aws-sdk-sqs.workspace`, `aws-smithy-mocks.workspace`) are removed before the root `[workspace.dependencies]` declarations, then the lock is updated.
+- 4897622708 (`epics.md` T12.6.6 and its Story 12.6 criterion, `architecture.md` section 10): valid. The service removes `messaging.rs`, its tests and the SQS probe files that the template deleted, since the sync never deletes them.
+- Counts: 18 stories, 166 criteria, 126 tasks (one added, one removed); sizes unchanged. The file table at the top was regenerated last.

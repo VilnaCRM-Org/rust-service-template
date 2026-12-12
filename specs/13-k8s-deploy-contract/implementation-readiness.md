@@ -298,6 +298,16 @@ Today a pull request runs `make ci` (every gate of `make ci-list`), `tests.yml` 
 ### 8.9 Review round 7 (2026-12-12)
 
 - Comments 4897314849, 4897314845, 4897314856, 4897314851 and the carried follow-up on 4896949067 were checked against the text, `deny.toml`, `Cargo.lock`, `README.md` and `docs/getting-started.md`; all were valid and are fixed (R-62 to R-66).
-- Re-run of the structural checks: 18 stories; 166 criteria (165 plus one in Story 12.1); 126 tasks (125 plus T12.6.7, see the follow-up below); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
+- Re-run of the structural checks: 18 stories; 166 criteria (165 plus one in Story 12.1); 126 tasks (125 plus T12.6.7, which review round 8 moved to T12.4.14; see the follow-up below); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
 - Follow-up, must-fix 1: no task created `make provision-service-files`, which T12.6.4, `architecture.md` section 10 and Story 12.12 rely on. Story 12.6 now owns it in T12.6.7, with a create-only and idempotent Bats test and a `docs/make-targets.md` row.
 - Follow-up, must-fix 2: `deny.toml` denies unused workspace dependencies, so T12.6.6 removes `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` before `cargo update --workspace`, and the Story 12.6 criterion adds `make check-security-offline`.
+
+### 8.10 Review round 8 (2026-12-12)
+
+- Comments 4897622705, 4897622706 and 4897622708 were checked against the text and the repository files; all were valid and are fixed.
+- Provisioning order: Story 12.4 creates the `deploy/` files but the target `provision-service-files` came only in Story 12.6, so an existing service that synced in between could not run its first-sync provisioning. The script, the target, its Bats test and its `docs/make-targets.md` row now land in Story 12.4 as T12.4.14 (T12.6.7 removed; Story 12.6 documents and tests the step).
+- Removal order: T12.6.6 now removes the inherited member entries (`aws-config.workspace`, `aws-sdk-sqs.workspace`, `aws-smithy-mocks.workspace` in the two infrastructure manifests) before the root declarations, then updates the lock. T12.1.1 has the same order: it drops only its own member entries, and T12.1.2 removes the root declarations last.
+- Deleted files: a sync does not delete files the template deleted, so T12.6.6 and the Story 12.6 criterion also remove `messaging.rs`, its two test files and the three SQS probe files, none of which the ignore list covers; a search of the repository found no other SQS file that the template deletes.
+- Sync between Stories 12.4 and 12.6: a sync in that window delivers the values files itself, so the ignore lines that Story 12.6 adds later do not break it.
+- Module lines: `probe.rs` is ignored and still declares `pub mod sqs;`, so T12.6.6 names that line; the shared infrastructure `lib.rs` is synced and loses `pub mod messaging;` by itself.
+- Re-run of the structural checks: 18 stories; 166 criteria; 126 tasks (T12.4.14 added, T12.6.7 removed); 60 functional and 22 non-functional requirements; the story graph is unchanged and acyclic.
