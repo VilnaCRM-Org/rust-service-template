@@ -11,12 +11,12 @@
 
 | File                          | Lines       | sha256 (first 16 hex) |
 | ----------------------------- | ----------- | --------------------- |
-| `research.md`                 | 153         | `d3e79822de80faaf`    |
+| `research.md`                 | 153         | `31271727f5b4893d`    |
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
 | `prd.md`                      | 163         | `14fa8d384598d2ab`    |
-| `architecture.md`             | 328         | `3fa8a1e0b21fcb41`    |
-| `epics.md`                    | 665         | `77720af7aa5922b2`    |
-| `implementation-readiness.md` | 288         | `1cdd7872f7f02ae3`    |
+| `architecture.md`             | 331         | `e92e48e04e124ad1`    |
+| `epics.md`                    | 667         | `2ba4c49138b4d791`    |
+| `implementation-readiness.md` | 288         | `fd87e26db3c3af7a`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
 Hashes recomputed after the parity amendment and Prettier formatting. The hash of this file is not listed (a file cannot hold its own hash); it is in the commit.
@@ -234,3 +234,10 @@ The findings of the sixth review were checked against the text and the two servi
   section 10.5 moves the deployed suites to `deployed-verify.yml` and keeps only a minimal in-cluster smoke, which this bundle keeps while not planning the suite declaration or the thin caller (open point O-8, reconciliation in `architecture.md` section 15 and `implementation-readiness.md` 8.8).
 - New ids: R-57 changed only in its citation; O-7, O-8; two criteria (one in Story 12.1, one in Story 12.4). Tasks stay at 125 and stories at 18. Sizes are unchanged at 29.5 engineer-days.
 - Checks: counts, story graph and Given/When/Then shape by script; Prettier 3.8.1 with `--check`; the file table at the top was regenerated last.
+
+## Review round 6, pass 2 (2026-12-12)
+
+- One rule for `architecture.toml`: the application `forbidden_transitive` list keeps `aws-config` and `aws-sdk-sqs` and gains `krafka`; Story 12.1 removes the AWS crates only from the infrastructure `external` and `dev_external` lists.
+  Fixed in `architecture.md` section 4 and section 10, T12.0.2, T12.1.9, T12.6.6, `research.md` and readiness C-14; `research.md` now names the application list, not the domain list.
+- The template's `deny.toml` `ignore` list is empty, so T12.1.9 no longer removes an exception; T12.6.6 and `architecture.md` section 10 state that api-gateway-service removes its RUSTSEC-2026-0543 exception from its own `deny.toml` together with the adapter.
+- The Story 12.4 egress criterion applies the flags selector only when `FLAGS_OFREP_URL` is set. Counts are unchanged: 18 stories, 165 criteria, 125 tasks.
