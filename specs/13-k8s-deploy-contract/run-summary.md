@@ -15,7 +15,7 @@
 | `product-brief.md`            | 76          | `fd4def37e88ac3ec`    |
 | `prd.md`                      | 163         | `d3167ef3e47bf940`    |
 | `architecture.md`             | 334         | `18cf34dc4db785d2`    |
-| `epics.md`                    | 683         | `da7af4e08e3232b5`    |
+| `epics.md`                    | 684         | `93e7adbeaf54c613`    |
 | `implementation-readiness.md` | 303         | `69e3a70600c8f8ce`    |
 | `run-summary.md`              | (this file) | (in the commit)       |
 
@@ -259,3 +259,4 @@ Four review comments and one carried follow-up were checked against the bundle a
 - Must-fix 1: Story 12.6 owns `make provision-service-files` and `scripts/provision-service-files.sh` in the new task T12.6.7, with a Bats test for create-only, idempotent behaviour and a `docs/make-targets.md` row; the script is in the `architecture.md` section 3 tree and T12.6.4 names T12.6.7.
 - Must-fix 2: T12.6.6 and `architecture.md` section 10 remove `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` before `cargo update --workspace`, because `deny.toml` denies unused workspace dependencies; `aws-lc-rs` stays. The Story 12.6 criterion adds `make check-security-offline`.
 - Should-fix: the Counts table is back to its narrow width. Counts: 18 stories, 166 criteria, 126 tasks; sizes unchanged. Checks: Prettier with `--check`; the file table above was regenerated last.
+- Should-fix from the follow-up review: T12.1.1 also removes `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the template's own root `Cargo.toml` `[workspace.dependencies]`, because `unused = "deny"` would otherwise fail `make check-security`. Counts are unchanged.

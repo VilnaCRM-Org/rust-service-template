@@ -140,7 +140,8 @@ As a service developer, I want SQS, the SQS probe and the `AWS_REGION` requireme
 
 **Tasks:**
 
-- T12.1.1 `crates/shared/infrastructure`: delete `src/messaging.rs`, `src/messaging/tests.rs`, `tests/integration/messaging.rs`; drop `aws-config` and `aws-sdk-sqs` from `Cargo.toml`; remove the module from `lib.rs` and the helpers of `tests/integration/support.rs` that name LocalStack.
+- T12.1.1 `crates/shared/infrastructure`: delete `src/messaging.rs`, `src/messaging/tests.rs`, `tests/integration/messaging.rs`; drop `aws-config` and `aws-sdk-sqs` from `Cargo.toml`, and `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from the root `Cargo.toml` `[workspace.dependencies]` (`unused = "deny"`);
+  remove the module from `lib.rs` and the helpers of `tests/integration/support.rs` that name LocalStack.
 - T12.1.2 `crates/internal/health-check/infrastructure`: delete `src/probe/sqs.rs`, `src/probe/sqs/tests.rs`, `tests/integration/sqs_probe.rs`; remove the `SqsProbe` export, the module line in `probe.rs`, the crate dependencies and the doc comment that names SQS.
 - T12.1.3 `crates/internal/health-check/domain`: keep `Dependency::MessageBroker` (Story 12.2 uses it); adjust the doc comment; keep its tests.
 - T12.1.4 `crates/service/src/cli.rs`, `config.rs`: remove the `aws_*` and `sqs_*` arguments, `Config.sqs`, the `credentials` rule, the cross-field rule `HEALTH_PROBE_TIMEOUT` versus the SQS operation timeout and every related test in `cli/tests.rs` and `config/tests.rs`; keep the rule `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`.
