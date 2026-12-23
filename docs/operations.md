@@ -553,7 +553,7 @@ On SIGTERM both workers finish what they are doing and exit with status 0. A con
 
 ### The broker probe
 
-`message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record` or `broker`); the client's own message is never logged.
+`message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record`, `batch` or `broker`); the client's own message is never logged.
 
 ### The outbox does not drain
 
