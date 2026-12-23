@@ -9,6 +9,7 @@ pub mod aggregate;
 pub mod bus;
 pub mod error;
 pub mod event;
+pub mod metrics;
 pub mod port;
 pub mod value_object;
 
@@ -19,6 +20,7 @@ pub use bus::event::{EventBus, EventBusError, SubscriberFailure};
 pub use bus::query::{Query, QueryBus, QueryHandler};
 pub use error::{BoxError, error_chain};
 pub use event::{DomainEvent, DomainEventSubscriber};
+pub use metrics::{Counter, Gauge, Histogram, Label, Metrics, NoMetrics};
 pub use port::cache::{Cache, CacheError};
 pub use port::clock::Clock;
 pub use port::uuid_generator::UuidGenerator;
