@@ -235,3 +235,41 @@ async fn forgetting_a_consumer_that_was_replaced_keeps_the_new_one() {
     ));
     drop((first, second, source));
 }
+
+/// Writes one record that is small on the wire and `size` bytes once decompressed.
+async fn produce_compressed(broker: &Broker, size: usize) {
+    let kafka = broker.fake.kafka().connect().await.unwrap();
+    let producer = kafka
+        .producer()
+        .compression(krafka::Compression::Gzip)
+        .max_request_size(size.saturating_mul(2))
+        .build()
+        .await
+        .unwrap();
+    producer
+        .send(krafka::producer::Record::new(TOPIC, vec![0_u8; size]))
+        .await
+        .unwrap();
+    drop((producer, kafka));
+}
+
+/// A batch that would take too much memory is not read. The consumer stays in its group, so that
+/// its other partitions go on, and the failure repeats until an operator moves the offset.
+#[tokio::test(start_paused = true)]
+async fn a_batch_above_the_decompression_limit_is_refused_and_the_member_is_kept() {
+    let broker = Broker::start(&[TOPIC]);
+    produce_compressed(&broker, MAX_BATCH_BYTES.saturating_add(1)).await;
+    let source = KrafkaSource::on(broker.connector(), config());
+
+    let first = bounded_test(source.fetch(WAIT)).await;
+    let kept = source.consumer.lock().await.clone().unwrap();
+    let second = bounded_test(source.fetch(WAIT)).await;
+
+    assert_eq!(first.map(|_| ()), Err(Failure::Undecodable));
+    assert_eq!(second.map(|_| ()), Err(Failure::Undecodable));
+    assert!(Arc::ptr_eq(
+        &kept,
+        &source.consumer.lock().await.clone().unwrap()
+    ));
+    drop((source, kept));
+}

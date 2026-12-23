@@ -108,6 +108,8 @@ pub(crate) enum Failure {
     Timeout,
     /// The broker refused the record itself.
     Rejected,
+    /// A record batch at the position of a consumer cannot be decoded.
+    Undecodable,
     /// Any other failure of the broker or the connection.
     Broker,
 }
@@ -115,6 +117,9 @@ pub(crate) enum Failure {
 /// The start of the message of a failed TLS handshake (`KrafkaError::Auth`, whose other messages
 /// are failed SASL exchanges).
 const TLS_HANDSHAKE_FAILED: &str = "TLS handshake failed";
+
+/// The start of the message of a batch that is corrupt or decompresses above the limit.
+const UNDECODABLE_BATCH: &str = "undecodable record batch";
 
 impl Failure {
     /// The value of the field `reason` of the log entry.
@@ -125,6 +130,7 @@ impl Failure {
             Self::Credentials => "credentials",
             Self::Timeout => "timeout",
             Self::Rejected => "record",
+            Self::Undecodable => "batch",
             Self::Broker => "broker",
         }
     }
@@ -138,7 +144,10 @@ impl Failure {
                 Self::Credentials
             };
         }
-        if matches!(error, KrafkaError::Timeout { .. }) {
+        if matches!(error, KrafkaError::Protocol { message, .. } if message.starts_with(UNDECODABLE_BATCH))
+        {
+            Self::Undecodable
+        } else if matches!(error, KrafkaError::Timeout { .. }) {
             Self::Timeout
         } else if matches!(error, KrafkaError::Broker { code, .. } if refuses_the_record(*code)) {
             Self::Rejected

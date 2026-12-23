@@ -21,6 +21,10 @@ use tokio::sync::Mutex;
 use super::backlog::{BacklogTarget, uncommitted_records};
 use super::{Connector, Failure, KafkaSettings, timed_out};
 
+/// The most bytes one record batch may decompress to. The events are at most 64 KiB each, so only
+/// a hostile or broken producer writes more; the default of the client is 128 MiB.
+const MAX_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
 /// The group, the topics and the size of a poll of a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceConfig {
@@ -78,6 +82,7 @@ impl KrafkaSource {
             .enable_auto_commit(false)
             .isolation_level(IsolationLevel::ReadCommitted)
             .max_poll_records(i32::from(self.config.max_records))
+            .max_decompressed_size(MAX_BATCH_BYTES)
             .metrics_push(false)
             .build()
             .await?;
@@ -124,7 +129,9 @@ impl KrafkaSource {
     }
 
     /// One poll: connects when needed and waits for records at most `wait`. A failure forgets the
-    /// consumer, so that the next poll connects again.
+    /// consumer, so that the next poll connects again. A batch that cannot be decoded is the
+    /// exception: a new member would read the same bytes, and rejoining would stall the other
+    /// partitions too. Its partition stops until an operator moves the offset of the group.
     async fn fetch(&self, wait: Duration) -> Result<Vec<IncomingRecord>, Failure> {
         let consumer = self.consumer().await?;
         let limit = wait.saturating_add(self.connector.settings.request_timeout);
@@ -132,7 +139,7 @@ impl KrafkaSource {
             .await
             .map_err(timed_out)
             .and_then(|records| records.map_err(Failure::from));
-        if outcome.is_err() {
+        if matches!(&outcome, Err(failure) if *failure != Failure::Undecodable) {
             self.forget(&consumer).await;
         }
         drop(consumer);

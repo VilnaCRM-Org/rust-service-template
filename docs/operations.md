@@ -568,6 +568,8 @@ A message goes to `<topic>.dlq` when its handler fails permanently, when it fail
 
 A record above 64 KiB, or one whose dead letter the broker refuses, is parked without its value and without the headers of the producer: `x-payload-omitted` holds the size, and the value is read at `x-source-topic`, `x-source-partition` and `x-source-offset` while the topic still has it. `redrive` lists such a dead letter and commits past it without publishing anything. When the broker refuses even that, the consumer logs an error with the topic, partition and offset, counts `consumer_messages_dropped_total` and goes on: alert on any increase.
 
+The consumer reads no record batch that decompresses to more than 8 MiB; the events are at most 64 KiB each. Such a batch, or a corrupt one, stops its partition: the log repeats `kafka call failed` with `reason: batch`, the client names the topic, partition and offset, and the lag of the group grows while the other partitions go on. Nothing is skipped on its own, because the events of the batch cannot be told apart. After you have checked the producer, stop the consumers and move the offset of the group past the batch (`kafka-consumer-groups.sh --reset-offsets`).
+
 ### Redrive
 
 1. Fix the cause first; a redriven message goes through the same handler.
