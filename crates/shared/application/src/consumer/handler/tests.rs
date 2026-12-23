@@ -105,3 +105,14 @@ fn a_second_handler_of_a_type_is_refused() {
         "a handler for the event type `thing.created` is registered twice"
     );
 }
+
+/// The parser must count the depth through raw values too, or one record overflows the stack.
+#[test]
+fn a_value_that_hides_its_depth_is_not_an_envelope() {
+    let bomb = test_support::nested::raw_value_bomb(3);
+    let payload = format!(r#"{{"id":"{EVENT_ID}","type":"thing.created","data":{bomb}}}"#);
+
+    let decoded = ConsumedMessage::decode(&record(payload.into_bytes(), &[]));
+
+    assert_eq!(decoded, Err(DecodeError::NotAnObject));
+}
