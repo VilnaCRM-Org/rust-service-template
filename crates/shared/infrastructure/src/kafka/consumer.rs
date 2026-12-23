@@ -100,12 +100,29 @@ impl KrafkaSource {
         Ok(consumer)
     }
 
-    /// Drops the kept consumer when it is `used`.
+    /// Closes and drops the kept consumer when it is `used`, so that the group does not wait for
+    /// a member that is gone.
     async fn forget(&self, used: &Arc<Consumer>) {
-        let mut slot = self.consumer.lock().await;
-        if slot.as_ref().is_some_and(|kept| Arc::ptr_eq(kept, used)) {
-            *slot = None;
+        let kept = self
+            .consumer
+            .lock()
+            .await
+            .take_if(|kept| Arc::ptr_eq(kept, used));
+        if let Some(consumer) = kept
+            && let Err(failure) = self.shut(consumer).await
+        {
+            failure.log("close");
         }
+    }
+
+    /// Leaves the group with `consumer`, within the request time-out.
+    async fn shut(&self, consumer: Arc<Consumer>) -> Result<(), Failure> {
+        let timeout = self.connector.settings.request_timeout;
+        let closed = tokio::time::timeout(timeout, consumer.close())
+            .await
+            .map_err(timed_out)?;
+        drop(consumer);
+        Ok(closed?)
     }
 
     async fn history_without_a_commit(&self) -> Result<bool, Failure> {
@@ -120,17 +137,13 @@ impl KrafkaSource {
             .map_err(timed_out)?
     }
 
-    /// Leaves the group with the kept consumer, within the request time-out.
+    /// Leaves the group with the kept consumer.
     async fn leave(&self) -> Result<(), Failure> {
-        let Some(consumer) = self.consumer.lock().await.take() else {
-            return Ok(());
-        };
-        let timeout = self.connector.settings.request_timeout;
-        let closed = tokio::time::timeout(timeout, consumer.close())
-            .await
-            .map_err(timed_out)?;
-        drop(consumer);
-        Ok(closed?)
+        let kept = self.consumer.lock().await.take();
+        match kept {
+            Some(consumer) => self.shut(consumer).await,
+            None => Ok(()),
+        }
     }
 
     /// One poll: connects when needed and waits for records at most `wait`. A failure forgets the
@@ -224,6 +237,12 @@ impl MessageSource for KrafkaSource {
             .await
             .map_err(|failure| failure.log("commit"))
     }
+
+    async fn close(&self) {
+        if let Err(failure) = self.leave().await {
+            failure.log("close");
+        }
+    }
 }
 
 #[async_trait]
@@ -239,12 +258,6 @@ impl DeadLetterSource for KrafkaSource {
         match kept {
             Some(consumer) => !consumer.assignment().await.is_empty(),
             None => false,
-        }
-    }
-
-    async fn close(&self) {
-        if let Err(failure) = self.leave().await {
-            failure.log("close");
         }
     }
 }

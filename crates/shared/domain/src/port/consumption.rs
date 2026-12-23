@@ -52,6 +52,10 @@ pub trait MessageSource: std::fmt::Debug + Send + Sync {
 
     /// Commits the offsets after `records`: the next read of the group starts behind them.
     async fn commit(&self, records: &[IncomingRecord]) -> Result<(), MessagingError>;
+
+    /// Leaves the group, so that the next member gets the partitions at once. It ends within a
+    /// bounded time.
+    async fn close(&self);
 }
 
 /// The source of a redrive: a member of a group of its own that reads a dead-letter topic once.
@@ -63,9 +67,6 @@ pub trait DeadLetterSource: MessageSource {
 
     /// Whether the member holds a partition.
     async fn assigned(&self) -> bool;
-
-    /// Leaves the group, so that the next member gets the partitions at once.
-    async fn close(&self);
 }
 
 /// The identity of a message for idempotence: the same event id with another type is another

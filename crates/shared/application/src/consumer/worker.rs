@@ -292,12 +292,19 @@ impl MessageConsumer {
     }
 
     /// Runs rounds until `stop` completes. A record being handled is finished and committed first;
-    /// a wait for the delay of a retry is cut short.
+    /// a wait for the delay of a retry is cut short. The source is closed at the end, also after a
+    /// failed round.
     ///
     /// # Errors
     ///
     /// [`ConsumerError`] of the first round that failed.
     pub async fn run<S: Future<Output = ()>>(&self, stop: S) -> Result<(), ConsumerError> {
+        let ended = self.rounds(stop).await;
+        self.ports.source.close().await;
+        ended
+    }
+
+    async fn rounds<S: Future<Output = ()>>(&self, stop: S) -> Result<(), ConsumerError> {
         let mut stop = std::pin::pin!(stop);
         loop {
             let polled = tokio::select! {

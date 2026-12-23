@@ -91,6 +91,10 @@ impl MessageSource for ScriptedSource {
         self.commits.lock().unwrap().push(records.to_vec());
         Ok(())
     }
+
+    async fn close(&self) {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 #[async_trait::async_trait]
@@ -104,10 +108,6 @@ impl DeadLetterSource for ScriptedSource {
 
     async fn assigned(&self) -> bool {
         !*self.unassigned.lock().unwrap()
-    }
-
-    async fn close(&self) {
-        self.closed.fetch_add(1, Ordering::SeqCst);
     }
 }
 

@@ -275,3 +275,16 @@ async fn a_batch_above_the_decompression_limit_is_refused_and_the_member_is_kept
     ));
     drop((source, kept));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_forgotten_consumer_has_left_its_group() {
+    let broker = Broker::start(&[TOPIC]);
+    let source = KrafkaSource::on(broker.connector(), config());
+    bounded_test(source.fetch(WAIT)).await.unwrap();
+    let kept = source.consumer.lock().await.clone().unwrap();
+
+    bounded_test(source.forget(&kept)).await;
+
+    assert!(bounded_test(kept.poll(WAIT)).await.is_err());
+    drop((source, kept));
+}

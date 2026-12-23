@@ -754,3 +754,24 @@ async fn a_stop_between_two_records_ends_the_batch() {
     assert_eq!(fixture.source.commits.lock().unwrap()[0].len(), 1);
     assert_eq!(fixture.beat.0.load(Ordering::SeqCst), 2);
 }
+
+/// A member that only disappears keeps its partitions until its session times out.
+#[tokio::test(start_paused = true)]
+async fn the_loop_leaves_the_group_when_it_is_stopped() {
+    let fixture = fixture(vec![], ScriptedHandler::default());
+
+    fixture.consumer.run(std::future::ready(())).await.unwrap();
+
+    assert_eq!(fixture.source.closed.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_loop_leaves_the_group_after_a_failed_round() {
+    let fixture = fixture(vec![Ok(vec![delivery(&[])])], ScriptedHandler::default());
+    *fixture.log.fail.lock().unwrap() = true;
+
+    let outcome = fixture.consumer.run(std::future::pending()).await;
+
+    assert!(outcome.is_err());
+    assert_eq!(fixture.source.closed.load(Ordering::SeqCst), 1);
+}

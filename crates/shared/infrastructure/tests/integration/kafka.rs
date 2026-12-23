@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_domain::port::consumption::{DeadLetterSource as _, IncomingRecord, MessageSource as _};
+use shared_domain::port::consumption::{IncomingRecord, MessageSource as _};
 use shared_domain::port::messaging::{
     BrokerHealth as _, MessagePublisher as _, MessagingError, OutgoingRecord,
 };
