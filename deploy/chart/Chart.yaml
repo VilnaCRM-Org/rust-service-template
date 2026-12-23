@@ -1,0 +1,11 @@
+apiVersion: v2
+# The name must equal the repository name, or the publish workflow refuses the chart (docs/deployment.md).
+name: rust-service-template
+description: Deploy contract of the service; every object comes from the library chart vilna-service.
+type: application
+version: 0.1.0
+appVersion: '0.1.0'
+dependencies:
+  - name: vilna-service
+    version: 0.8.0
+    repository: oci://ghcr.io/vilnacrm-org/charts

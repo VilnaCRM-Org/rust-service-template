@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "service chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["secretEnv", "migrate", "workers", "vilna-service"],
+  "properties": {
+    "global": { "type": "object" },
+    "secretEnv": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "migrate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "activeDeadlineSeconds", "resources"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 30, "maximum": 3600 },
+        "resources": { "$ref": "#/$defs/resources" }
+      }
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outboxRelay", "consume"],
+      "properties": {
+        "outboxRelay": { "$ref": "#/$defs/worker" },
+        "consume": { "$ref": "#/$defs/worker" }
+      }
+    },
+    "vilna-service": {
+      "description": "Rules of this chart on top of the library's own schema.",
+      "type": "object",
+      "required": ["commonLabels", "priorityClassName", "resources", "config"],
+      "properties": {
+        "commonLabels": {
+          "type": "object",
+          "required": ["vilna.io/owner", "vilna.io/cost-center"],
+          "properties": {
+            "vilna.io/owner": { "type": "string", "minLength": 1 },
+            "vilna.io/cost-center": { "type": "string", "minLength": 1 }
+          }
+        },
+        "priorityClassName": { "enum": ["vilna-test", "vilna-prod"] },
+        "resources": { "$ref": "#/$defs/resources" },
+        "config": {
+          "description": "Public settings only: a secret belongs to the Secret <name>-env.",
+          "type": "object",
+          "propertyNames": {
+            "not": { "pattern": "(PASSWORD|SECRET|TOKEN|PRIVATE|CREDENTIAL|DATABASE_URL|_KEY$)" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": { "type": "object", "required": ["cpu", "memory"] },
+        "limits": { "type": "object", "required": ["memory"] }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "replicas", "resources"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "resources": { "$ref": "#/$defs/resources" }
+      }
+    }
+  }
+}

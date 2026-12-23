@@ -1,0 +1,117 @@
+# Values shared by every environment (docs/deployment.md). The keys below `vilna-service` are documented
+# in bootstrap-infrastructure docs/vilna-service-chart.md. Values are public: a secret never goes here.
+
+# The Secret `<name>-env` is created outside the chart. Its keys become variables of the service.
+secretEnv:
+  enabled: true
+
+# `service migrate` as an Argo CD PreSync Job. Needs a platform project that admits Jobs.
+migrate:
+  enabled: false
+  activeDeadlineSeconds: 600
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# Background processes. Need Kafka and a platform project that admits Deployments.
+workers:
+  outboxRelay:
+    enabled: false
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+  consume:
+    enabled: false
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
+vilna-service:
+  name: rust-service-template
+  commonLabels:
+    vilna.io/owner: platform
+    vilna.io/cost-center: platform
+  image:
+    # No digest here on purpose: a render without one fails, so an unreleased chart cannot run.
+    repository: ghcr.io/vilnacrm-org/rust-service-template
+  ports:
+    - name: http
+      port: 8080
+      containerPort: 8080
+      protocol: TCP
+  # Served by the management listener only; the route below never reaches it.
+  metrics:
+    enabled: true
+    name: metrics
+    port: 9090
+    path: /metrics
+  probes:
+    startup:
+      path: /ping
+    readiness:
+      path: /api/health
+    liveness:
+      path: /ping
+  # The pod keeps serving for preStop, then the service has SHUTDOWN_GRACE_PERIOD to finish.
+  lifecycle:
+    preStop:
+      seconds: 10
+  drainSeconds: 20
+  terminationGracePeriodSeconds: 45
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: '1'
+      memory: 256Mi
+  # Add `kafka` here when KAFKA_BOOTSTRAP_SERVERS is set, `flags` with FEATURE_FLAGS_OFREP_URL.
+  egress:
+    classes: [databases]
+    external: false
+  config:
+    APP_ENV: prod
+    APP_HOST: 0.0.0.0
+    APP_PORT: '8080'
+    MANAGEMENT_PORT: '9090'
+    LOG_LEVEL: info
+    SHUTDOWN_GRACE_PERIOD: 10s
+    KAFKA_CLIENT_ID: rust-service-template
+    KAFKA_CONSUMER_GROUP: rust-service-template
+    KAFKA_EVENTS_TOPIC: rust-service-template.events.v1
+    OUTBOX_ENABLED: 'false'
+  # The library sets the canary weight on the route below, and the analysis (required for promotion to
+  # prod) needs that weight. The values of the environment give the route its host.
+  canary:
+    trafficRouting:
+      enabled: true
+  # A version with fewer requests per second proves nothing, so the rollout pauses.
+  analysis:
+    enabled: true
+    minRequestRate: 0.5
+  # Only the public API paths. Never /metrics, the probes or the API documentation.
+  httpRoute:
+    enabled: true
+    parentRefs:
+      - name: edge
+        namespace: edge
+    rules:
+      - port: http
+        matches:
+          - path:
+              type: PathPrefix
+              value: /api/example_api_resources
+          - path:
+              type: Exact
+              value: /api/graphql

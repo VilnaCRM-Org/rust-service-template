@@ -1,0 +1,23 @@
+# PROD environment of the platform. The image digest comes from the release (Argo CD sets it).
+vilna-service:
+  replicas: 2
+  priorityClassName: vilna-prod
+  # At most 80 % and under 40 minutes in total.
+  canary:
+    steps:
+      - setWeight: 25
+      - analysis:
+          templates:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+      - setWeight: 50
+      - analysis:
+          templates:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+  httpRoute:
+    # Placeholder that no listener serves. Replace it to publish the API.
+    hostnames:
+      - rust-service-template.prod.invalid

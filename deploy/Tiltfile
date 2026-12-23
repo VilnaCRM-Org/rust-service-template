@@ -1,0 +1,16 @@
+# Builds the production image and deploys deploy/chart with values-local.yaml to a local cluster:
+# `tilt up -f deploy/Tiltfile`. Needs the Rollout CRD (Argo Rollouts), the database, and a Secret
+# named `<chart name>-env` with DATABASE_URL in the namespace; the platform provides all three.
+
+name = read_yaml('chart/Chart.yaml')['name']
+image = read_yaml('chart/values.yaml')['vilna-service']['image']['repository']
+
+docker_build(image, '..', dockerfile='../Dockerfile', target='prod', ignore=['../target', '../.git'])
+
+# The chart renders `repository@digest`; Tilt needs the bare repository to put its own tag there.
+rendered = str(local('helm dependency build chart >/dev/null && helm template %s chart -f chart/values-local.yaml' % name, quiet=True))
+k8s_yaml(blob(rendered.replace('%s@sha256:%s' % (image, '0' * 64), image)))
+
+# Tilt has to be told where the pod template of a Rollout names its image.
+k8s_kind('Rollout', image_json_path='{.spec.template.spec.containers[*].image}')
+k8s_resource(name, port_forwards=['8080:8080', '9090:9090'])
