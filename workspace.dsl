@@ -6,7 +6,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
         }
         apiClient = person "API client" "A person or program that calls the REST and GraphQL API."
         system = softwareSystem "Service" "A VilnaCRM service built from the Rust service template." {
-            database = container "Database" "Stores the data of every bounded context." "PostgreSQL 16" {
+            database = container "Database" "Stores the data of every bounded context." "PostgreSQL 19" {
                 tags "Database"
             }
             service = container "Service binary" "Serves REST under /api, GraphQL at /api/graphql, /api/health and /ping; also runs migrations and exports the API contracts." "Rust, axum, tokio" {

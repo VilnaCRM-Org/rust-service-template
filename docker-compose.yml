@@ -45,7 +45,7 @@ services:
 
   database:
     # The one image without a digest: its tag is DB_VERSION, and a digest would override the tag.
-    image: postgres:${DB_VERSION:-16}-alpine
+    image: postgres:${DB_VERSION:-19}-alpine
     environment:
       POSTGRES_DB: ${DB_NAME:-app}
       POSTGRES_USER: ${DB_USER:-app}

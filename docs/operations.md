@@ -5,6 +5,7 @@ Runbooks for operating the service and for maintaining the repository that hosts
 ## Contents
 
 - [Migrations and rollback](#migrations-and-rollback)
+- [Database](#database)
 - [Health-probe runbook](#health-probe-runbook)
 - [Logs and request ids](#logs-and-request-ids)
 - [Shutdown sequence](#shutdown-sequence)
@@ -46,6 +47,12 @@ Rollback of a deployment:
 4. Check the readiness endpoint `GET /api/health` (see the next section).
 
 A `.down.sql` file that drops a column or table destroys data. Take a backup before a rollback in production and decide whether to restore it.
+
+## Database
+
+The template runs on PostgreSQL 19, locally, in CI and on the platform. A deployed service, its migration Job included, connects directly, with no connection pooler, to the read-write service of the shared CloudNativePG cluster `pg`: `pg-rw.<databases namespace>.svc`. Nothing in the code depends on PgBouncer, so do not put one in front of the service.
+
+A change of the major version needs a fresh volume or `pg_upgrade`: the server refuses a data directory of another major version. Locally, `docker compose down --volumes` removes the development data; the next `make start` creates a new cluster.
 
 ## Health-probe runbook
 

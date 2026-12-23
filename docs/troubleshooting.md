@@ -43,6 +43,10 @@ DB_PORT=15432 make start-deps
 
 `.env` builds `DATABASE_URL` from `DB_PORT`, so the service and the tests follow the new port. To run a second environment next to the first, also give it its own project name (`PROJECT_NAME=other`), so the containers and volumes do not collide. Each project name gets its own containers, network and volumes.
 
+## The database does not start after an update
+
+PostgreSQL refuses a data directory of another major version, so a volume created by an older `DB_VERSION` stops the `database` container with "database files are incompatible with server". Remove the development data with `docker compose down --volumes` and run `make start` again, or keep the old version for one run (`DB_VERSION=16 make start`) and dump the data first.
+
 ## Stale `.sqlx`
 
 The directory `.sqlx/` holds the offline query metadata the compiler reads (`SQLX_OFFLINE=true`). When a query or a migration changes and the metadata does not, `make validate-sqlx-metadata` fails and a build can fail with a message that a query is not in the cache. Regenerate it from the freshly migrated test database and commit the result:

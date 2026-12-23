@@ -26,11 +26,13 @@ A service that adds variables for its own adapters adds their rows here. The syn
 
 Cross-field rules checked at start-up: `HEALTH_PROBE_TIMEOUT >= DATABASE_ACQUIRE_TIMEOUT`; `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`. A configuration problem never prints the value of a variable.
 
+A deployed service, its migration Job included, connects to PostgreSQL 19 directly, with no connection pooler: to the read-write service of the shared CloudNativePG cluster `pg` by its fully qualified name, `pg-rw.<databases namespace>.svc`, in `DATABASE_URL`. Nothing in the code depends on PgBouncer.
+
 ## Compose and local stack
 
 | Name | Type | Default | Required | Consumer | PHP name |
 | --- | --- | --- | --- | --- | --- |
-| `DB_VERSION` | string | `16` | no | compose | `DB_VERSION` |
+| `DB_VERSION` | string | `19` | no | compose | `DB_VERSION` |
 | `DB_HOST` | host name | `localhost` | no | `.env` interpolation; compose sets `database` inside containers | host part of `DB_URL` |
 | `DB_PORT` | integer | `5432` | no | compose (the host port of `database`); `.env` interpolation; compose sets `5432`, the port inside the compose network, in the `app` and `migrate` containers, so a changed host port does not change their URL | `DB_PORT` |
 | `DB_NAME` | string | `app` | no | compose; `.env` interpolation | `DB_NAME` |
