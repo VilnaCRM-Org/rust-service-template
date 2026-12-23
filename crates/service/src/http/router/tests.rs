@@ -34,7 +34,6 @@ struct Answer {
 fn config(app_env: &str) -> Config {
     let mut args = ServeArgs {
         app_env: Some(app_env.to_owned()),
-        aws_region: Some("us-east-1".to_owned()),
         ..ServeArgs::default()
     };
     args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());

@@ -20,7 +20,7 @@ A service that adds pull-request workflows of its own lists their jobs in a seco
 
 Every pull-request workflow runs on pull requests to `main` and on pushes to `main`. The tables name every job by its id, with the check name that GitHub shows in brackets. Mark the jobs in the column "Required" as required status checks of the branch protection of `main`.
 
-A job that is skipped counts as passing for a required check. This is intended for a documentation-only change: jobs that depend on the change detection (the "code" jobs) are skipped for a documentation-only change. Every job is a "code" job except the `changes` job itself, the aggregators `mutation-tests` and `bats` (they always run and pass when their matrix was skipped), and `secrets-scan`, `lint-repo`, `invariants`, `docs-check`, `title` and `validate-configuration`, which run for every change. The job `title` is also skipped for Dependabot pull requests and for pull requests labelled `template_sync`. A job that has nothing to do reports why in its log.
+A job that is skipped counts as passing for a required check. This is intended for a documentation-only change: jobs that depend on the change detection (the "code" jobs) are skipped for a documentation-only change. Every job is a "code" job except the `changes` job itself, the aggregators `mutation-tests` and `bats` (they always run and pass when their matrix was skipped), and `secrets-scan`, `lint-repo`, `invariants`, `check-no-aws`, `docs-check`, `title` and `validate-configuration`, which run for every change. The job `title` is also skipped for Dependabot pull requests and for pull requests labelled `template_sync`. A job that has nothing to do reports why in its log.
 
 The `changes` job of each workflow is a required check too, under a name of its own ("Changes (Quality)", "Changes (Tests)" and so on). This is what makes a failure of the change detection block the merge: when `changes` fails or is cancelled, every code job that needs it is skipped, and the skipped jobs would count as passing, so the red `changes` check is the only signal left. The names are unique because a required check is matched by name: seven checks called "Changes" would all be satisfied by any one of them.
 
@@ -99,6 +99,7 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 | `changes` | Changes (Repository) | none | yes |
 | `lint-repo` | Repository lint | G23 | yes |
 | `invariants` | Repository invariants | G31 | yes |
+| `check-no-aws` | No AWS dependency | G32 | yes |
 | `docs-check` | Documentation drift | G26 | yes |
 | `architecture-model` | Architecture model | G27 | yes |
 

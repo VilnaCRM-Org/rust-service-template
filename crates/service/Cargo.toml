@@ -36,6 +36,7 @@ utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 http-body-util.workspace = true
 rstest.workspace = true
 test-support.workspace = true

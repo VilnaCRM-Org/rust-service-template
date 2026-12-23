@@ -14,6 +14,7 @@ const COLUMNS: &str = "SELECT table_name::text, column_name::text, data_type::te
 const CONSTRAINTS: &str = "SELECT conrelid::regclass::text, conname::text, contype::text, \
     pg_get_constraintdef(oid) FROM pg_constraint \
     WHERE connamespace = current_schema()::regnamespace AND conrelid <> '_sqlx_migrations'::regclass \
+    AND contype <> 'n' \
     ORDER BY conname";
 
 type Catalog = (Vec<Vec<String>>, Vec<Vec<String>>);

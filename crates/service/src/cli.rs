@@ -88,48 +88,6 @@ pub struct ServeArgs {
     /// Settings of the PostgreSQL pool.
     #[command(flatten)]
     pub database: DatabaseArgs,
-    /// AWS region of the message broker (required).
-    #[arg(long = "aws-region", env = "AWS_REGION", hide_env_values = true)]
-    pub aws_region: Option<String>,
-    /// `http://` or `https://` endpoint of SQS (default: the regional AWS endpoint).
-    #[arg(
-        long = "aws-endpoint-url-sqs",
-        env = "AWS_ENDPOINT_URL_SQS",
-        hide_env_values = true
-    )]
-    pub aws_endpoint_url_sqs: Option<String>,
-    /// Access key id; only validated as a pair with the secret, the AWS SDK reads it itself.
-    #[arg(long, env = "AWS_ACCESS_KEY_ID", hide_env_values = true, hide = true)]
-    pub aws_access_key_id: Option<String>,
-    /// Secret access key; only validated as a pair with the key id, the AWS SDK reads it itself.
-    #[arg(
-        long,
-        env = "AWS_SECRET_ACCESS_KEY",
-        hide_env_values = true,
-        hide = true
-    )]
-    pub aws_secret_access_key: Option<String>,
-    /// Timeout of establishing an SQS connection (default 500ms).
-    #[arg(
-        long = "sqs-connect-timeout",
-        env = "SQS_CONNECT_TIMEOUT",
-        hide_env_values = true
-    )]
-    pub sqs_connect_timeout: Option<String>,
-    /// Timeout of one SQS attempt and of the whole operation (default 2s).
-    #[arg(
-        long = "sqs-operation-timeout",
-        env = "SQS_OPERATION_TIMEOUT",
-        hide_env_values = true
-    )]
-    pub sqs_operation_timeout: Option<String>,
-    /// SQS attempts per operation, 1 to 5 (default 1).
-    #[arg(
-        long = "sqs-max-attempts",
-        env = "SQS_MAX_ATTEMPTS",
-        hide_env_values = true
-    )]
-    pub sqs_max_attempts: Option<String>,
     /// Timeout of one health probe (default 3s).
     #[arg(
         long = "health-probe-timeout",

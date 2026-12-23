@@ -14,7 +14,7 @@ Every bounded context is split into three layers, each its own crate. Cargo enfo
 | --- | --- | --- |
 | Domain | Aggregates, value objects, domain events, domain errors, repository ports and every other port that an adapter implements (`Cache`, `Clock`, `UuidGenerator`, the three bus ports, `HealthProbe`). No framework. Only `thiserror`, `uuid` and `async-trait` are allowed from outside the workspace. | Domain crates only |
 | Application | Use cases (commands, queries, handlers, event subscribers, application errors) and the API-facing adapters (HTTP handlers, request and response types, OpenAPI annotations, GraphQL types and resolvers). The use-case modules do not import `axum`, `utoipa` or `async-graphql`; the `http` and `graphql` modules do. | Domain and Application crates |
-| Infrastructure | Driven adapters: SQL and row mapping, the in-process buses, the cache, the clock, the UUID generator, the SQS client factory, the health probes. | Domain and Infrastructure crates |
+| Infrastructure | Driven adapters: SQL and row mapping, the in-process buses, the cache, the clock, the UUID generator, the health probes. | Domain and Infrastructure crates |
 
 Application and Infrastructure never depend on each other. A handler therefore cannot run SQL, and an adapter cannot call a use case. Only the composition root, the `service` crate, depends on all three layers and is where adapters meet use cases (`service::bootstrap::Adapters`).
 
@@ -25,7 +25,7 @@ The workspace has thirteen crates: nine layer crates (three bounded contexts tim
 | Bounded context | Purpose | Crates |
 | --- | --- | --- |
 | `shared` | The shared kernel: aggregate root, domain event, bus ports and their in-process adapters, technical ports and adapters, the problem type and the problem-aware extractors | `shared-domain`, `shared-application`, `shared-infrastructure` |
-| `health-check` | The readiness check: the probe port, the orchestration of the three probes, and the PostgreSQL, cache and SQS probes | `health-check-domain`, `health-check-application`, `health-check-infrastructure` |
+| `health-check` | The readiness check: the probe port, the orchestration of the probes, and the PostgreSQL and cache probes | `health-check-domain`, `health-check-application`, `health-check-infrastructure` |
 | `some-module` | The example context: create, read by id and list `ExampleApiResource`, REST and GraphQL | `some-module-domain`, `some-module-application`, `some-module-infrastructure` |
 
 A crate belongs to the context named by the text its layer pattern matches in `architecture.toml` (`some-module-domain` belongs to `some-module`). A context may use itself and the shared kernel and nothing else, so adding a context changes no rule file. `cargo xtask new-context <group> <context>` creates the three crates and registers them in the workspace. The layer crates live at `crates/<group>/<context>/<layer>`; the shared kernel lives at `crates/shared/<layer>`; `service` is at `crates/service`, `test-support` at `tests/support/`, `e2e-tests` at `tests/e2e/` and `xtask` at `xtask/`.

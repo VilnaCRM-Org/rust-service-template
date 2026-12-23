@@ -10,7 +10,7 @@ use axum::Router;
 use health_check_application::HealthCheckState;
 use health_check_application::HealthService;
 use health_check_domain::HealthProbe;
-use health_check_infrastructure::{CacheProbe, PostgresProbe, SqsProbe};
+use health_check_infrastructure::{CacheProbe, PostgresProbe};
 use shared_domain::{Clock, CommandBus, EventBus, QueryBus, UuidGenerator};
 use shared_infrastructure::bus::{
     DuplicateHandler, InMemoryCommandBus, InMemoryEventBus, InMemoryQueryBus,
@@ -18,7 +18,6 @@ use shared_infrastructure::bus::{
 use shared_infrastructure::cache::MokaCache;
 use shared_infrastructure::clock::SystemClock;
 use shared_infrastructure::id::UuidV7Generator;
-use shared_infrastructure::messaging::sqs_client;
 use shared_infrastructure::persistence::connect_lazy;
 use some_module_application::http::SomeModuleState;
 use some_module_application::{
@@ -38,7 +37,7 @@ use crate::http::router::assemble;
 pub struct Adapters {
     /// Repository of the example context.
     pub repository: Arc<dyn ExampleApiResourceRepository>,
-    /// Health probes in the order database, cache, message broker.
+    /// Health probes in the order database, cache.
     pub probes: Vec<Arc<dyn HealthProbe>>,
     /// Bus the command handlers publish domain events to.
     pub event_bus: Arc<dyn EventBus>,
@@ -61,7 +60,7 @@ pub enum BootstrapError {
 
 impl Adapters {
     /// The production wiring: a lazy connection pool, an in-process cache behind the cache
-    /// probe, the SQS client and the in-process event bus.
+    /// probe and the in-process event bus.
     ///
     /// Nothing here touches the network; the first connection is made by the first request that
     /// needs it.
@@ -69,16 +68,14 @@ impl Adapters {
     /// # Errors
     ///
     /// Returns [`BootstrapError::Database`] when the database URL cannot be parsed.
-    pub async fn connect(config: &Config) -> Result<Self, BootstrapError> {
+    pub fn connect(config: &Config) -> Result<Self, BootstrapError> {
         let pool = connect_lazy(&config.database)?;
-        let sqs = sqs_client(&config.sqs).await;
         let cache = Arc::new(MokaCache::new());
         Ok(Self {
             repository: Arc::new(PgExampleApiResourceRepository::new(pool.clone())),
             probes: vec![
                 Arc::new(PostgresProbe::new(pool)),
                 Arc::new(CacheProbe::new(cache)),
-                Arc::new(SqsProbe::new(sqs)),
             ],
             event_bus: event_bus(),
             clock: Arc::new(SystemClock),

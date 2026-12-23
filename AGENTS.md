@@ -32,6 +32,7 @@ make secrets-scan
 make lint-repo
 make lint-load-tests
 make validate-architecture-model
+make check-no-aws
 make format-check
 make validate-manifest
 make check-crate-isolation

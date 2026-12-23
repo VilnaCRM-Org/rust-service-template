@@ -5,9 +5,6 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             "structurizr.groupSeparator" "/"
         }
         apiClient = person "API client" "A person or program that calls the REST and GraphQL API."
-        messageBroker = softwareSystem "Message broker" "Amazon SQS, or LocalStack in development." {
-            tags "External"
-        }
         system = softwareSystem "Service" "A VilnaCRM service built from the Rust service template." {
             database = container "Database" "Stores the data of every bounded context." "PostgreSQL 16" {
                 tags "Database"
@@ -26,7 +23,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Shared/Infrastructure" {
-                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, connection pool, migrator, SQS client factory." "Rust crate" {
+                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, connection pool, migrator." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -43,7 +40,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Internal/HealthCheck/Infrastructure" {
-                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL, cache and SQS probes." "Rust crate" {
+                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL and cache probes." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -66,7 +63,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                     }
                 }
                 compositionRoot -> sharedApplication "Uses fallbacks and middleware"
-                compositionRoot -> sharedInfrastructure "Builds buses, cache, pool and SQS client"
+                compositionRoot -> sharedInfrastructure "Builds buses, cache and pool"
                 compositionRoot -> healthCheckApplication "Mounts the health route"
                 compositionRoot -> healthCheckInfrastructure "Registers the probes"
                 compositionRoot -> someModuleApplication "Mounts routes, registers handlers and subscribers"
@@ -94,7 +91,6 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             }
         }
         apiClient -> system.service "Calls the REST and GraphQL API" "HTTP, JSON"
-        system.service.healthCheckInfrastructure -> messageBroker "Calls ListQueues" "HTTPS, AWS SDK"
     }
     views {
         systemContext system "SystemContext" "The service, its callers and the systems it depends on." {

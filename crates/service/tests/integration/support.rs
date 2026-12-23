@@ -12,14 +12,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-/// Every variable of a valid configuration that has no default: the database and the region.
-pub(crate) const VALID_ENVIRONMENT: [(&str, &str); 2] = [
-    (
-        "DATABASE_URL",
-        "postgres://app:local-dev-only@127.0.0.1:5432/app",
-    ),
-    ("AWS_REGION", "us-east-1"),
-];
+/// Every variable of a valid configuration that has no default: the database.
+pub(crate) const VALID_ENVIRONMENT: [(&str, &str); 1] = [(
+    "DATABASE_URL",
+    "postgres://app:local-dev-only@127.0.0.1:5432/app",
+)];
 
 /// URL that nothing listens on: the "unreachable database" case. No container is stopped.
 pub(crate) const DEAD_DATABASE_URL: &str = "postgres://app:unused@127.0.0.1:1/app";
@@ -120,35 +117,13 @@ pub(crate) fn silent_listener() -> std::net::TcpListener {
     std::net::TcpListener::bind("127.0.0.1:0").unwrap()
 }
 
-/// A variable of the test stack (`AWS_ENDPOINT_URL_SQS` and the like), taken from the environment
-/// of the test process.
-pub(crate) fn stack_variable(name: &str) -> String {
-    from_environment(name)
-        .unwrap_or_else(|| panic!("{name} is not set; run the tests through `make`"))
-        .into_string()
-        .unwrap()
-}
-
-/// The variables that let `serve` start against the compose services: the AWS ones of the test
-/// stack and the given database URL, with long budgets so that a request that must succeed does
+/// The variables that let `serve` start against the given database, with long budgets so that a request that must succeed does
 /// not depend on how fast a loaded machine opens its first connection (request > probe >=
-/// acquire and operation, as the configuration requires).
+/// acquire, as the configuration requires).
 pub(crate) fn stack_with(database_url: &str) -> Vec<(&'static str, String)> {
     vec![
         ("DATABASE_URL", database_url.to_owned()),
-        ("AWS_REGION", stack_variable("AWS_REGION")),
-        (
-            "AWS_ENDPOINT_URL_SQS",
-            stack_variable("AWS_ENDPOINT_URL_SQS"),
-        ),
-        ("AWS_ACCESS_KEY_ID", stack_variable("AWS_ACCESS_KEY_ID")),
-        (
-            "AWS_SECRET_ACCESS_KEY",
-            stack_variable("AWS_SECRET_ACCESS_KEY"),
-        ),
         ("DATABASE_ACQUIRE_TIMEOUT", "30s".to_owned()),
-        ("SQS_CONNECT_TIMEOUT", "10s".to_owned()),
-        ("SQS_OPERATION_TIMEOUT", "30s".to_owned()),
         ("HEALTH_PROBE_TIMEOUT", "40s".to_owned()),
         ("HTTP_REQUEST_TIMEOUT", "60s".to_owned()),
     ]
@@ -226,7 +201,7 @@ impl Finished {
 }
 
 /// Starts `service serve` on `127.0.0.1` with an ephemeral port and waits for its `listening`
-/// entry. `variables` complete the configuration (`DATABASE_URL`, `AWS_REGION`, ..).
+/// entry. `variables` complete the configuration (`DATABASE_URL`, ..).
 pub(crate) fn serve(scratch: &Scratch, variables: &[(&str, &str)]) -> Server {
     let mut all = vec![("APP_PORT", "0"), ("APP_HOST", "127.0.0.1")];
     all.extend_from_slice(variables);

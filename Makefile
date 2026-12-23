@@ -45,7 +45,7 @@ TEST_ENV = env -u DATABASE_URL scripts/with-env.sh .env .env.test --
 RUN_IN_CONTAINER ?=
 CI ?=
 IN_DEV_CONTAINER ?=
-DEPS ?= database localstack
+DEPS ?= database
 base_ref ?= origin/main
 SCHEMATHESIS_URL ?= http://localhost:$(LOAD_TEST_APP_PORT)
 scenario ?=
@@ -88,6 +88,7 @@ PNPM_INSTALL = corepack pnpm install --frozen-lockfile --ignore-scripts --store-
 
 # The seven stages of `make ci` (DD-02), in order; `ci-list` prints the targets of all of them.
 CI_PREFLIGHT_TARGETS := validate-configuration validate-invariants secrets-scan lint-repo lint-load-tests validate-architecture-model
+CI_PREFLIGHT_TARGETS += check-no-aws
 CI_STATIC_ANALYSIS_TARGETS := format-check validate-manifest check-crate-isolation static-analysis complexity architecture check-security unused-dependencies check-requirements docs-check
 CI_TESTS_TARGETS := setup-test-db validate-sqlx-metadata tests-with-coverage doc-tests e2e-tests
 CI_CONTRACTS_TARGETS := validate-contract-snapshots validate-openapi-spec openapi-diff graphql-diff
@@ -141,7 +142,7 @@ start-deps: ## Start the backing services named in DEPS if they are not running 
 	$(REQUIRE_DOCKER)
 	$(DOCKER_COMPOSE) up --detach --wait --no-recreate $(DEPS)
 
-ensure-deps: ## Start PostgreSQL and LocalStack unless this shell is the development container
+ensure-deps: ## Start the backing services unless this shell is the development container
 	@[ "$(IN_DEV_CONTAINER)" = 1 ] || $(MAKE) --no-print-directory start-deps
 
 ensure-database: ## Start PostgreSQL unless this shell is the development container
@@ -196,7 +197,7 @@ build-prod-image: ## Build the production image
 # ---------------------------------------------------------------------------------------------------------------
 # Formatting, lint and analysis
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: format format-check format-repo lint-code lint-rustdoc static-analysis static-analysis-fix static-analysis-sarif complexity architecture validate-configuration validate-manifest check-crate-isolation validate-sqlx-metadata check-requirements unused-dependencies unused-dependencies-fix
+.PHONY: format format-check format-repo lint-code lint-rustdoc static-analysis static-analysis-fix static-analysis-sarif complexity architecture validate-configuration validate-manifest check-crate-isolation validate-sqlx-metadata check-requirements unused-dependencies unused-dependencies-fix check-no-aws
 
 format: ## Format the Rust code
 	$(EXEC) cargo fmt --all
@@ -236,6 +237,9 @@ architecture: ## Check layer and bounded-context boundaries
 validate-configuration: ## Check protected configuration files and required directories against base_ref
 	$(EXEC) $(CONFIG_GUARD_CMD)
 
+check-no-aws: ## Fail when an AWS crate or a reference to the removed queue returns
+	$(EXEC) scripts/check-no-aws.sh
+
 validate-manifest: ## Check that Cargo.lock matches the manifests
 	$(EXEC) $(MANIFEST_CMD)
 
@@ -266,7 +270,7 @@ unit-tests: ## Run the unit tests and the documentation tests
 doc-tests: ## Run the documentation tests
 	$(EXEC) $(DOCTEST_CMD)
 
-integration-tests: ensure-deps setup-test-db ## Run the integration tests against PostgreSQL and LocalStack
+integration-tests: ensure-deps setup-test-db ## Run the integration tests against PostgreSQL
 	$(EXEC) $(TEST_ENV) $(INTEGRATION_CMD)
 
 e2e-tests: ensure-deps setup-test-db ## Run the Gherkin end-to-end tests

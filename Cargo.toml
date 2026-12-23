@@ -44,14 +44,6 @@ test-support = { path = "tests/support" }
 # Runtime
 async-graphql = { version = "7.2.1", default-features = false, features = ["uuid"] }
 async-trait = "0.1.92"
-aws-config = { version = "1.13.1", default-features = false, features = [
-    "rt-tokio",
-    "default-https-client",
-] }
-aws-sdk-sqs = { version = "1.120.0", default-features = false, features = [
-    "rt-tokio",
-    "default-https-client",
-] }
 axum = { version = "0.8.9", features = ["macros"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 dotenvy = "0.15.7"
@@ -88,7 +80,6 @@ uuid = { version = "1.29.2", default-features = false, features = ["std"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 # Tests
-aws-smithy-mocks = "0.3.0"
 cucumber = "0.23.0"
 fake = { version = "5.1.0", features = ["uuid"] }
 http-body-util = "0.1.5"

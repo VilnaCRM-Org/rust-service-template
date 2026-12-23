@@ -10,9 +10,6 @@ use std::ops::RangeInclusive;
 use std::str::FromStr;
 use std::time::Duration;
 
-use axum::http::Uri;
-use axum::http::uri::Authority;
-use shared_infrastructure::messaging::SqsSettings;
 use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
 };
@@ -68,8 +65,6 @@ pub struct Config {
     pub log_level: String,
     /// PostgreSQL pool settings.
     pub database: PostgresSettings,
-    /// SQS client settings.
-    pub sqs: SqsSettings,
     /// Timeout of one health probe.
     pub health_probe_timeout: Duration,
     /// Budget of one HTTP request.
@@ -94,25 +89,20 @@ impl Config {
         let mut collector = Collector::default();
         let server = server(&mut collector, &args);
         let database = database(&mut collector, &args.database);
-        let sqs = sqs(&mut collector, &args);
         let limits = limits(&mut collector, &args);
         collector.cross_field_rules(
             database.as_ref().map(|settings| settings.acquire_timeout),
-            sqs.as_ref().map(|settings| settings.operation_timeout),
             limits.as_ref().map(|limits| limits.health_probe_timeout),
             limits.as_ref().map(|limits| limits.request_timeout),
         );
-        match (server, database, sqs, limits) {
-            (Some(server), Some(database), Some(sqs), Some(limits))
-                if collector.problems.is_empty() =>
-            {
+        match (server, database, limits) {
+            (Some(server), Some(database), Some(limits)) if collector.problems.is_empty() => {
                 Ok(Self {
                     app_env: server.app_env,
                     host: server.host,
                     port: server.port,
                     log_level: server.log_level,
                     database,
-                    sqs,
                     health_probe_timeout: limits.health_probe_timeout,
                     request_timeout: limits.request_timeout,
                     max_body_bytes: limits.max_body_bytes,
@@ -185,24 +175,9 @@ impl Collector {
             .ok()
     }
 
-    fn credentials(&mut self, key_id: Option<&str>, secret: Option<&str>) {
-        let problem = match (key_id.is_some(), secret.is_some()) {
-            (true, false) => Some(("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID")),
-            (false, true) => Some(("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")),
-            (true, true) | (false, false) => None,
-        };
-        if let Some((missing, present)) = problem {
-            self.problems.push(ConfigProblem {
-                variable: missing,
-                reason: format!("is required when {present} is set"),
-            });
-        }
-    }
-
     fn cross_field_rules(
         &mut self,
         acquire: Option<Duration>,
-        operation: Option<Duration>,
         probe: Option<Duration>,
         request: Option<Duration>,
     ) {
@@ -211,12 +186,6 @@ impl Collector {
             probe,
             "DATABASE_ACQUIRE_TIMEOUT",
             acquire,
-        );
-        self.at_least(
-            "HEALTH_PROBE_TIMEOUT",
-            probe,
-            "SQS_OPERATION_TIMEOUT",
-            operation,
         );
         self.longer_than(
             "HTTP_REQUEST_TIMEOUT",
@@ -296,43 +265,6 @@ fn database(collector: &mut Collector, args: &DatabaseArgs) -> Option<PostgresSe
     })
 }
 
-fn sqs(collector: &mut Collector, args: &ServeArgs) -> Option<SqsSettings> {
-    let region = collector.collect("AWS_REGION", required(args.aws_region.as_deref()));
-    let endpoint = collector.collect(
-        "AWS_ENDPOINT_URL_SQS",
-        endpoint(args.aws_endpoint_url_sqs.as_deref()),
-    );
-    collector.credentials(
-        args.aws_access_key_id.as_deref(),
-        args.aws_secret_access_key.as_deref(),
-    );
-    let connect = collector.collect(
-        "SQS_CONNECT_TIMEOUT",
-        duration(
-            args.sqs_connect_timeout.as_deref(),
-            Duration::from_millis(500),
-        ),
-    );
-    let operation = collector.collect(
-        "SQS_OPERATION_TIMEOUT",
-        duration(
-            args.sqs_operation_timeout.as_deref(),
-            Duration::from_secs(2),
-        ),
-    );
-    let attempts = collector.collect(
-        "SQS_MAX_ATTEMPTS",
-        bounded(args.sqs_max_attempts.as_deref(), 1, 1..=5),
-    );
-    Some(SqsSettings {
-        region: region?,
-        endpoint_url: endpoint?,
-        connect_timeout: connect?,
-        operation_timeout: operation?,
-        max_attempts: attempts?,
-    })
-}
-
 fn limits(collector: &mut Collector, args: &ServeArgs) -> Option<Limits> {
     let probe = collector.collect(
         "HEALTH_PROBE_TIMEOUT",
@@ -404,39 +336,6 @@ fn database_url(raw: Option<&str>) -> Parsed<String> {
     } else {
         Err("must be a postgres:// or postgresql:// URL".to_owned())
     }
-}
-
-fn endpoint(raw: Option<&str>) -> Parsed<Option<String>> {
-    let Some(url) = raw else {
-        return Ok(None);
-    };
-    let is_http_url = Uri::from_str(url).is_ok_and(|uri| {
-        matches!(uri.scheme_str(), Some("http" | "https"))
-            && uri.authority().is_some_and(has_host_and_valid_port)
-    });
-    if is_http_url {
-        Ok(Some(url.to_owned()))
-    } else {
-        Err("must be an http:// or https:// URL".to_owned())
-    }
-}
-
-/// `http::Uri` checks the port only when it is read, so the authority (after the optional user
-/// information) must be the host alone, or the host followed by `:` and a port from 0 to 65535.
-fn has_host_and_valid_port(authority: &Authority) -> bool {
-    let text = authority.as_str();
-    let address = text.rsplit_once('@').map_or(text, |(_, after)| after);
-    let host = authority.host();
-    !host.is_empty() && address.strip_prefix(host).is_some_and(is_empty_or_port)
-}
-
-/// The text after the host: nothing, or `:` followed by ASCII digits only (no sign) that fit a
-/// `u16`.
-fn is_empty_or_port(rest: &str) -> bool {
-    rest.is_empty()
-        || rest.strip_prefix(':').is_some_and(|digits| {
-            digits.bytes().all(|byte| byte.is_ascii_digit()) && digits.parse::<u16>().is_ok()
-        })
 }
 
 fn required(raw: Option<&str>) -> Parsed<String> {

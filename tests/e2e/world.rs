@@ -61,10 +61,8 @@ fn base_config() -> Config {
     let mut config = Config::from_args(args).expect("valid configuration");
     // The production defaults are a few seconds. A scenario must succeed however long the machine
     // needs to open the first connection, so the budgets are long and keep the order the
-    // configuration requires (request > probe >= acquire and operation).
+    // configuration requires (request > probe >= acquire).
     config.database.acquire_timeout = Duration::from_secs(30);
-    config.sqs.connect_timeout = Duration::from_secs(10);
-    config.sqs.operation_timeout = Duration::from_secs(30);
     config.health_probe_timeout = Duration::from_secs(40);
     config.request_timeout = Duration::from_secs(60);
     config
@@ -182,7 +180,7 @@ impl AppWorld {
         let url = self.database_url().await;
         let mut config = base_config();
         config.database.url = url;
-        let mut adapters = Adapters::connect(&config).await.expect("production wiring");
+        let mut adapters = Adapters::connect(&config).expect("production wiring");
         for dependency in &self.failing {
             adapters = adapters.with_probe(Arc::new(StubProbe::failing(*dependency)));
         }
