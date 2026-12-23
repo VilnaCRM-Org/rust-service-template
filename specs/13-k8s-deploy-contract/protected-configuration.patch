@@ -68,7 +68,7 @@ index e8a9631..ad73927 100644
  unmaintained = "all"
  ignore = [
      # { id = "RUSTSEC-0000-0000", reason = "why this is acceptable, and until when" },
-+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, no patched version; cucumber requires it. Review by 2027-06-30" },
++    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, no patched version; the service parses durations and formats times with it, and cucumber requires it. Review by 2027-06-30" },
 +    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, no patched version; open-feature-ofrep requires it. Review by 2027-06-30" },
  ]
  
