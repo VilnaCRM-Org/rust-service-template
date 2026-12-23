@@ -210,26 +210,30 @@ pub(crate) fn serve(scratch: &Scratch, variables: &[(&str, &str)]) -> Server {
         ("APP_HOST", "127.0.0.1"),
     ];
     all.extend_from_slice(variables);
-    let mut child = scratch
-        .service(&["serve"], &all)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let stdout = lines_of(BufReader::new(child.stdout.take().unwrap()));
-    let stderr = child.stderr.take().unwrap();
-    let mut server = Server {
-        child,
-        stdout,
-        stderr,
-        port: 0,
-        management_port: 0,
-        lines: Vec::new(),
-    };
+    let mut server = Server::spawn(scratch, "serve", &all);
     let listening = server.read_until("listening").pop().unwrap();
     server.port = port_of(&listening["addr"]);
     server.management_port = port_of(&listening["management_addr"]);
     server
+}
+
+/// Starts `service <command>` (a worker) with a metrics listener on a free port and waits until it
+/// listens. `variables` complete the configuration.
+pub(crate) fn worker(scratch: &Scratch, command: &str, variables: &[(&str, &str)]) -> Server {
+    let mut all = vec![("MANAGEMENT_PORT", "0"), ("APP_HOST", "127.0.0.1")];
+    all.extend_from_slice(variables);
+    let mut server = Server::spawn(scratch, command, &all);
+    let listening = server.read_until("metrics listening").pop().unwrap();
+    server.management_port = port_of(&listening["addr"]);
+    server
+}
+
+/// The `host:port` list of the test broker.
+pub(crate) fn kafka_servers() -> String {
+    from_environment("KAFKA_BOOTSTRAP_SERVERS")
+        .expect("KAFKA_BOOTSTRAP_SERVERS is not set; run the tests through `make`")
+        .into_string()
+        .unwrap()
 }
 
 /// The port of an address as the `listening` entry writes it.
@@ -245,6 +249,26 @@ fn port_of(address: &Value) -> u16 {
 }
 
 impl Server {
+    /// Starts `service <command>` and captures its output.
+    fn spawn(scratch: &Scratch, command: &str, variables: &[(&str, &str)]) -> Self {
+        let mut child = scratch
+            .service(&[command], variables)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = lines_of(BufReader::new(child.stdout.take().unwrap()));
+        let stderr = child.stderr.take().unwrap();
+        Self {
+            child,
+            stdout,
+            stderr,
+            port: 0,
+            management_port: 0,
+            lines: Vec::new(),
+        }
+    }
+
     /// Reads log lines up to and including the first one with this message.
     pub(crate) fn read_until(&mut self, message: &str) -> Vec<Value> {
         let start = self.lines.len();

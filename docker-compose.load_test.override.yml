@@ -9,3 +9,9 @@ services:
   database:
     ports: !reset []
     restart: 'no'
+  # The load tests exercise the HTTP API only.
+  kafka:
+    profiles: [events]
+    ports: !reset []
+  kafka-init:
+    profiles: [events]

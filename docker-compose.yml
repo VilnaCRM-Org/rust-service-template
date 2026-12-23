@@ -67,5 +67,71 @@ services:
       start_interval: 1s
     restart: unless-stopped
 
+  # Broker and controller in one KRaft node, for development and tests only. PLAINTEXT serves the
+  # compose network and HOST the host; SECURE and DOCKER are the SASL over TLS listeners of the
+  # integration tests (host and compose network). The certificates are made at every start.
+  kafka:
+    image: &kafka-image apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    entrypoint: ['/bin/sh', '/scripts/kafka-certs.sh']
+    environment:
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:9095,SECURE://:9096,DOCKER://:9097
+      KAFKA_ADVERTISED_LISTENERS: >-
+        PLAINTEXT://kafka:9092,HOST://localhost:${KAFKA_PORT:-9095},SECURE://localhost:${KAFKA_TLS_PORT:-9096},DOCKER://kafka:9097
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT,SECURE:SASL_SSL,DOCKER:SASL_SSL
+      KAFKA_SASL_ENABLED_MECHANISMS: SCRAM-SHA-512
+      KAFKA_LISTENER_NAME_SECURE_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_LISTENER_NAME_DOCKER_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_SSL_KEYSTORE_TYPE: PEM
+      KAFKA_SSL_KEYSTORE_LOCATION: /etc/kafka/secrets/server.pem
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - '127.0.0.1:${KAFKA_PORT:-9095}:9095'
+      - '127.0.0.1:${KAFKA_TLS_PORT:-9096}:9096'
+    volumes:
+      - ./scripts/kafka-certs.sh:/scripts/kafka-certs.sh:ro
+      - kafka_data:/var/lib/kafka/data
+      - kafka_certs:/etc/kafka/secrets
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null']
+      interval: 10s
+      timeout: 30s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+    restart: unless-stopped
+
+  kafka-init:
+    image: *kafka-image
+    entrypoint: ['/bin/sh', '/scripts/kafka-init.sh']
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_EVENTS_TOPIC: ${KAFKA_EVENTS_TOPIC:-service.events.v1}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-app}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-local-dev-only}
+    volumes:
+      - ./scripts/kafka-init.sh:/scripts/kafka-init.sh:ro
+    healthcheck:
+      test: ['CMD', 'test', '-f', '/tmp/ready']
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 5s
+      start_interval: 1s
+    restart: unless-stopped
+
 volumes:
   db_data:
+  kafka_data:
+  kafka_certs:

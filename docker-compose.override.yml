@@ -24,6 +24,16 @@ services:
       APP_ENV: !reset null
       LOG_LEVEL: !reset null
       DATABASE_URL: !reset null
+      # Kafka inside the compose network; the tests read the certificates from the broker's volume.
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_SASL_SSL_BOOTSTRAP_SERVERS: kafka:9097
+      KAFKA_TLS_CA_FILE: /kafka-certs/ca.crt
+      KAFKA_TLS_OTHER_CA_FILE: /kafka-certs/other-ca.crt
+    volumes:
+      - ./:/app
+      - cargo_target:/cargo-target
+      - cargo_home:/cargo
+      - kafka_certs:/kafka-certs:ro
     ports: !override
       - '127.0.0.1:${APP_PORT:-8081}:8081'
     healthcheck:

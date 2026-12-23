@@ -420,6 +420,28 @@ async fn the_loop_applies_what_arrives_and_ends_when_told_to_stop() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_stop_during_the_delay_of_a_retry_commits_what_was_handled_and_ends() {
+    let retried = delivery(&[("x-attempts", "1")]);
+    let fixture = fixture(
+        vec![Ok(vec![delivery(&[]), retried])],
+        ScriptedHandler::default(),
+    );
+    let before = tokio::time::Instant::now();
+
+    let outcome = fixture
+        .consumer
+        .run(tokio::time::sleep(Duration::from_secs(1)))
+        .await;
+
+    assert_eq!(outcome, Ok(()));
+    assert_eq!(before.elapsed(), Duration::from_secs(1));
+    assert_eq!(fixture.handler.calls(), 1);
+    let commits = fixture.source.commits.lock().unwrap();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_loop_returns_the_error_of_a_failed_round() {
     let fixture = fixture(vec![Ok(vec![delivery(&[])])], ScriptedHandler::default());
     *fixture.log.fail.lock().unwrap() = true;

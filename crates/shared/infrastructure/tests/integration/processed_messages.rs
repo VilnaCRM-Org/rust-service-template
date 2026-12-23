@@ -110,3 +110,26 @@ async fn a_database_without_the_table_fails_every_operation(pool: PgPool) {
     assert!(log(&pool).complete(&message).await.is_err());
     assert!(log(&pool).release(&message).await.is_err());
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn only_expired_entries_are_purged_and_in_bounded_batches(pool: PgPool) {
+    for number in 1..=3 {
+        log(&pool)
+            .claim(&key(number, "thing.created"))
+            .await
+            .unwrap();
+    }
+    let_time_pass(&pool, WINDOW.retention.as_secs_f64() + 1.0).await;
+    log(&pool).claim(&key(4, "thing.created")).await.unwrap();
+
+    let first = log(&pool).purge_expired(2).await.unwrap();
+    let second = log(&pool).purge_expired(10).await.unwrap();
+    let third = log(&pool).purge_expired(10).await.unwrap();
+
+    assert_eq!((first, second, third), (2, 1, 0));
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM processed_messages")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+}

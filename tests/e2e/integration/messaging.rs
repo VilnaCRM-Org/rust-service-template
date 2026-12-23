@@ -4,11 +4,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use shared_application::consumer::{
-    ConsumerPorts, ConsumerSettings, HandlerError, HandlerRegistry, MessageConsumer,
-    MessageHandler, RedriveRequest, RetryPolicy, redrive,
+    ConsumedMessage, ConsumerPorts, ConsumerSettings, HandlerError, HandlerRegistry,
+    MessageConsumer, MessageHandler, RedriveRequest, RetryPolicy, redrive,
 };
 use shared_domain::port::consumption::MessageSource;
-use shared_domain::port::messaging::{Heartbeat, NoTraceContext};
+use shared_domain::port::messaging::{Heartbeat, MessagePublisher as _, NoTraceContext};
 use shared_domain::port::outbox::{OutboxMessage, OutboxStore as _};
 use shared_domain::{Clock, NoMetrics, Uuid};
 use shared_infrastructure::kafka::redrive::dead_letter_source;
@@ -22,6 +22,7 @@ use some_module_domain::ExampleApiResourceCreated;
 use sqlx::PgPool;
 use test_support::clock::FixedClock;
 use test_support::log::LogRecorder;
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::support::{self, DiesAfterPublishing, Scripted};
@@ -139,7 +140,7 @@ async fn a_relay_that_dies_before_marking_publishes_again_and_the_consumer_appli
     seed(&pool, &[message(&topic, 1)]).await;
     let dying = Arc::new(DiesAfterPublishing {
         inner: support::publisher(),
-        published: tokio::sync::Notify::new(),
+        published: Notify::new(),
     });
     let first = {
         let (store, publisher) = (PgOutboxStore::new(pool.clone()), Arc::clone(&dying));
@@ -246,4 +247,63 @@ async fn a_permanent_failure_and_a_record_that_is_no_envelope_are_parked_at_once
         .collect();
     assert_eq!(handler.calls(), 1);
     assert_eq!(classes, [b"permanent".to_vec(), b"invalid".to_vec()]);
+}
+
+/// A handler that says when it started and returns when it is told to.
+#[derive(Debug, Default)]
+struct Held {
+    started: Notify,
+    released: Notify,
+}
+
+#[async_trait::async_trait]
+impl MessageHandler for Held {
+    async fn handle(&self, _message: &ConsumedMessage) -> Result<(), HandlerError> {
+        self.started.notify_one();
+        self.released.notified().await;
+        Ok(())
+    }
+}
+
+/// The stop that SIGTERM completes arrives while a message is handled: the handler finishes, the
+/// offset is committed and the loop ends without an error, so the process exits 0.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_stop_during_handling_commits_the_message_and_ends_the_loop(pool: PgPool) {
+    let topic = support::topics().await;
+    let publisher = support::publisher();
+    publisher
+        .publish(message(&topic, 1).into_record())
+        .await
+        .unwrap();
+    let held = Arc::new(Held::default());
+    let stop = Arc::new(Notify::new());
+    let worker = consumer(&pool, &topic, Arc::clone(&held));
+    let running = {
+        let stop = Arc::clone(&stop);
+        tokio::spawn(async move { worker.run(stop.notified()).await })
+    };
+
+    tokio::time::timeout(Duration::from_secs(60), held.started.notified())
+        .await
+        .unwrap();
+    stop.notify_one();
+    held.released.notify_one();
+    let ended = running.await.unwrap();
+    publisher
+        .publish(message(&topic, 2).into_record())
+        .await
+        .unwrap();
+    let next = support::source(&format!("{topic}-group"), std::slice::from_ref(&topic));
+    let deadline = Instant::now().checked_add(Duration::from_secs(60)).unwrap();
+    let mut delivered = Vec::new();
+    while delivered.is_empty() {
+        assert!(Instant::now() < deadline, "nothing arrived");
+        delivered = next.poll(Duration::from_millis(500)).await.unwrap();
+    }
+
+    assert_eq!(ended, Ok(()));
+    assert_eq!(
+        delivered[0].key,
+        Some(Uuid::from_uuid(uuid::Uuid::from_u128(2)).to_string())
+    );
 }

@@ -45,7 +45,7 @@ TEST_ENV = env -u DATABASE_URL scripts/with-env.sh .env .env.test --
 RUN_IN_CONTAINER ?=
 CI ?=
 IN_DEV_CONTAINER ?=
-DEPS ?= database
+DEPS ?= database kafka kafka-init
 base_ref ?= origin/main
 SCHEMATHESIS_URL ?= http://localhost:$(LOAD_TEST_APP_PORT)
 scenario ?=
@@ -117,7 +117,7 @@ STAGE_RECIPE = $(foreach gate,$(1),@$(MAKE) --no-print-directory $(gate)$(NEWLIN
 # ---------------------------------------------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: help doctor bootstrap start up start-deps ensure-deps ensure-database build stop down sh logs new-logs purge clean
+.PHONY: help doctor bootstrap start up start-deps ensure-deps ensure-database setup-test-kafka build stop down sh logs new-logs purge clean
 
 help: ## Show this help
 	@printf '%s\n' 'Usage:' '  make [target] [arg="val"...]' 'Targets:'
@@ -153,6 +153,12 @@ ensure-deps: ## Start the backing services unless this shell is the development 
 
 ensure-database: ## Start PostgreSQL unless this shell is the development container
 	@[ "$(IN_DEV_CONTAINER)" = 1 ] || $(MAKE) --no-print-directory start-deps DEPS=database
+
+setup-test-kafka: ensure-deps ## Copy the certificate authorities of the test broker to target/kafka-tls
+	@[ "$(IN_DEV_CONTAINER)" = 1 ] || { mkdir -p target/kafka-tls && \
+		for file in ca.crt other-ca.crt; do \
+			$(DOCKER_COMPOSE) cp kafka:/etc/kafka/secrets/$$file target/kafka-tls/$$file || exit 1; \
+		done; }
 
 build: ## Rebuild the development images from scratch
 	$(REQUIRE_DOCKER)
@@ -280,10 +286,10 @@ unit-tests: ## Run the unit tests and the documentation tests
 doc-tests: ## Run the documentation tests
 	$(EXEC) $(DOCTEST_CMD)
 
-integration-tests: ensure-deps setup-test-db ## Run the integration tests against PostgreSQL
+integration-tests: ensure-deps setup-test-db setup-test-kafka ## Run the integration tests against PostgreSQL and Kafka
 	$(EXEC) $(TEST_ENV) $(INTEGRATION_CMD)
 
-e2e-tests: ensure-deps setup-test-db ## Run the Gherkin end-to-end tests
+e2e-tests: ensure-deps setup-test-db setup-test-kafka ## Run the Gherkin end-to-end tests
 	$(EXEC) $(TEST_ENV) $(E2E_CMD)
 
 all-tests: unit-tests integration-tests e2e-tests ## Run unit, integration and end-to-end tests
@@ -299,7 +305,7 @@ bats: ## Run the Makefile tests
 # ---------------------------------------------------------------------------------------------------------------
 .PHONY: tests-with-coverage coverage-xml coverage-html mutation-tests mutation-tests-diff
 
-tests-with-coverage: ensure-deps setup-test-db ## Run the unit and integration tests with coverage and enforce 100% lines and functions
+tests-with-coverage: ensure-deps setup-test-db setup-test-kafka ## Run the unit and integration tests with coverage and enforce 100% lines and functions
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
@@ -307,23 +313,23 @@ tests-with-coverage: ensure-deps setup-test-db ## Run the unit and integration t
 	$(EXEC) $(COVERAGE_HTML_CMD)
 	$(EXEC) $(COVERAGE_GATE_CMD)
 
-coverage-xml: ensure-deps setup-test-db ## Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor
+coverage-xml: ensure-deps setup-test-db setup-test-kafka ## Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
 	$(EXEC) $(COVERAGE_XML_CMD)
 	$(EXEC) $(COVERAGE_LCOV_CMD)
 
-coverage-html: ensure-deps setup-test-db ## Write the HTML coverage report to target/coverage/html
+coverage-html: ensure-deps setup-test-db setup-test-kafka ## Write the HTML coverage report to target/coverage/html
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
 	$(EXEC) $(COVERAGE_HTML_CMD)
 
-mutation-tests: ensure-deps setup-test-db ## Run mutation testing over all production code (fails on a surviving or timed-out mutant)
+mutation-tests: ensure-deps setup-test-db setup-test-kafka ## Run mutation testing over all production code (fails on a surviving or timed-out mutant)
 	$(EXEC) $(TEST_ENV) $(MUTANTS_CMD)
 
-mutation-tests-diff: ensure-deps setup-test-db ## Run mutation testing over the code changed against base_ref
+mutation-tests-diff: ensure-deps setup-test-db setup-test-kafka ## Run mutation testing over the code changed against base_ref
 	$(EXEC) $(TEST_ENV) scripts/mutation-diff.sh $(base_ref) -- $(MUTANTS_CMD)
 
 # ---------------------------------------------------------------------------------------------------------------

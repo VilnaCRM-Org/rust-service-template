@@ -32,7 +32,11 @@ fn config() -> Config {
 
 /// Builds a new application instance from the production wiring and sends one request to it.
 async fn send(config: &Config, request: Request<Body>) -> (StatusCode, Value) {
-    let adapters = Adapters::connect(config).unwrap();
+    let adapters = Adapters::connect(config).await.unwrap();
+    // `serve` runs the monitor beside the listeners; one answer is enough for one request.
+    if let Some(monitor) = &adapters.background.monitor {
+        monitor.refresh().await;
+    }
     let response = router(adapters, config)
         .unwrap()
         .oneshot(request)
@@ -85,14 +89,23 @@ async fn connect_makes_no_network_access_and_orders_the_probes() {
     let mut config = config();
     config.database.url = format!("postgres://app:unused@127.0.0.1:{port}/app");
 
-    let adapters = Adapters::connect(&config).unwrap();
+    config.messaging.kafka.as_mut().unwrap().bootstrap_servers = format!("127.0.0.1:{port}");
+
+    let adapters = Adapters::connect(&config).await.unwrap();
 
     let dependencies: Vec<_> = adapters
         .probes
         .iter()
         .map(|probe| probe.dependency())
         .collect();
-    assert_eq!(dependencies, [Dependency::Database, Dependency::Cache]);
+    assert_eq!(
+        dependencies,
+        [
+            Dependency::Database,
+            Dependency::Cache,
+            Dependency::MessageBroker,
+        ]
+    );
     let accepted = listener.accept();
     assert_eq!(accepted.unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
 }

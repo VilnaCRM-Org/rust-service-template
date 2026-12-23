@@ -232,7 +232,11 @@ impl AppWorld {
         let url = self.database_url().await;
         let mut config = base_config();
         config.database.url = url;
-        let mut adapters = Adapters::connect(&config).expect("production wiring");
+        let mut adapters = Adapters::connect(&config).await.expect("production wiring");
+        // `serve` runs the broker monitor beside the listeners; one answer is enough here.
+        if let Some(monitor) = &adapters.background.monitor {
+            monitor.refresh().await;
+        }
         for dependency in &self.failing {
             let probe = Arc::new(StubProbe::failing(*dependency));
             // A service without a broker has no broker probe to replace.

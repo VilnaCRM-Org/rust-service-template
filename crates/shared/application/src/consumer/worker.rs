@@ -6,6 +6,7 @@
 //! come again.
 
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -111,7 +112,8 @@ impl MessageConsumer {
     /// [`ConsumerError`] when the log or the broker failed in a way that the loop does not absorb.
     pub async fn run_once(&self) -> Result<usize, ConsumerError> {
         let records = self.poll().await;
-        self.handle_batch(&records).await?;
+        let never = std::pin::pin!(std::future::pending::<()>());
+        self.handle_batch(&records, never).await?;
         Ok(records.len())
     }
 
@@ -131,16 +133,35 @@ impl MessageConsumer {
         }
     }
 
-    /// Handles the records in order, then commits them.
-    async fn handle_batch(&self, records: &[IncomingRecord]) -> Result<(), ConsumerError> {
-        if records.is_empty() {
-            return Ok(());
-        }
+    /// Handles the records in order, then commits those it handled. A `stop` that completes while
+    /// a retry waits for its delay ends the batch there; the record is delivered again to the next
+    /// consumer. Returns whether `stop` completed.
+    async fn handle_batch<S: Future<Output = ()>>(
+        &self,
+        records: &[IncomingRecord],
+        mut stop: Pin<&mut S>,
+    ) -> Result<bool, ConsumerError> {
+        let mut handled = 0_usize;
+        let mut stopped = false;
         for record in records {
+            if attempts_of(record) > 0 {
+                tokio::select! {
+                    biased;
+                    () = &mut stop => stopped = true,
+                    () = self.wait(self.settings.policy.delay) => {}
+                }
+            }
+            if stopped {
+                break;
+            }
             let outcome = self.handle(record).await?;
             self.account(record, outcome);
+            handled = handled.saturating_add(1);
         }
-        Ok(self.ports.source.commit(records).await?)
+        if let Some(done) = records.get(..handled).filter(|done| !done.is_empty()) {
+            self.ports.source.commit(done).await?;
+        }
+        Ok(stopped)
     }
 
     /// Counts the record by its topic, without the suffix of the retry and dead-letter topics.
@@ -172,7 +193,8 @@ impl MessageConsumer {
         self.ports.metrics.set(gauge, seconds);
     }
 
-    /// Runs rounds until `stop` completes. A round that began is finished first.
+    /// Runs rounds until `stop` completes. A record being handled is finished and committed first;
+    /// a wait for the delay of a retry is cut short.
     ///
     /// # Errors
     ///
@@ -185,7 +207,9 @@ impl MessageConsumer {
                 () = &mut stop => return Ok(()),
                 records = self.poll() => records,
             };
-            self.handle_batch(&polled).await?;
+            if self.handle_batch(&polled, stop.as_mut()).await? {
+                return Ok(());
+            }
         }
     }
 
@@ -205,9 +229,6 @@ impl MessageConsumer {
             log_skipped(&message.key);
             return Ok(Outcome::Handled);
         };
-        if failed > 0 {
-            self.wait(self.settings.policy.delay).await;
-        }
         self.apply(record, failed, handler.as_ref(), &message).await
     }
 

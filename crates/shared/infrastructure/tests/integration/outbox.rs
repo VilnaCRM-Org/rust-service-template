@@ -669,3 +669,63 @@ async fn the_backlog_counts_the_unpublished_rows_and_the_age_of_the_oldest(pool:
 async fn a_backlog_without_the_table_is_unavailable(pool: PgPool) {
     assert!(store(&pool).backlog().await.is_err());
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn two_appends_of_the_same_keys_in_opposite_order_do_not_deadlock(pool: PgPool) {
+    for round in 0..20_u128 {
+        let numbers = (round * 4 + 1, round * 4 + 2, round * 4 + 3, round * 4 + 4);
+        let forward = [keyed(numbers.0, "a"), keyed(numbers.1, "b")];
+        let backward = [keyed(numbers.2, "b"), keyed(numbers.3, "a")];
+        let appends = async { tokio::join!(seed(&pool, &forward), seed(&pool, &backward)) };
+        tokio::time::timeout(Duration::from_secs(10), appends)
+            .await
+            .expect("neither transaction waits for ever");
+    }
+
+    assert_eq!(count(&pool, "").await, 80);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn only_old_published_rows_are_purged_and_in_bounded_batches(pool: PgPool) {
+    seed(
+        &pool,
+        &[keyed(1, "a"), keyed(2, "b"), keyed(3, "c"), keyed(4, "d")],
+    )
+    .await;
+    sqlx::query(
+        "UPDATE outbox_messages SET published_at = now() - CASE record_key \
+         WHEN 'c' THEN interval '1 hour' ELSE interval '30 days' END WHERE record_key <> 'd'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let week = Duration::from_secs(7 * 86_400);
+
+    let first = store(&pool).purge_published(week, 1).await.unwrap();
+    let second = store(&pool).purge_published(week, 10).await.unwrap();
+    let third = store(&pool).purge_published(week, 10).await.unwrap();
+
+    assert_eq!((first, second, third), (1, 1, 0));
+    assert_eq!(count(&pool, "").await, 2);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_purge_of_published_rows_is_served_by_its_index(pool: PgPool) {
+    let mut work = begin(&pool).await;
+    sqlx::query("SET LOCAL enable_seqscan = off")
+        .execute(&mut *work)
+        .await
+        .unwrap();
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN SELECT position FROM outbox_messages \
+         WHERE published_at < now() ORDER BY published_at LIMIT 10",
+    )
+    .fetch_all(&mut *work)
+    .await
+    .unwrap();
+
+    assert!(
+        plan.join("\n").contains("outbox_messages_published_idx"),
+        "{plan:?}"
+    );
+}
