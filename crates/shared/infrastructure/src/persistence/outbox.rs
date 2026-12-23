@@ -117,9 +117,10 @@ fn column<T>(messages: &[OutboxMessage], value: impl Fn(&OutboxMessage) -> T) ->
 
 /// Claims a batch under a lease. `position` orders the rows; a row is taken only when it is
 /// unpublished, its lease is free or spent, and it is the earliest unpublished row of its key. A
-/// `min` per row, unlike `NOT EXISTS`, cannot be planned as a join over the whole backlog, which
-/// stale statistics would choose and which takes longer than the statement time-out. The
-/// subquery runs once (`= ANY(ARRAY(..))`, as the reaper does), so `SKIP LOCKED` locks exactly the
+/// `min` per row, unlike `NOT EXISTS`, cannot be planned as a join over the whole backlog. The
+/// claim reads the pending rows in order until it has its batch, so its time still grows with a
+/// backlog of one key ahead of the others, whatever the statistics say (see
+/// `docs/operations.md`). The subquery runs once (`= ANY(ARRAY(..))`, as the reaper does), so `SKIP LOCKED` locks exactly the
 /// rows that are updated.
 const CLAIM: &str = "\
     UPDATE outbox_messages SET claim_token = $1, claimed_until = now() + make_interval(secs => $2) \
