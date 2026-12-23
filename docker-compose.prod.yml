@@ -34,3 +34,7 @@ services:
 
   database:
     profiles: [local]
+
+  # Kafka is provided by the platform; the local broker is for development and tests.
+  kafka:
+    profiles: [local]

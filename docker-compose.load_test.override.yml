@@ -13,5 +13,3 @@ services:
   kafka:
     profiles: [events]
     ports: !reset []
-  kafka-init:
-    profiles: [events]

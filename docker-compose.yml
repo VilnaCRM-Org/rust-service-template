@@ -71,8 +71,8 @@ services:
   # compose network and HOST the host; SECURE and DOCKER are the SASL over TLS listeners of the
   # integration tests (host and compose network). The certificates are made at every start.
   kafka:
-    image: &kafka-image apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
-    entrypoint: ['/bin/sh', '/scripts/kafka-certs.sh']
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    entrypoint: ['/bin/sh', '/scripts/kafka-broker.sh']
     environment:
       KAFKA_NODE_ID: '1'
       KAFKA_PROCESS_ROLES: broker,controller
@@ -94,40 +94,22 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_EVENTS_TOPIC: ${KAFKA_EVENTS_TOPIC:-service.events.v1}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-app}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-local-dev-only}
     ports:
       - '127.0.0.1:${KAFKA_PORT:-9095}:9095'
       - '127.0.0.1:${KAFKA_TLS_PORT:-9096}:9096'
     volumes:
-      - ./scripts/kafka-certs.sh:/scripts/kafka-certs.sh:ro
+      - ./scripts/kafka-broker.sh:/scripts/kafka-broker.sh:ro
       - kafka_data:/var/lib/kafka/data
       - kafka_certs:/etc/kafka/secrets
     healthcheck:
-      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null']
-      interval: 10s
-      timeout: 30s
-      retries: 10
-      start_period: 60s
-      start_interval: 2s
-    restart: unless-stopped
-
-  kafka-init:
-    image: *kafka-image
-    entrypoint: ['/bin/sh', '/scripts/kafka-init.sh']
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_EVENTS_TOPIC: ${KAFKA_EVENTS_TOPIC:-service.events.v1}
-      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-app}
-      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-local-dev-only}
-    volumes:
-      - ./scripts/kafka-init.sh:/scripts/kafka-init.sh:ro
-    healthcheck:
       test: ['CMD', 'test', '-f', '/tmp/ready']
-      interval: 2s
-      timeout: 2s
-      retries: 60
-      start_period: 5s
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
       start_interval: 1s
     restart: unless-stopped
 
