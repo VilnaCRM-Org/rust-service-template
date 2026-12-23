@@ -131,6 +131,8 @@ No response of the service depends on cache content, so this failure reports a d
 
 Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set; see [the broker probe](#the-broker-probe).
 
+Readiness turns `500` when Kafka has been silent for longer than `KAFKA_BROKER_STATE_WINDOW`, also with `OUTBOX_ENABLED=true`, although the API then still accepts writes: the events wait in the outbox. A load balancer that follows `/api/health` takes such an instance out of service.
+
 ### Several failures at once
 
 When more than one probe fails, `detail` lists all messages in registration order (database, cache, then the message broker when it is configured) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
@@ -141,7 +143,7 @@ When more than one probe fails, `detail` lists all messages in registration orde
 
 ## Logs and request ids
 
-`serve` writes one JSON object per line on stdout and nothing else on stdout or stderr. The other commands write plain text. Keys:
+`serve`, `outbox-relay` and `consume` write one JSON object per line on stdout; `serve` writes nothing else on stdout or stderr. `redrive` writes its log as JSON on stderr and its report as plain text on stdout. The other commands write plain text. Keys:
 
 | Key | Present | Content |
 | --- | --- | --- |
