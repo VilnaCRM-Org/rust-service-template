@@ -1,0 +1,102 @@
+# Publishes the service image and its chart (docs/deployment.md).
+#
+# The build for both architectures, the smoke test of each, the SBOM, the provenance, the cosign
+# signatures and the push by digest are the reusable workflow `service-publish.yml` of
+# bootstrap-infrastructure, pinned by a full commit SHA. This file adds only a check of the published
+# digest. There is no promote workflow: the organisation's `release-pr.yml` writes
+# `deploy/chart/release.yaml` and its `promote.yml` moves `deploy/prod`.
+#
+# The template never publishes. A service publishes only when the repository variable
+# SERVICE_PUBLISH_ENABLED is `true`; with any other value every job is skipped, not failed.
+name: publish
+
+on:
+  push:
+    branches: [main]
+    # The release pull request changes only this file; building again would give every
+    # promotion a new digest.
+    paths-ignore: [deploy/chart/release.yaml]
+
+permissions:
+  contents: read
+
+# Never cancel a publish: a run cancelled after the push leaves an unsigned digest.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign and push
+    if: ${{ !github.event.repository.is_template && vars.SERVICE_PUBLISH_ENABLED == 'true' }}
+    # A called workflow cannot exceed the permissions of its caller.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0
+    with:
+      context: .
+      dockerfile: Dockerfile
+      target: prod
+      chart: deploy/chart
+      build-args: |
+        SERVICE_REVISION=${{ github.sha }}
+    # The key exists only in the environment `publish`, which admits only `main`. Never create these
+    # two as repository or organisation secrets. A called workflow gets an environment secret only
+    # when the caller names it.
+    secrets:
+      COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+      COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+
+  smoke:
+    name: Verify and smoke-test the digest
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.release.outputs.image }}
+      DIGEST: ${{ needs.release.outputs.digest }}
+      # Same pin as the called workflow.
+      COSIGN_VERSION: 3.1.6
+      COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+      # The keyless certificate names the reusable workflow at the commit pinned above.
+      SIGNER_REF: 39155cc08fe2907624a978597ceff3ed65ebf4a8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned cosign
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 \
+            --output "$RUNNER_TEMP/cosign" \
+            "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  $RUNNER_TEMP/cosign" | sha256sum --check --strict -
+          chmod +x "$RUNNER_TEMP/cosign"
+
+      - name: Log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Verify the keyless signature of the digest
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::publish returned no digest"; exit 1; }
+          "$RUNNER_TEMP/cosign" verify \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@${SIGNER_REF}" \
+            --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push \
+            "${IMAGE}@${DIGEST}" > /dev/null
+
+      - name: Smoke-test the digest
+        run: scripts/smoke-image.sh "${IMAGE}@${DIGEST}"

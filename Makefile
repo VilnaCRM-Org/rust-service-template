@@ -94,13 +94,12 @@ PRETTIER_REPO_ARGS = --config /repo/.prettierrc.yml --ignore-path /repo/.gitigno
 PNPM_INSTALL = corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /tmp/pnpm-store
 
 # The seven stages of `make ci` (DD-02), in order; `ci-list` prints the targets of all of them.
-CI_PREFLIGHT_TARGETS := validate-configuration validate-invariants secrets-scan lint-repo lint-load-tests validate-architecture-model
-CI_PREFLIGHT_TARGETS += check-no-aws
-CI_STATIC_ANALYSIS_TARGETS := format-check validate-manifest check-crate-isolation static-analysis complexity architecture check-security unused-dependencies check-requirements docs-check
+CI_PREFLIGHT_TARGETS := validate-configuration validate-invariants check-no-aws validate-delivery-contract secrets-scan lint-repo lint-load-tests validate-architecture-model
+CI_STATIC_ANALYSIS_TARGETS := format-check validate-manifest check-crate-isolation static-analysis complexity architecture check-security unused-dependencies check-requirements validate-chart docs-check
 CI_TESTS_TARGETS := setup-test-db validate-sqlx-metadata tests-with-coverage doc-tests e2e-tests
 CI_CONTRACTS_TARGETS := validate-contract-snapshots validate-openapi-spec openapi-diff graphql-diff
 CI_MUTATION_TARGETS := mutation-tests-diff
-CI_DELIVERY_TARGETS := build-prod-image image-scan schemathesis-validate smoke-load-tests
+CI_DELIVERY_TARGETS := check-base-images build-prod-image smoke-image image-scan schemathesis-validate smoke-load-tests
 CI_CLI_TARGETS := bats
 CI_GATES = $(CI_PREFLIGHT_TARGETS) $(CI_STATIC_ANALYSIS_TARGETS) $(CI_TESTS_TARGETS) $(CI_CONTRACTS_TARGETS) $(CI_MUTATION_TARGETS) $(CI_DELIVERY_TARGETS) $(CI_CLI_TARGETS)
 
@@ -577,5 +576,20 @@ ci-delivery: ## Stage 6 of make ci: production image, image scan, Schemathesis, 
 
 ci-cli: ## Stage 7 of make ci: the Makefile tests
 	$(call STAGE_RECIPE,$(CI_CLI_TARGETS))
+
+.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files
+
+validate-chart: ## Validate the deploy chart: library digest, lint, renders, schemas and unit tests
+	scripts/validate-chart.sh
+
+validate-delivery-contract: ## Check that releases stay published, signed and judged by the canary
+	scripts/validate-delivery-contract.sh
+
+check-base-images: ## Check that every base and compose image exists for amd64 and arm64
+	$(REQUIRE_DOCKER)
+	scripts/check-base-images.sh
+
+provision-service-files: ## Create missing service-owned deploy files from a template checkout (SRC=DIR)
+	scripts/provision-service-files.sh "$(SRC)"
 
 -include make/service.mk
