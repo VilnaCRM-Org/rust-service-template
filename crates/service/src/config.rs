@@ -419,6 +419,7 @@ fn flags(collector: &mut Collector, args: &FlagsArgs) -> Option<FlagsSettings> {
     Some(FlagsSettings {
         ofrep_url: url?,
         timeout: timeout?,
+        targeting_key: env!("CARGO_PKG_NAME").to_owned(),
     })
 }
 

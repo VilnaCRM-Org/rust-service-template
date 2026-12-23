@@ -18,6 +18,8 @@ pub struct FlagsSettings {
     pub ofrep_url: Option<String>,
     /// The longest one evaluation may take, the connection included.
     pub timeout: Duration,
+    /// Who an evaluation is for when the caller names nobody: the service.
+    pub targeting_key: String,
 }
 
 /// The flag evaluator over the relay.
@@ -25,6 +27,7 @@ pub struct FlagsSettings {
 pub struct OfrepFeatureFlags {
     provider: Option<OfrepProvider>,
     timeout: Duration,
+    targeting_key: String,
 }
 
 impl OfrepFeatureFlags {
@@ -38,18 +41,17 @@ impl OfrepFeatureFlags {
         Self {
             provider,
             timeout: settings.timeout,
+            targeting_key: settings.targeting_key.clone(),
         }
     }
 
-    async fn resolve(&self, key: &str, default: bool) -> bool {
+    async fn resolve(&self, key: &str, targeting_key: &str, default: bool) -> bool {
         let Some(provider) = &self.provider else {
             return default;
         };
-        let answered = tokio::time::timeout(
-            self.timeout,
-            provider.resolve_bool_value(key, &EvaluationContext::default()),
-        )
-        .await;
+        let context = EvaluationContext::default().with_targeting_key(targeting_key);
+        let answered =
+            tokio::time::timeout(self.timeout, provider.resolve_bool_value(key, &context)).await;
         match answered {
             Ok(Ok(details)) => details.value,
             _ => default,
@@ -78,7 +80,11 @@ fn warn_unusable(error: &dyn std::fmt::Display) {
 #[async_trait::async_trait]
 impl FlagEvaluator for OfrepFeatureFlags {
     async fn evaluate(&self, key: &str, default: bool) -> bool {
-        self.resolve(key, default).await
+        self.resolve(key, &self.targeting_key, default).await
+    }
+
+    async fn evaluate_for(&self, key: &str, targeting_key: &str, default: bool) -> bool {
+        self.resolve(key, targeting_key, default).await
     }
 }
 

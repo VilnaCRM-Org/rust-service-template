@@ -1,3 +1,5 @@
+use shared_domain::port::flags::FlagEvaluator as _;
+
 use super::{DefaultFlags, Flag, InMemoryFeatureFlags};
 
 const EXAMPLE: Flag = Flag::off("example");
@@ -32,4 +34,11 @@ async fn a_flag_set_in_memory_is_returned_and_others_keep_their_default() {
 
     assert!(EXAMPLE.is_on(&flags).await);
     assert!(!Flag::off("other").is_on(&flags).await);
+}
+
+#[tokio::test]
+async fn an_evaluator_without_subjects_answers_a_subject_like_the_service() {
+    let flags = InMemoryFeatureFlags::new();
+
+    assert!(flags.evaluate_for("unknown", "customer-7", true).await);
 }
