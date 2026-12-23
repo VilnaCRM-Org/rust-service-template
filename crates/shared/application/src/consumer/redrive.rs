@@ -7,7 +7,9 @@ use shared_domain::port::messaging::{
     HEADER_EVENT_ID, HEADER_EVENT_TYPE, MessagePublisher, MessagingError,
 };
 
-use super::dead_letter::{HEADER_ATTEMPTS, HEADER_ERROR_CLASS, redriven_record};
+use super::dead_letter::{
+    HEADER_ATTEMPTS, HEADER_ERROR_CLASS, HEADER_PAYLOAD_OMITTED, redriven_record,
+};
 
 /// How long one poll of the dead-letter topic waits: a topic with nothing left ends the redrive.
 const POLL_WAIT: Duration = Duration::from_secs(2);
@@ -170,6 +172,7 @@ async fn take(
 }
 
 /// Republishes `records` and commits those that the broker confirmed, also when a later one fails.
+/// A dead letter without its value has nothing to republish: it is committed past.
 async fn republish(
     source: &dyn DeadLetterSource,
     publisher: &dyn MessagePublisher,
@@ -177,15 +180,19 @@ async fn republish(
     report: &mut RedriveReport,
 ) -> Result<(), MessagingError> {
     let mut confirmed = 0_usize;
+    let mut published = 0_usize;
     let mut outcome = Ok(());
     for record in records {
-        outcome = publisher.publish(redriven_record(record)).await;
-        if outcome.is_err() {
-            break;
+        if record.header(HEADER_PAYLOAD_OMITTED).is_none() {
+            outcome = publisher.publish(redriven_record(record)).await;
+            if outcome.is_err() {
+                break;
+            }
+            published = published.saturating_add(1);
         }
         confirmed = confirmed.saturating_add(1);
     }
-    report.republished = report.republished.saturating_add(confirmed);
+    report.republished = report.republished.saturating_add(published);
     if let Some(done) = records.get(..confirmed).filter(|done| !done.is_empty()) {
         source.commit(done).await?;
     }

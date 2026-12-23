@@ -353,3 +353,31 @@ async fn a_batch_is_committed_before_the_next_poll() {
     assert_eq!(*source.commits_at_poll.lock().unwrap(), [0, 1, 2, 2, 2]);
     assert_eq!(source.commits.lock().unwrap().len(), 2);
 }
+
+/// A dead letter that lost its value cannot be applied; publishing it would only park it again.
+#[tokio::test]
+async fn a_dead_letter_without_its_payload_is_committed_and_not_republished() {
+    let mut omitted = dead_letter(4);
+    omitted
+        .headers
+        .push(("x-payload-omitted".to_owned(), b"70000".to_vec()));
+    let source = ScriptedSource::with(vec![Ok(vec![omitted, dead_letter(5)])]);
+    let publisher = RecordingPublisher::default();
+
+    let report = redrive(
+        &source,
+        &publisher,
+        RedriveRequest {
+            limit: 10,
+            dry_run: false,
+            from_oldest: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(report.entries.len(), 2);
+    assert_eq!(report.republished, 1);
+    assert_eq!(publisher.published.lock().unwrap().len(), 1);
+    assert_eq!(source.commits.lock().unwrap()[0].len(), 2);
+}

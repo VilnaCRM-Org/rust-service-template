@@ -177,6 +177,12 @@ fn a_forged_original_topic_never_chooses_the_target(#[case] topic: &str) {
     assert_eq!(retry.topic, "service.events.v1.retry");
     assert_eq!(parked.topic, "service.events.v1.dlq");
     assert_eq!(redriven_record(&forged).topic, "service.events.v1");
-    assert_eq!(header(&retry, "x-original-topic"), Some("service.events.v1"));
-    assert_eq!(header(&parked, "x-original-topic"), Some("service.events.v1"));
+    assert_eq!(
+        header(&retry, "x-original-topic"),
+        Some("service.events.v1")
+    );
+    assert_eq!(
+        header(&parked, "x-original-topic"),
+        Some("service.events.v1")
+    );
 }

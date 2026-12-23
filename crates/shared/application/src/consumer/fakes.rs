@@ -114,6 +114,8 @@ impl DeadLetterSource for ScriptedSource {
 pub(super) struct RecordingPublisher {
     pub(super) published: Mutex<Vec<OutgoingRecord>>,
     pub(super) fail: Mutex<bool>,
+    /// The broker refuses every record of a topic with one of these suffixes.
+    pub(super) refused: Mutex<Vec<&'static str>>,
 }
 
 #[async_trait::async_trait]
@@ -121,6 +123,15 @@ impl MessagePublisher for RecordingPublisher {
     async fn publish(&self, record: OutgoingRecord) -> Result<(), MessagingError> {
         if *self.fail.lock().unwrap() {
             return Err(MessagingError::Unavailable);
+        }
+        if self
+            .refused
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|suffix| record.topic.ends_with(suffix))
+        {
+            return Err(MessagingError::Rejected);
         }
         self.published.lock().unwrap().push(record);
         Ok(())

@@ -1,7 +1,9 @@
 //! The records of the retry and dead-letter topics, and the scrubbing of an error message.
 
 use shared_domain::port::consumption::IncomingRecord;
-use shared_domain::port::messaging::OutgoingRecord;
+use shared_domain::port::messaging::{
+    HEADER_EVENT_ID, HEADER_EVENT_TYPE, HEADER_TRACE_PARENT, OutgoingRecord, check_record_size,
+};
 use shared_domain::value_object::uuid::Uuid;
 
 /// Number of failed handling attempts of the message.
@@ -20,8 +22,14 @@ pub const HEADER_SOURCE_PARTITION: &str = "x-source-partition";
 /// The offset of the record that was parked.
 pub const HEADER_SOURCE_OFFSET: &str = "x-source-offset";
 
+/// Set on a dead letter that lost its value: the size the value had.
+pub const HEADER_PAYLOAD_OMITTED: &str = "x-payload-omitted";
+
+/// The longest key and identity header a dead letter without its value keeps.
+const IDENTITY_LIMIT: usize = 256;
+
 /// The headers that describe a failure; a retry or a redrive drops them.
-const FAILURE_HEADERS: [&str; 7] = [
+const FAILURE_HEADERS: [&str; 8] = [
     HEADER_ATTEMPTS,
     HEADER_ERROR_CLASS,
     HEADER_ERROR_MESSAGE,
@@ -29,6 +37,7 @@ const FAILURE_HEADERS: [&str; 7] = [
     HEADER_SOURCE_TOPIC,
     HEADER_SOURCE_PARTITION,
     HEADER_SOURCE_OFFSET,
+    HEADER_PAYLOAD_OMITTED,
 ];
 
 const RETRY_SUFFIX: &str = ".retry";
@@ -139,6 +148,31 @@ pub fn dead_letter_record(
         payload: record.payload.clone(),
         headers,
     }
+}
+
+/// Whether the record is above the size every event keeps to. Publishing a copy of it could be
+/// refused.
+#[must_use]
+pub fn is_oversized(record: &IncomingRecord) -> bool {
+    check_record_size(&record.payload, record.header_text(HEADER_TRACE_PARENT)).is_err()
+}
+
+/// `parked` without the value and without the headers of the producer, but for the identity of
+/// the event: the rest is read at the place the source headers name.
+#[must_use]
+pub fn without_payload(mut parked: OutgoingRecord, record: &IncomingRecord) -> OutgoingRecord {
+    parked.headers.retain(|(name, value)| {
+        FAILURE_HEADERS.contains(&name.as_str())
+            || ([HEADER_EVENT_ID, HEADER_EVENT_TYPE].contains(&name.as_str())
+                && value.len() <= IDENTITY_LIMIT)
+    });
+    parked.headers.push((
+        HEADER_PAYLOAD_OMITTED.to_owned(),
+        record.payload.len().to_string().into_bytes(),
+    ));
+    parked.key = parked.key.filter(|key| key.len() <= IDENTITY_LIMIT);
+    parked.payload = Vec::new();
+    parked
 }
 
 /// The record that puts a dead letter back on the topic its dead-letter topic belongs to: same key, value,

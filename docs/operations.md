@@ -206,7 +206,7 @@ docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id
 | `http_server_active_requests` | gauge | `http_request_method` |
 | `outbox_pending`, `outbox_oldest_age_seconds` | gauge | none |
 | `outbox_publish_failures_total` | counter | `reason` |
-| `consumer_messages_consumed_total`, `consumer_messages_failed_total` | counter | `topic` |
+| `consumer_messages_consumed_total`, `consumer_messages_failed_total`, `consumer_messages_dropped_total` | counter | `topic` |
 | `consumer_last_poll_timestamp_seconds`, `consumer_last_processed_timestamp_seconds`, `consumer_lag`, `consumer_dead_letter_messages`, `consumer_backlog_last_success_timestamp_seconds` | gauge | none |
 
 `http_route` is the route template (`/api/example_api_resources/{id}`), never the path; a request that matched no route counts as `unmatched`, a method outside the HTTP standard as `_OTHER`, and a metric holds at most 256 series. `/ping` and `/api/health` are not measured. A gauge has no sample until the component that records it runs: `outbox-relay` records the `outbox_*` series and `consume` the `consumer_*` series (`serve` samples the outbox backlog when `OUTBOX_ENABLED` is `true`).
@@ -565,6 +565,8 @@ Old rows are removed by the workers, when they start and every five minutes, at 
 ### Dead letters
 
 A message goes to `<topic>.dlq` when its handler fails permanently, when it failed `CONSUMER_MAX_ATTEMPTS` times, or when its value is not an envelope. The headers `x-error-class`, `x-error-message` (scrubbed), `x-attempts`, `x-original-topic`, `x-source-partition` and `x-source-offset` say why and where from. `consumer_dead_letter_messages` counts what waits.
+
+A record above 64 KiB, or one whose dead letter the broker refuses, is parked without its value and without the headers of the producer: `x-payload-omitted` holds the size, and the value is read at `x-source-topic`, `x-source-partition` and `x-source-offset` while the topic still has it. `redrive` lists such a dead letter and commits past it without publishing anything. When the broker refuses even that, the consumer logs an error with the topic, partition and offset, counts `consumer_messages_dropped_total` and goes on: alert on any increase.
 
 ### Redrive
 

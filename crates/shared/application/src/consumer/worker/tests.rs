@@ -6,6 +6,8 @@ use test_support::clock::FixedClock;
 use test_support::log::LogRecorder;
 use tokio::sync::oneshot;
 
+use shared_domain::port::messaging::RECORD_MAX_BYTES;
+
 use super::*;
 use crate::consumer::fakes::{
     CountingBeat, EVENT_ID, MemoryLog, RecordedMetrics, RecordingPublisher, ScriptedHandler,
@@ -555,4 +557,95 @@ fn the_recorded_metrics_accept_every_kind_of_measurement() {
     metrics.observe(shared_domain::Histogram::HttpRequestDuration, &[], 1.0);
 
     assert_eq!(metrics.gauge(Gauge::OutboxPending), Some(1.0));
+}
+
+/// A dead letter the broker will never take must not stop the worker: it is committed past,
+/// logged and counted.
+#[tokio::test(start_paused = true)]
+async fn a_dead_letter_the_broker_refuses_is_dropped_and_committed() {
+    let invalid = record(b"not an envelope".to_vec(), &[]);
+    let fixture = fixture(vec![Ok(vec![invalid])], ScriptedHandler::default());
+    *fixture.publisher.refused.lock().unwrap() = vec![".dlq"];
+    let (recorder, _guard) = LogRecorder::install();
+
+    let outcome = fixture.consumer.run_once().await;
+
+    assert_eq!(outcome, Ok(1));
+    assert_eq!(fixture.source.commits.lock().unwrap().len(), 1);
+    assert_eq!(
+        fixture.metrics.count(
+            Counter::ConsumerMessagesDropped,
+            Label::Topic,
+            "service.events.v1"
+        ),
+        1
+    );
+    assert!(recorder.lines().iter().any(|line| {
+        line.level == tracing::Level::ERROR
+            && line.field("topic") == Some("service.events.v1.dlq")
+            && line.field("offset") == Some("1")
+    }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_the_broker_refuses_is_parked() {
+    let failing = ScriptedHandler::answering(vec![Err(HandlerError::Transient("x".to_owned()))]);
+    let fixture = fixture(vec![Ok(vec![delivery(&[])])], failing);
+    *fixture.publisher.refused.lock().unwrap() = vec![".retry"];
+
+    let outcome = fixture.consumer.run_once().await;
+
+    assert_eq!(outcome, Ok(1));
+    assert_eq!(fixture.source.commits.lock().unwrap().len(), 1);
+    assert_eq!(
+        fixture.publisher.published.lock().unwrap()[0].topic,
+        "service.events.v1.dlq"
+    );
+}
+
+/// The dead-letter topic would refuse it whole, so only its place and identity go there.
+#[tokio::test(start_paused = true)]
+async fn a_record_above_the_size_limit_is_parked_without_its_payload() {
+    let oversized = record(
+        vec![b'x'; RECORD_MAX_BYTES + 1],
+        &[("x-event-id", EVENT_ID), ("x-foreign", "kept elsewhere")],
+    );
+    let fixture = fixture(vec![Ok(vec![oversized])], ScriptedHandler::default());
+
+    fixture.consumer.run_once().await.unwrap();
+
+    let parked = fixture.publisher.published.lock().unwrap()[0].clone();
+    assert!(parked.payload.is_empty());
+    assert_eq!(
+        published_header(&fixture, 0, "x-payload-omitted").as_deref(),
+        Some("65537")
+    );
+    assert_eq!(
+        published_header(&fixture, 0, "x-source-offset").as_deref(),
+        Some("1")
+    );
+    assert_eq!(
+        published_header(&fixture, 0, "x-event-id").as_deref(),
+        Some(EVENT_ID)
+    );
+    assert_eq!(published_header(&fixture, 0, "x-foreign"), None);
+}
+
+/// A transient failure of an oversized record cannot be retried: its copy could be refused.
+#[tokio::test(start_paused = true)]
+async fn a_failed_record_above_the_size_limit_goes_to_the_dead_letters_at_once() {
+    let padding = "x".repeat(RECORD_MAX_BYTES);
+    let big = record(
+        format!(r#"{{"id":"{EVENT_ID}","type":"{TYPE}","data":"{padding}"}}"#).into_bytes(),
+        &[],
+    );
+    let failing = ScriptedHandler::answering(vec![Err(HandlerError::Transient("x".to_owned()))]);
+    let fixture = fixture(vec![Ok(vec![big])], failing);
+
+    fixture.consumer.run_once().await.unwrap();
+
+    assert_eq!(
+        fixture.publisher.published.lock().unwrap()[0].topic,
+        "service.events.v1.dlq"
+    );
 }

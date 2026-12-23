@@ -16,7 +16,9 @@ use shared_domain::port::consumption::{
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError};
 use shared_domain::{Clock, Counter, Gauge, Label, Metrics};
 
-use super::dead_letter::{attempts_of, base_topic, dead_letter_record, retry_record};
+use super::dead_letter::{
+    attempts_of, base_topic, dead_letter_record, is_oversized, retry_record, without_payload,
+};
 use super::handler::{ConsumedMessage, HandlerError, HandlerRegistry, MessageHandler};
 use super::retry::{RetryPolicy, Verdict};
 
@@ -90,6 +92,16 @@ fn log_poll_failed(error: MessagingError) {
 
 fn log_skipped(key: &MessageKey) {
     tracing::debug!(event_type = %key.event_type, "no handler for the event type; message skipped");
+}
+
+fn log_dropped(topic: &str, record: &IncomingRecord) {
+    tracing::error!(
+        topic,
+        source = record.topic,
+        partition = record.partition,
+        offset = record.offset,
+        "the broker refused the dead letter; the message is committed past"
+    );
 }
 
 fn log_parked(topic: &str, class: &str, attempts: u32) {
@@ -287,29 +299,32 @@ impl MessageConsumer {
         }
     }
 
-    /// Sends the failed record where the policy says.
+    /// Sends the failed record where the policy says. A retry that could be refused, or was, goes
+    /// to the dead letters instead.
     async fn fail(
         &self,
         record: &IncomingRecord,
         failed: u32,
         error: &HandlerError,
     ) -> Result<Outcome, ConsumerError> {
-        match self.settings.policy.decide(failed, error) {
-            Verdict::Retry { attempts } => {
-                self.ports
-                    .publisher
-                    .publish(retry_record(record, attempts))
-                    .await?;
-                Ok(Outcome::Failed)
+        let attempts = match self.settings.policy.decide(failed, error) {
+            Verdict::Retry { attempts } if !is_oversized(record) => {
+                let retry = retry_record(record, attempts);
+                match self.ports.publisher.publish(retry).await {
+                    Ok(()) => return Ok(Outcome::Failed),
+                    Err(MessagingError::Rejected) => attempts,
+                    Err(unavailable) => return Err(unavailable.into()),
+                }
             }
-            Verdict::DeadLetter { attempts } => {
-                self.park(record, attempts, error.class(), &error.to_string())
-                    .await
-            }
-        }
+            Verdict::Retry { attempts } | Verdict::DeadLetter { attempts } => attempts,
+        };
+        self.park(record, attempts, error.class(), &error.to_string())
+            .await
     }
 
-    /// Publishes the record to its dead-letter topic.
+    /// Publishes the record to its dead-letter topic. When the broker refuses it even without its
+    /// value, it never will take it: the record is logged, counted and committed past, or it
+    /// would hold its partition for ever.
     async fn park(
         &self,
         record: &IncomingRecord,
@@ -319,8 +334,31 @@ impl MessageConsumer {
     ) -> Result<Outcome, ConsumerError> {
         let parked = dead_letter_record(record, attempts, class, message);
         log_parked(&parked.topic, class, attempts);
-        self.ports.publisher.publish(parked).await?;
-        Ok(Outcome::Failed)
+        if !is_oversized(record) {
+            match self.ports.publisher.publish(parked.clone()).await {
+                Ok(()) => return Ok(Outcome::Failed),
+                Err(MessagingError::Rejected) => {}
+                Err(unavailable) => return Err(unavailable.into()),
+            }
+        }
+        let topic = parked.topic.clone();
+        match self
+            .ports
+            .publisher
+            .publish(without_payload(parked, record))
+            .await
+        {
+            Ok(()) => Ok(Outcome::Failed),
+            Err(MessagingError::Rejected) => {
+                log_dropped(&topic, record);
+                let labels = [(Label::Topic, base_topic(&record.topic))];
+                self.ports
+                    .metrics
+                    .increment(Counter::ConsumerMessagesDropped, &labels);
+                Ok(Outcome::Failed)
+            }
+            Err(unavailable) => Err(unavailable.into()),
+        }
     }
 
     /// Waits for `total`, beating the heartbeat at least every [`BEAT_EVERY`].
