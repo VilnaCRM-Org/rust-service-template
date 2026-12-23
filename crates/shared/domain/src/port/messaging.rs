@@ -66,7 +66,7 @@ pub const fn check_record_size(
     Ok(())
 }
 
-/// The broker did not take a record.
+/// The broker did not take a record, or did not hand one out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum MessagingError {
     /// The broker could not be reached or did not acknowledge in time; trying again can help.
@@ -75,6 +75,9 @@ pub enum MessagingError {
     /// The broker refused the record itself; trying again does not help.
     #[error("the message broker refused the record")]
     Rejected,
+    /// A record batch at the position of a consumer cannot be read; the broker itself answers.
+    #[error("a record batch cannot be read")]
+    Unreadable,
 }
 
 /// Publishes records with an acknowledgement of every replica.

@@ -136,7 +136,9 @@ impl MessageConsumer {
         Ok(records.len())
     }
 
-    /// Polls; a failure is logged, answered with a rest and counted as no records.
+    /// Polls; a failure is logged, answered with a rest and counted as no records. A batch that
+    /// cannot be read still beats: it fails every poll until an operator moves the offset, and a
+    /// restart of the worker would only stall its other partitions.
     async fn poll(&self) -> Vec<IncomingRecord> {
         match self.ports.source.poll(self.settings.poll_wait).await {
             Ok(records) => {
@@ -145,6 +147,9 @@ impl MessageConsumer {
                 records
             }
             Err(error) => {
+                if error == MessagingError::Unreadable {
+                    self.ports.heartbeat.beat();
+                }
                 log_poll_failed(error);
                 tokio::time::sleep(self.settings.poll_wait).await;
                 Vec::new()

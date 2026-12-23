@@ -175,13 +175,18 @@ fn a_client_error_is_classified_by_what_failed() {
 #[case(Failure::Credentials, "credentials")]
 #[case(Failure::Timeout, "timeout")]
 #[case(Failure::Broker, "broker")]
-#[case(Failure::Undecodable, "batch")]
 fn a_failure_is_logged_as_a_fixed_word_and_is_unavailable(
     #[case] failure: Failure,
     #[case] word: &str,
 ) {
     assert_eq!(failure.word(), word);
     assert_eq!(failure.log("publish"), MessagingError::Unavailable);
+}
+
+#[test]
+fn a_batch_that_cannot_be_read_is_told_apart_from_a_broker_that_is_away() {
+    assert_eq!(Failure::Undecodable.word(), "batch");
+    assert_eq!(Failure::Undecodable.log("poll"), MessagingError::Unreadable);
 }
 
 #[tokio::test]

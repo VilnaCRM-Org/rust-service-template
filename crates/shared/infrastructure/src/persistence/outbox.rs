@@ -293,7 +293,9 @@ impl PgOutboxStore {
                 Step::Published => positions.push(row.position),
                 Step::LeaseSpent => break,
                 Step::Failed(MessagingError::Rejected) => rejected.push(row.position),
-                Step::Failed(error @ MessagingError::Unavailable) => {
+                Step::Failed(
+                    error @ (MessagingError::Unavailable | MessagingError::Unreadable),
+                ) => {
                     failure = Some(error);
                     break;
                 }

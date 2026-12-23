@@ -792,6 +792,29 @@ async fn a_record_of_the_retry_topic_that_is_no_envelope_is_parked_after_its_del
     );
 }
 
+/// Every poll fails on a batch that cannot be read, by design: a restart would not help and would
+/// stall the other partitions too.
+#[rstest::rstest]
+#[case::unreadable_batch(MessagingError::Unreadable, 1)]
+#[case::unreachable_broker(MessagingError::Unavailable, 0)]
+#[tokio::test(start_paused = true)]
+async fn only_an_unreadable_batch_keeps_the_worker_alive(
+    #[case] failure: MessagingError,
+    #[case] beats: usize,
+) {
+    let fixture = fixture(vec![Err(failure)], ScriptedHandler::default());
+
+    fixture.consumer.run_once().await.unwrap();
+
+    assert_eq!(fixture.beat.0.load(Ordering::SeqCst), beats);
+    assert_eq!(
+        fixture
+            .metrics
+            .gauge(Gauge::ConsumerLastPollTimestampSeconds),
+        None
+    );
+}
+
 /// The retry topic cannot take it, so the message another worker holds is parked.
 #[tokio::test(start_paused = true)]
 async fn a_held_message_that_cannot_be_put_back_is_parked() {

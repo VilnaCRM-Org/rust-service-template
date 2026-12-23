@@ -154,10 +154,12 @@ impl Failure {
 
     /// The port's error for the failure.
     const fn answer(self) -> MessagingError {
-        if matches!(self, Self::Rejected) {
-            MessagingError::Rejected
-        } else {
-            MessagingError::Unavailable
+        match self {
+            Self::Rejected => MessagingError::Rejected,
+            Self::Undecodable => MessagingError::Unreadable,
+            Self::Tls | Self::Credentials | Self::Timeout | Self::Broker => {
+                MessagingError::Unavailable
+            }
         }
     }
 }
