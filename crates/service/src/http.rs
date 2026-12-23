@@ -5,11 +5,13 @@ use health_check_application::HealthCheckState;
 use some_module_application::http::SomeModuleState;
 
 pub mod docs;
+pub mod metrics;
 pub mod ping;
 pub mod request_id;
 pub mod router;
 pub mod security_headers;
 pub mod trace;
+pub mod trace_context;
 
 /// The state of the whole application: one field per bounded context, each extracted with
 /// [`FromRef`] by the handlers of that context.

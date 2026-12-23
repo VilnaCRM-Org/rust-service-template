@@ -2,17 +2,21 @@
 //!
 //! Every line it writes is one JSON log entry on standard output (NFR31).
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Router;
 use shared_domain::BoxError;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 use crate::bootstrap::{self, Adapters};
 use crate::config::{AppEnv, Config, ConfigErrors, ConfigProblem};
+use crate::http::metrics::management_router;
 use crate::telemetry;
 
 /// Time the runtime gets to drop what is left after a forced shutdown.
@@ -63,8 +67,8 @@ const fn mode(app_env: AppEnv) -> &'static str {
     }
 }
 
-fn log_listening(addr: SocketAddr, env: &str) {
-    tracing::info!(%addr, env, version = env!("CARGO_PKG_VERSION"), "listening");
+fn log_listening(addr: SocketAddr, management_addr: SocketAddr, env: &str) {
+    tracing::info!(%addr, %management_addr, env, version = env!("CARGO_PKG_VERSION"), "listening");
 }
 
 fn log_signal(name: &str) {
@@ -96,26 +100,55 @@ async fn stopped(mut stopping: watch::Receiver<bool>) {
     clippy::disallowed_methods,
     reason = "the serve command owns the listening socket"
 )]
-async fn bind(config: &Config) -> std::io::Result<TcpListener> {
-    TcpListener::bind((config.host, config.port)).await
+async fn bind(host: IpAddr, port: u16) -> std::io::Result<TcpListener> {
+    TcpListener::bind((host, port)).await
 }
 
-/// Wires the application, binds, serves and drains. Nothing here contacts a dependency.
+/// Serves `router` on `listener` until the stop flag is set, then lets the open connections
+/// finish.
+fn spawn_server(
+    listener: TcpListener,
+    router: Router,
+    stopping: watch::Receiver<bool>,
+) -> JoinHandle<std::io::Result<()>> {
+    let server = axum::serve(listener, router).with_graceful_shutdown(stopped(stopping));
+    tokio::spawn(async move { server.await })
+}
+
+/// Waits for both servers to finish.
+async fn drained(
+    api: JoinHandle<std::io::Result<()>>,
+    management: JoinHandle<std::io::Result<()>>,
+) -> Result<(), BoxError> {
+    let (api, management) = tokio::try_join!(api, management)?;
+    api?;
+    management?;
+    Ok(())
+}
+
+/// Wires the application, binds both listeners, serves and drains. Nothing here contacts a
+/// dependency.
 async fn serve(config: &Config) -> Result<Shutdown, BoxError> {
     let signals = Signals::install()?;
     let adapters = Adapters::connect(config)?;
+    let registry = Arc::clone(&adapters.metrics);
     let router = bootstrap::router(adapters, config)?;
-    let listener = bind(config).await?;
-    let addr = listener.local_addr()?;
-    log_listening(addr, mode(config.app_env));
+    let listener = bind(config.host, config.port).await?;
+    let management = bind(config.host, config.management_port).await?;
+    log_listening(
+        listener.local_addr()?,
+        management.local_addr()?,
+        mode(config.app_env),
+    );
     let (stop, stopping) = watch::channel(false);
-    let server = axum::serve(listener, router).with_graceful_shutdown(stopped(stopping));
-    let server = tokio::spawn(async move { server.await });
+    let api = spawn_server(listener, router, stopping.clone());
+    let managed = spawn_server(management, management_router(registry), stopping);
     log_signal(signals.received().await);
     stop.send_replace(true);
-    match tokio::time::timeout(config.shutdown_grace_period, server).await {
+    let finished = drained(api, managed);
+    match tokio::time::timeout(config.shutdown_grace_period, finished).await {
         Ok(joined) => {
-            joined??;
+            joined?;
             log_stopped();
             Ok(Shutdown::Drained)
         }

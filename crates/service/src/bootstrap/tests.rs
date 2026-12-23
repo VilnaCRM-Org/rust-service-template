@@ -62,6 +62,7 @@ fn adapters() -> Adapters {
         event_bus: event_bus(),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
+        metrics: Arc::default(),
     }
 }
 

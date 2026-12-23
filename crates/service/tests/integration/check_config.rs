@@ -5,7 +5,10 @@ use rstest::rstest;
 
 use crate::support::{Scratch, VALID_ENVIRONMENT, stderr, stdout};
 
-const FULL_ENVIRONMENT: [(&str, &str); 12] = [
+const FULL_ENVIRONMENT: [(&str, &str); 15] = [
+    ("MANAGEMENT_PORT", "0"),
+    ("SERVICE_VERSION", "1.2.3"),
+    ("SERVICE_REVISION", "abc123"),
     ("APP_ENV", "dev"),
     ("APP_HOST", "127.0.0.1"),
     ("APP_PORT", "0"),
@@ -134,6 +137,9 @@ fn the_help_lists_every_flag_and_never_a_value() {
         "--app-env",
         "--app-host",
         "--app-port",
+        "--management-port",
+        "--service-version",
+        "--service-revision",
         "--log-level",
         "--database-url",
         "--database-max-connections",

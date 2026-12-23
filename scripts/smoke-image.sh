@@ -3,7 +3,8 @@
 #
 # Usage: smoke-image.sh <image>
 # The image must run as uid 65532. It is started with a read-only root, no capability and no new privileges next to
-# a throw-away PostgreSQL of docker-compose.yml, and must answer `pong` on /ping and 204 on /api/health. The
+# a throw-away PostgreSQL of docker-compose.yml, and must answer `pong` on /ping, 204 on /api/health and 200 on
+# /metrics of the management port. The
 # architecture of the image is printed. Everything that was started is removed on every exit path.
 # Environment: DOCKER (default docker).
 # Exit status: 0 every check holds; 1 a check failed; 2 usage error, image or tool missing.
@@ -50,8 +51,8 @@ url="postgres://$(database POSTGRES_USER):$(database POSTGRES_PASSWORD)@database
 
 "$docker_cmd" run --detach --name "$app" --network "${project}_default" \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
-  --env DATABASE_URL="$url" --env APP_PORT=8081 \
-  --publish 127.0.0.1::8081 "$image" >/dev/null || fail "the container did not start"
+  --env DATABASE_URL="$url" --env APP_PORT=8081 --env MANAGEMENT_PORT=9090 \
+  --publish 127.0.0.1::8081 --publish 127.0.0.1::9090 "$image" >/dev/null || fail "the container did not start"
 
 # port_of <container port>: the host port that the container port is published on.
 port_of() { "$docker_cmd" port "$app" "$1" | head -n 1 | sed 's/.*://'; }
@@ -76,3 +77,7 @@ echo "ok   /ping answers pong"
 
 [[ "$(get "$public" /api/health)" == "HTTP/1.1 204"* ]] || fail "/api/health did not answer 204"
 echo "ok   /api/health answers 204"
+
+management="$(port_of 9090)" || fail "the management port is not published"
+[[ "$(get "$management" /metrics)" == "HTTP/1.1 200"*service_build_info* ]] || fail "/metrics did not answer 200"
+echo "ok   /metrics answers 200 on the management port"

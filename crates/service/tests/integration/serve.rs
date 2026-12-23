@@ -216,7 +216,11 @@ fn a_port_in_use_is_one_serve_failed_entry_and_exit_status_1() {
     let first = dead_server(&scratch, &[]);
     let port = first.port.to_string();
     let mut variables = DEAD_DEPENDENCIES.to_vec();
-    variables.extend([("APP_PORT", port.as_str()), ("APP_HOST", "127.0.0.1")]);
+    variables.extend([
+        ("APP_PORT", port.as_str()),
+        ("APP_HOST", "127.0.0.1"),
+        ("MANAGEMENT_PORT", "0"),
+    ]);
 
     let second = scratch.run(&["serve"], &variables);
     let first = first.terminate();
@@ -236,6 +240,59 @@ fn a_port_in_use_is_one_serve_failed_entry_and_exit_status_1() {
             .as_str()
             .is_some_and(|error| !error.is_empty())
     );
+    assert_eq!(first.code, Some(0));
+}
+
+#[test]
+fn metrics_are_served_on_the_management_port_only() {
+    let scratch = Scratch::new();
+    let server = dead_server(&scratch, &[("SERVICE_VERSION", "1.2.3")]);
+    let trace_id = "0af7651916cd43dd8448eb211c80319c";
+    let traceparent = format!("00-{trace_id}-b7ad6b7169203331-01");
+
+    let ping = server.request("GET", "/ping", &[("traceparent", &traceparent)], "");
+    let public = server.get("/metrics");
+    let metrics = server.management_get("/metrics");
+    let other = server.management_get("/ping");
+    let finished = server.terminate();
+
+    assert_eq!((ping.status, public.status), (200, 404));
+    assert_eq!((metrics.status, other.status), (200, 404));
+    assert!(
+        metrics
+            .body
+            .contains(r#"service_build_info{version="1.2.3",revision="unknown"} 1"#),
+        "{}",
+        metrics.body
+    );
+    assert!(metrics.body.contains(r#"http_route="unmatched""#));
+    assert!(!metrics.body.contains(r#"http_route="/ping""#));
+    let access = messages_of(&finished.lines, "request completed");
+    assert_eq!(access.len(), 2);
+    assert_eq!(access[0]["span"]["trace_id"], trace_id);
+    assert_eq!(
+        access[1]["span"]["span_id"].as_str().map(str::len),
+        Some(16)
+    );
+}
+
+#[test]
+fn a_management_port_in_use_is_a_serve_failure() {
+    let scratch = Scratch::new();
+    let first = dead_server(&scratch, &[]);
+    let port = first.management_port.to_string();
+    let mut variables = DEAD_DEPENDENCIES.to_vec();
+    variables.extend([
+        ("APP_PORT", "0"),
+        ("APP_HOST", "127.0.0.1"),
+        ("MANAGEMENT_PORT", port.as_str()),
+    ]);
+
+    let second = scratch.run(&["serve"], &variables);
+    let first = first.terminate();
+
+    assert_eq!(second.status.code(), Some(1));
+    assert!(crate::support::stdout(&second).contains("serve failed"));
     assert_eq!(first.code, Some(0));
 }
 

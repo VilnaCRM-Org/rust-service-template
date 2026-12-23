@@ -9,6 +9,7 @@ Runbooks for operating the service and for maintaining the repository that hosts
 - [Database](#database)
 - [Health-probe runbook](#health-probe-runbook)
 - [Logs and request ids](#logs-and-request-ids)
+- [Metrics](#metrics)
 - [Shutdown sequence](#shutdown-sequence)
 - [Toolchain update procedure](#toolchain-update-procedure)
 - [Tool-version review](#tool-version-review)
@@ -62,7 +63,7 @@ The `prod` stage is the last stage of the `Dockerfile`, because the publish work
 
 What is not given reads `unknown` (the source label stays empty). The publish workflow also sets the labels `source` and `revision` itself.
 
-`make smoke-image IMAGE=<ref>` starts an image the way the platform does, next to a throw-away PostgreSQL, checks the user, prints the architecture and requires `pong` from `/ping` and `204` from `/api/health`.
+`make smoke-image IMAGE=<ref>` starts an image the way the platform does, next to a throw-away PostgreSQL, checks the user, prints the architecture and requires `pong` from `/ping`, `204` from `/api/health` and `200` from `GET /metrics` on the management port `9090`.
 
 ## Database
 
@@ -143,15 +144,15 @@ When more than one probe fails, `detail` lists all messages in registration orde
 | `message` | always | fixed text from the list below |
 | `target` | always | Rust module path, or `audit` for audit entries |
 | event fields | per message | flattened into the top level |
-| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"url.path":…,"request_id":…}`, or a span opened inside the request |
-| `spans` | inside a request | every open span, outermost first; the first element is always the `http.request` span with the `request_id` |
+| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"url.path":…,"request_id":…,"trace_id":…,"span_id":…}`, or a span opened inside the request |
+| `spans` | inside a request | every open span, outermost first; the first element is always the `http.request` span with the `request_id`, `trace_id` and `span_id` |
 
 Fixed messages:
 
 | Message | Level | Fields | Meaning |
 | --- | --- | --- | --- |
 | `invalid configuration` | ERROR | `variable`, `reason` | one entry per problem; `serve` then exits with status 2 |
-| `listening` | INFO | `addr`, `env`, `version` | start-up marker |
+| `listening` | INFO | `addr`, `management_addr`, `env`, `version` | start-up marker |
 | `request completed` | INFO | `http.response.status_code`, `duration_ms` | the access log, exactly one per request, `/ping`, 404 and 405 included |
 | `request failed` | ERROR | `error` | the error chain behind a 5xx problem |
 | `panic` | ERROR | `panic` | message and location; the request gets a 500 problem and the process keeps running |
@@ -176,6 +177,32 @@ docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .request_
 ```
 
 A client that reports a problem should quote the `x-request-id` of the response; the bug-report template asks for it.
+
+### Trace context
+
+The `trace_id` of a request is the one of a valid W3C `traceparent` header (`<version>-<32 hex>-<16 hex>-<2 hex>`, lower case, ids not all zero, version not `ff`). Without one the service starts a new trace. The `span_id` is always new. No response header is added.
+
+```sh
+docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id == "<trace id>"))'
+```
+
+## Metrics
+
+`serve` answers `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it.
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `service_build_info` | gauge, always `1` | `version`, `revision` |
+| `http_server_request_duration_seconds` | histogram, buckets 5 ms to 10 s | `http_request_method`, `http_route`, `http_response_status_code` |
+| `http_server_active_requests` | gauge | `http_request_method` |
+| `outbox_pending`, `outbox_oldest_age_seconds` | gauge | none |
+| `outbox_publish_failures_total` | counter | `reason` |
+| `consumer_messages_consumed_total`, `consumer_messages_failed_total` | counter | `topic` |
+| `consumer_last_poll_timestamp_seconds`, `consumer_last_processed_timestamp_seconds`, `consumer_lag`, `consumer_dead_letter_messages`, `consumer_backlog_last_success_timestamp_seconds` | gauge | none |
+
+`http_route` is the route template (`/api/example_api_resources/{id}`), never the path; a request that matched no route counts as `unmatched`, a method outside the HTTP standard as `_OTHER`, and a metric holds at most 256 series. `/ping` and `/api/health` are not measured. A gauge has no sample until the component that records it runs; the `outbox_*` and `consumer_*` names are reserved for the messaging components.
+
+The metric and label names are a contract with the dashboards and alerts of the platform repositories: rename one only together with them.
 
 ## Shutdown sequence
 

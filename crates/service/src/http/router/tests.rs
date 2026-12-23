@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
@@ -18,7 +18,9 @@ use crate::config::Config;
 use crate::graphql::handler::EXPLORER_CONTENT_SECURITY_POLICY;
 use crate::http::docs::DOCS_CONTENT_SECURITY_POLICY;
 use crate::http::security_headers::DEFAULT_CONTENT_SECURITY_POLICY;
+use crate::telemetry::subscriber;
 use tower::ServiceExt as _;
+use tracing::instrument::WithSubscriber as _;
 
 const MISSING_ID: &str = "00000000-0000-7000-8000-0000000000ff";
 
@@ -52,6 +54,7 @@ fn adapters() -> Adapters {
         event_bus: event_bus(),
         clock: Arc::new(FixedClock::at(std::time::SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
+        metrics: Arc::default(),
     }
 }
 
@@ -93,12 +96,13 @@ fn assert_common_headers(answer: &Answer, policy: &str, route: &str) {
     assert_eq!(answer.headers["content-security-policy"], policy, "{route}");
 }
 
-#[tokio::test]
-async fn every_route_carries_the_request_id_and_the_security_headers() {
+/// One request per route and fallback of the router.
+#[expect(clippy::too_many_lines, reason = "a table of one row per route")]
+fn routes() -> Vec<Route<'static>> {
     let graphql = r#"{"query":"{ exampleApiResources { id } }"}"#;
     let create = r#"{"name":"Name","description":"Description"}"#;
     let resource = format!("/api/example_api_resources/{MISSING_ID}");
-    let routes: Vec<Route<'_>> = vec![
+    vec![
         (
             Method::POST,
             "/api/example_api_resources".into(),
@@ -197,7 +201,12 @@ async fn every_route_carries_the_request_id_and_the_security_headers() {
             StatusCode::METHOD_NOT_ALLOWED,
             DEFAULT_CONTENT_SECURITY_POLICY,
         ),
-    ];
+    ]
+}
+
+#[tokio::test]
+async fn every_route_carries_the_request_id_and_the_security_headers() {
+    let routes = routes();
     let app = router(adapters(), &config("dev")).unwrap();
     for (method, path, body, status, policy) in routes {
         let route = format!("{method} {path}");
@@ -516,7 +525,7 @@ fn handlers_use_only_the_problem_aware_extractors() {
     let mut expected: Vec<String> = HANDLER_SOURCES
         .iter()
         .map(|(file, _)| (*file).to_owned())
-        .chain(std::iter::once("http/request_id.rs".to_owned()))
+        .chain(["http/metrics.rs", "http/request_id.rs"].map(str::to_owned))
         .collect();
     expected.sort_unstable();
     let mut found = files_with_handlers("http");
@@ -541,4 +550,51 @@ fn the_extractor_check_accepts_the_allowed_extractors() {
         ValidatedJson(j): ValidatedJson<J>) -> Response {}";
 
     assert_eq!(disallowed_parameters(source), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn every_route_writes_an_access_line_with_a_trace_id() {
+    let buffer = Arc::new(Mutex::new(Vec::new()));
+    let writer = Arc::clone(&buffer);
+    let log = subscriber("info", move || Buffer(Arc::clone(&writer))).unwrap();
+    let app = router(adapters(), &config("dev")).unwrap();
+    let routes = routes();
+
+    async {
+        for (method, path, body, _status, _policy) in &routes {
+            send_to(&app, request(method.clone(), path, *body)).await;
+        }
+    }
+    .with_subscriber(log)
+    .await;
+
+    let text = String::from_utf8(buffer.lock().unwrap().clone()).unwrap();
+    let access: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .filter(|line: &Value| line["message"] == "request completed")
+        .collect();
+    assert_eq!(access.len(), routes.len(), "{text}");
+    for line in &access {
+        let span = &line["span"];
+        assert_eq!(span["trace_id"].as_str().map(str::len), Some(32), "{line}");
+        assert_eq!(span["span_id"].as_str().map(str::len), Some(16), "{line}");
+    }
+}
+
+/// A log writer that keeps what is written.
+struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Buffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }

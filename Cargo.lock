@@ -920,6 +920,7 @@ dependencies = [
  "test-support",
  "tokio",
  "tower",
+ "tracing",
 ]
 
 [[package]]
@@ -2550,6 +2551,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "utoipa-swagger-ui",
+ "uuid",
 ]
 
 [[package]]

@@ -73,10 +73,11 @@ LABEL org.opencontainers.image.licenses="CC0-1.0" \
 ENV APP_ENV=prod \
     APP_HOST=0.0.0.0 \
     APP_PORT=8081 \
+    MANAGEMENT_PORT=9090 \
     SERVICE_REVISION="${SERVICE_REVISION}" \
     SERVICE_VERSION="${SERVICE_VERSION}"
 USER 65532:65532
-EXPOSE 8081
+EXPOSE 8081 9090
 STOPSIGNAL SIGTERM
 # distroless has no shell, curl or wget: the binary probes itself (exec form is mandatory).
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 CMD ["/app/service", "healthcheck"]

@@ -78,6 +78,7 @@ async fn a_panic_is_one_json_line_with_the_request_id_and_a_500_problem() {
         event_bus: event_bus(),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
+        metrics: Arc::default(),
     };
     let request = Request::get("/api/health")
         .header("x-request-id", REQUEST_ID)

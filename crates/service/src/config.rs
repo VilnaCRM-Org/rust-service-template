@@ -13,6 +13,7 @@ use std::time::Duration;
 use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
 };
+use shared_infrastructure::telemetry::prometheus::BuildInfo;
 use sqlx::postgres::PgConnectOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -61,6 +62,10 @@ pub struct Config {
     pub host: IpAddr,
     /// Port to listen on; 0 selects any free port.
     pub port: u16,
+    /// Port of the management listener (`/metrics`), on the same address; 0 selects any free port.
+    pub management_port: u16,
+    /// Version and revision of the build, as `service_build_info` shows them.
+    pub build: BuildInfo,
     /// `tracing` filter directives.
     pub log_level: String,
     /// PostgreSQL pool settings.
@@ -101,6 +106,8 @@ impl Config {
                     app_env: server.app_env,
                     host: server.host,
                     port: server.port,
+                    management_port: server.management_port,
+                    build: server.build,
                     log_level: server.log_level,
                     database,
                     health_probe_timeout: limits.health_probe_timeout,
@@ -150,6 +157,8 @@ struct Server {
     app_env: AppEnv,
     host: IpAddr,
     port: u16,
+    management_port: u16,
+    build: BuildInfo,
     log_level: String,
 }
 
@@ -195,6 +204,16 @@ impl Collector {
         );
     }
 
+    /// Two listeners cannot share a port; 0 lets the system pick two different ones.
+    fn separate_ports(&mut self, public: u16, management: u16) {
+        if management != 0 && public == management {
+            self.problems.push(ConfigProblem {
+                variable: "MANAGEMENT_PORT",
+                reason: "must differ from APP_PORT".to_owned(),
+            });
+        }
+    }
+
     fn at_least(
         &mut self,
         variable: &'static str,
@@ -234,11 +253,31 @@ fn server(collector: &mut Collector, args: &ServeArgs) -> Option<Server> {
     let app_env = collector.collect("APP_ENV", app_env(args.app_env.as_deref()));
     let host = collector.collect("APP_HOST", host(args.app_host.as_deref()));
     let port = collector.collect("APP_PORT", port(args.app_port.as_deref()));
+    let management_port = collector.collect(
+        "MANAGEMENT_PORT",
+        management_port(args.management_port.as_deref()),
+    );
+    if let (Some(public), Some(management)) = (port, management_port) {
+        collector.separate_ports(public, management);
+    }
+    let version = collector.collect(
+        "SERVICE_VERSION",
+        build_label(args.service_version.as_deref()),
+    );
+    let revision = collector.collect(
+        "SERVICE_REVISION",
+        build_label(args.service_revision.as_deref()),
+    );
     let log_level = collector.collect("LOG_LEVEL", log_level(args.log_level.as_deref()));
     Some(Server {
         app_env: app_env?,
         host: host?,
         port: port?,
+        management_port: management_port?,
+        build: BuildInfo {
+            version: version?,
+            revision: revision?,
+        },
         log_level: log_level?,
     })
 }
@@ -319,6 +358,22 @@ fn host(raw: Option<&str>) -> Parsed<IpAddr> {
 
 fn port(raw: Option<&str>) -> Parsed<u16> {
     parsed(raw, 8081, "must be an integer from 0 to 65535")
+}
+
+fn management_port(raw: Option<&str>) -> Parsed<u16> {
+    parsed(raw, 9090, "must be an integer from 0 to 65535")
+}
+
+/// A version or revision: the characters a build argument of the publish workflow may have.
+/// Unset and empty read as `unknown`.
+fn build_label(raw: Option<&str>) -> Parsed<String> {
+    let value = raw.filter(|value| !value.is_empty()).unwrap_or("unknown");
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"._:/@+-".contains(&byte);
+    if value.len() <= 128 && value.bytes().all(allowed) {
+        Ok(value.to_owned())
+    } else {
+        Err("must be at most 128 letters, digits or ._:/@+- characters".to_owned())
+    }
 }
 
 fn log_level(raw: Option<&str>) -> Parsed<String> {

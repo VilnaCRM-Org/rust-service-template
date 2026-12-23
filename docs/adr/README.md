@@ -17,5 +17,6 @@ These records explain why the structure of the template is what it is. Each one 
 | [0011](0011-release-flow.md) | Release flow | DD-11, DD-12 |
 | [0012](0012-container-images.md) | Container images | DD-19, DD-20 |
 | [0013](0013-sqs-is-removed.md) | SQS is removed | issue #13 |
+| [0015](0015-metrics-and-trace-context.md) | Metrics and trace context | issue #13 |
 
 A downstream service keeps its own records in this directory next to those of the template. To add one, copy the form of an existing record, number it with the next free four-digit prefix and add a row to the table above.

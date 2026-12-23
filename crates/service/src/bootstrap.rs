@@ -19,6 +19,7 @@ use shared_infrastructure::cache::MokaCache;
 use shared_infrastructure::clock::SystemClock;
 use shared_infrastructure::id::UuidV7Generator;
 use shared_infrastructure::persistence::connect_lazy;
+use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
 use some_module_application::http::SomeModuleState;
 use some_module_application::{
     AuditExampleApiResourceCreated, CreateExampleApiResourceHandler, GetExampleApiResourceHandler,
@@ -45,6 +46,8 @@ pub struct Adapters {
     pub clock: Arc<dyn Clock>,
     /// Source of identifiers.
     pub uuid_generator: Arc<dyn UuidGenerator>,
+    /// Registry of the metrics that the management listener exposes.
+    pub metrics: Arc<PrometheusMetrics>,
 }
 
 /// The application could not be wired.
@@ -80,6 +83,7 @@ impl Adapters {
             event_bus: event_bus(),
             clock: Arc::new(SystemClock),
             uuid_generator: Arc::new(UuidV7Generator),
+            metrics: Arc::new(PrometheusMetrics::new(config.build.clone())),
         })
     }
 
@@ -153,7 +157,7 @@ pub fn router(adapters: Adapters, config: &Config) -> Result<Router, BootstrapEr
         health_check,
         some_module,
     };
-    Ok(assemble(state, schema, config))
+    Ok(assemble(state, schema, config, adapters.metrics))
 }
 
 #[cfg(test)]

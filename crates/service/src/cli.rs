@@ -82,6 +82,27 @@ pub struct ServeArgs {
     /// TCP port to listen on, 0 to 65535; 0 selects any free port (default 8081).
     #[arg(long = "app-port", env = "APP_PORT", hide_env_values = true)]
     pub app_port: Option<String>,
+    /// TCP port of `/metrics`, 0 to 65535, different from `APP_PORT` (default 9090).
+    #[arg(
+        long = "management-port",
+        env = "MANAGEMENT_PORT",
+        hide_env_values = true
+    )]
+    pub management_port: Option<String>,
+    /// Version of the build shown by the metrics (default `unknown`).
+    #[arg(
+        long = "service-version",
+        env = "SERVICE_VERSION",
+        hide_env_values = true
+    )]
+    pub service_version: Option<String>,
+    /// Source revision of the build shown by the metrics (default `unknown`).
+    #[arg(
+        long = "service-revision",
+        env = "SERVICE_REVISION",
+        hide_env_values = true
+    )]
+    pub service_revision: Option<String>,
     /// `tracing` filter directives of the log output (default `info`).
     #[arg(long = "log-level", env = "LOG_LEVEL", hide_env_values = true)]
     pub log_level: Option<String>,

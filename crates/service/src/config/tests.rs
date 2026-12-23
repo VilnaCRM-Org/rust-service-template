@@ -39,6 +39,9 @@ fn the_defaults_are_the_documented_ones() {
     assert_eq!(config.app_env, AppEnv::Prod);
     assert_eq!(config.host, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     assert_eq!(config.port, 8081);
+    assert_eq!(config.management_port, 9090);
+    assert_eq!(config.build.version, "unknown");
+    assert_eq!(config.build.revision, "unknown");
     assert_eq!(config.log_level, "info");
     assert_eq!(
         config.database.url,
@@ -59,6 +62,9 @@ fn every_variable_accepts_a_valid_value() {
         app_env: some("dev"),
         app_host: some("127.0.0.1"),
         app_port: some("9000"),
+        management_port: some("9001"),
+        service_version: some("1.2.3"),
+        service_revision: some("abc123"),
         log_level: some("service=debug,warn"),
         database: DatabaseArgs {
             url: some("postgresql://u:p@db:5433/name"),
@@ -77,6 +83,9 @@ fn every_variable_accepts_a_valid_value() {
     assert_eq!(config.app_env, AppEnv::Dev);
     assert_eq!(config.host, IpAddr::from([127, 0, 0, 1]));
     assert_eq!(config.port, 9000);
+    assert_eq!(config.management_port, 9001);
+    assert_eq!(config.build.version, "1.2.3");
+    assert_eq!(config.build.revision, "abc123");
     assert_eq!(config.log_level, "service=debug,warn");
     assert_eq!(config.database.url, "postgresql://u:p@db:5433/name");
     assert_eq!(config.database.max_connections, 25);
@@ -530,11 +539,63 @@ fn every_problem_is_reported_in_one_run_in_the_order_of_the_table() {
     );
 }
 
+#[test]
+fn the_two_listeners_need_different_ports_unless_the_system_picks_them() {
+    let same = ServeArgs {
+        app_port: some("9090"),
+        ..valid()
+    };
+    let any = ServeArgs {
+        app_port: some("0"),
+        management_port: some("0"),
+        ..valid()
+    };
+
+    assert_eq!(variables(same), ["MANAGEMENT_PORT"]);
+    assert!(Config::from_args(any).is_ok());
+}
+
+fn version_of(raw: &str) -> Option<String> {
+    let args = ServeArgs {
+        service_version: some(raw),
+        ..valid()
+    };
+    Config::from_args(args)
+        .ok()
+        .map(|config| config.build.version)
+}
+
+#[test]
+fn a_build_label_is_short_and_plain() {
+    let plain = "v1.2.3-rc.1+b:5/x@y_z";
+    let longest = "a".repeat(128);
+
+    assert_eq!(version_of("").as_deref(), Some("unknown"));
+    assert_eq!(version_of(plain).as_deref(), Some(plain));
+    assert_eq!(version_of(&longest), Some(longest.clone()));
+    assert_eq!(version_of(&"a".repeat(129)), None);
+}
+
 type Mutator = fn(&mut ServeArgs);
 
 /// One row per variable of `ServeArgs`: the variable, a way to make it the only problem, and the
 /// variable that the problem names.
-const FIELDS: [(&str, Mutator, &str); 12] = [
+const FIELDS: [(&str, Mutator, &str); 15] = [
+    (
+        "MANAGEMENT_PORT",
+        |a| a.management_port = some("x"),
+        "MANAGEMENT_PORT",
+    ),
+    (
+        "SERVICE_VERSION",
+        |a| a.service_version = some("one two"),
+        "SERVICE_VERSION",
+    ),
+    (
+        "SERVICE_REVISION",
+        |a| a.service_revision = some("a\"b"),
+        "SERVICE_REVISION",
+    ),
     ("APP_ENV", |a| a.app_env = some("x"), "APP_ENV"),
     ("APP_HOST", |a| a.app_host = some("x"), "APP_HOST"),
     ("APP_PORT", |a| a.app_port = some("x"), "APP_PORT"),

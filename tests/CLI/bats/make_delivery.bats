@@ -37,6 +37,7 @@ smoke_resources() {
   assert_line --regexp '^ok   architecture linux/(amd64|arm64)$'
   assert_line 'ok   /ping answers pong'
   assert_line 'ok   /api/health answers 204'
+  assert_line 'ok   /metrics answers 200 on the management port'
   run smoke_resources
   assert_output ''
 }

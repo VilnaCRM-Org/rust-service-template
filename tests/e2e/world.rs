@@ -2,9 +2,10 @@
 //! database. A new application instance is built for every request.
 
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::str::FromStr as _;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -16,11 +17,14 @@ use serde_json::Value;
 use service::bootstrap::{Adapters, router};
 use service::cli::{Cli, Command};
 use service::config::Config;
+use service::telemetry::subscriber;
 use shared_infrastructure::persistence::MIGRATOR;
+use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions as _, Connection as _, PgConnection};
 use test_support::probe::StubProbe;
 use tower::ServiceExt as _;
+use tracing::instrument::WithSubscriber as _;
 
 /// Counter that makes the database names of the scenarios of one process unique.
 static DATABASES: AtomicUsize = AtomicUsize::new(0);
@@ -51,6 +55,30 @@ pub(crate) struct AppWorld {
     reply: Option<Reply>,
     created: Vec<String>,
     remembered: Option<String>,
+    traceparent: Option<String>,
+    metrics: Arc<PrometheusMetrics>,
+    log: LogBuffer,
+}
+
+/// The JSON log lines of the requests of one scenario.
+#[derive(Debug, Default, Clone)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.lock().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl LogBuffer {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<u8>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// The configuration as the binary reads it from the environment.
@@ -107,6 +135,30 @@ impl AppWorld {
     /// Marks a dependency as failing: its probe is replaced before the next request.
     pub(crate) fn fail(&mut self, dependency: Dependency) {
         self.failing.push(dependency);
+    }
+
+    /// Sends the following requests with this `traceparent` header.
+    pub(crate) fn trace_parent(&mut self, value: String) {
+        self.traceparent = Some(value);
+    }
+
+    /// What the management listener would answer on `/metrics`.
+    pub(crate) fn exposition(&self) -> String {
+        self.metrics.render()
+    }
+
+    /// The trace id of the one access line of the last request.
+    pub(crate) fn access_line_trace_id(&self) -> String {
+        let text = String::from_utf8(self.log.lock().clone()).expect("UTF-8");
+        let line = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .rfind(|line| line["message"] == "request completed")
+            .expect("an access line");
+        line["span"]["trace_id"]
+            .as_str()
+            .expect("a trace id")
+            .to_owned()
     }
 
     /// The last response.
@@ -184,16 +236,23 @@ impl AppWorld {
         for dependency in &self.failing {
             adapters = adapters.with_probe(Arc::new(StubProbe::failing(*dependency)));
         }
+        adapters.metrics = Arc::clone(&self.metrics);
         let mut request = Request::builder().method(method).uri(self.substitute(path));
+        if let Some(traceparent) = &self.traceparent {
+            request = request.header("traceparent", traceparent);
+        }
         if let Some(content_type) = content_type {
             request = request.header(header::CONTENT_TYPE, content_type);
         }
         let request = request
             .body(Body::from(self.substitute(body)))
             .expect("valid request");
+        let buffer = self.log.clone();
+        let log = subscriber("info", move || buffer.clone()).expect("a subscriber");
         let response = router(adapters, &config)
             .expect("assembled router")
             .oneshot(request)
+            .with_subscriber(log)
             .await
             .expect("infallible");
         let status = response.status().as_u16();

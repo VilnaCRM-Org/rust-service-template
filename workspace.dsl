@@ -5,6 +5,9 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             "structurizr.groupSeparator" "/"
         }
         apiClient = person "API client" "A person or program that calls the REST and GraphQL API."
+        prometheus = softwareSystem "Prometheus" "Scrapes the metrics of the service from inside the cluster." {
+            tags "External"
+        }
         system = softwareSystem "Service" "A VilnaCRM service built from the Rust service template." {
             database = container "Database" "Stores the data of every bounded context." "PostgreSQL 19" {
                 tags "Database"
@@ -23,7 +26,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Shared/Infrastructure" {
-                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, connection pool, migrator." "Rust crate" {
+                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, metric registry, connection pool, migrator." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -91,6 +94,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             }
         }
         apiClient -> system.service "Calls the REST and GraphQL API" "HTTP, JSON"
+        prometheus -> system.service "Scrapes /metrics on the management port" "HTTP, Prometheus text"
     }
     views {
         systemContext system "SystemContext" "The service, its callers and the systems it depends on." {
