@@ -125,6 +125,11 @@ impl Config {
             limits.as_ref().map(|limits| limits.health_probe_timeout),
             limits.as_ref().map(|limits| limits.request_timeout),
         );
+        collector.request_waits(
+            limits.as_ref().map(|limits| limits.request_timeout),
+            messaging.as_ref(),
+            flags.as_ref().map(|flags| flags.timeout),
+        );
         match (server, database, limits, messaging, flags) {
             (Some(server), Some(database), Some(limits), Some(messaging), Some(flags))
                 if collector.problems.is_empty() =>
@@ -230,6 +235,32 @@ impl Collector {
             request,
             "HEALTH_PROBE_TIMEOUT",
             probe,
+        );
+    }
+
+    /// What a request waits for must give up before the request does: a flag lookup, and the
+    /// publish of an event when no outbox takes it.
+    fn request_waits(
+        &mut self,
+        request: Option<Duration>,
+        messaging: Option<&Messaging>,
+        flags: Option<Duration>,
+    ) {
+        let delivery = messaging
+            .filter(|messaging| !messaging.outbox_enabled)
+            .and_then(|messaging| messaging.kafka.as_ref())
+            .map(|kafka| kafka.request_timeout);
+        self.longer_than(
+            "HTTP_REQUEST_TIMEOUT",
+            request,
+            "KAFKA_DELIVERY_TIMEOUT_MS",
+            delivery,
+        );
+        self.longer_than(
+            "HTTP_REQUEST_TIMEOUT",
+            request,
+            "FEATURE_FLAGS_TIMEOUT",
+            flags,
         );
     }
 

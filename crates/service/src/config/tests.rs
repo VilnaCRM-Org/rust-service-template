@@ -833,3 +833,42 @@ fn a_processed_message_is_remembered_longer_than_it_is_held() {
     assert!(Config::from_args(with("61")).is_ok());
     assert_eq!(variables(with("60")), ["PROCESSED_MESSAGE_TTL_SECONDS"]);
 }
+
+/// Without the outbox a request waits for the publish, which must be able to fail in time.
+#[rstest]
+#[case::no_outbox("false", "localhost:9092", "10000", &["HTTP_REQUEST_TIMEOUT"])]
+#[case::outbox("true", "localhost:9092", "10000", &[])]
+#[case::no_kafka("false", "", "10000", &[])]
+#[case::short_enough("false", "localhost:9092", "9999", &[])]
+fn a_publish_in_the_request_ends_before_the_request_does(
+    #[case] outbox: &str,
+    #[case] servers: &str,
+    #[case] delivery: &str,
+    #[case] named: &[&str],
+) {
+    let mut args = valid();
+    args.app_env = some("dev");
+    args.worker.outbox_enabled = some(outbox);
+    args.kafka.bootstrap_servers = some(servers);
+    args.kafka.delivery_timeout = some(delivery);
+
+    let problems = Config::from_args(args)
+        .err()
+        .map(|errors| errors.problems().to_vec())
+        .unwrap_or_default();
+
+    let reported: Vec<_> = problems.iter().map(|problem| problem.variable).collect();
+    assert_eq!(reported, named);
+}
+
+#[test]
+fn a_flag_lookup_ends_before_the_request_does() {
+    let with = |flags: &str| {
+        let mut args = valid();
+        args.flags.timeout = some(flags);
+        args
+    };
+
+    assert!(Config::from_args(with("9999ms")).is_ok());
+    assert_eq!(variables(with("10s")), ["HTTP_REQUEST_TIMEOUT"]);
+}
