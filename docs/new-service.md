@@ -27,6 +27,10 @@ These files name the template and belong to the service from the start; the temp
 - The planning bundle under `specs/`: replace it with your own planning documents, or remove it.
 - `CHANGELOG.md`: reset it to the cocogitto skeleton and remove the release sections of the template, so that your changelog starts with your first release.
 
+### Rename the deploy chart
+
+The chart in `deploy/chart` must carry the name of your repository; follow [Rename the chart](deployment.md#rename-the-chart). `make ci` fails until you do.
+
 ## 4. Keep or remove the example context
 
 The template ships one example bounded context under the directory crates/company-subdomain with its migration, snapshots and end-to-end features. Keep it while you learn the layout, then remove the crates, the three paths in `[workspace].members`, the `[workspace.dependencies]` entries, the example migration, the example feature files, the wiring in the `service` crate and the components in `workspace.dsl`. Run `make ci` afterwards: every gate must pass without the example. The Bats suite never depends on the example context, so it keeps passing.
@@ -69,6 +73,8 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `crates/internal/health-check/domain/src/value_object/dependency.rs` and `crates/internal/health-check/infrastructure/src/probe.rs` | a dependency and the module declaration of its probe; a probe that needs a new client crate also changes `crates/internal/health-check/infrastructure/Cargo.toml`, which the template synchronises, so list that file by its full path in your `.templatesyncignore` in the same pull request, or the next sync removes the dependency |
 | `crates/service/Cargo.toml` and the bootstrap, command-line, configuration, routes, OpenAPI and GraphQL schema modules of that crate | wiring, commands, configuration, routes and schema roots of its contexts |
 | `tests/support/`, `tests/e2e/` | test doubles, world and step definitions |
+| `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, the values files and `deploy/chart/tests/` | chart name, library version, settings, hosts and the tests of them |
+| `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` | public routes, feature flags and topics |
 | `crates/service/src/http/router/tests.rs` and `crates/service/tests/integration/{bootstrap,migrate,serve,panic}.rs` | the tests that construct `Adapters` and call the routes, the table and the migration of the example context; keep them in step with your wiring |
 | files changed through an extension seam (see `docs/extension-seams.md`) | the change the seam describes; the template does not ignore these files, so add each synchronised path you change, in full from the root of the repository, to your `.templatesyncignore` in the same pull request and apply later template changes to it by hand |
 
@@ -82,6 +88,8 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `PERSONAL_ACCESS_TOKEN` | secret | the token flavour of the template sync | the job succeeds with a notice |
 | `CODECOV_TOKEN` | secret | the tests workflow | the upload is skipped with a notice; the coverage gate is unaffected |
 | `CODE_SCANNING_ENABLED` | repository variable | code-scanning publication | unset: published in a public repository, skipped in a private one; `true` enables it in a private repository that has code scanning; `false` switches it off |
+| `SERVICE_PUBLISH_ENABLED` | repository variable | `publish.yml` | nothing is published |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | secrets of the environment `publish` | `publish.yml` | the publish fails before it builds |
 | `approved-config-change`, `approved-breaking-change` | labels | the change-control workflow | the gate fails on a protected or a breaking change |
 | `template_sync` | label | the sync workflows | created by the sync action |
 | `bug`, `enhancement` | labels | the issue templates | GitHub defaults |

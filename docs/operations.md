@@ -4,6 +4,7 @@ Runbooks for operating the service and for maintaining the repository that hosts
 
 ## Contents
 
+- [Releases on the platform](#releases-on-the-platform)
 - [Migrations and rollback](#migrations-and-rollback)
 - [Image contract](#image-contract)
 - [Database](#database)
@@ -16,6 +17,10 @@ Runbooks for operating the service and for maintaining the repository that hosts
 - [First measurements](#first-measurements)
 - [Build caches in CI](#build-caches-in-ci)
 - [Accepted findings: `.trivyignore` and `.gitleaksignore`](#accepted-findings-trivyignore-and-gitleaksignore)
+
+## Releases on the platform
+
+Publishing, the release pull request, the canary, promotion and rollback are described in [deployment](deployment.md#release-canary-and-rollback). Verify a published image by hand with `cosign verify`, using the flags of the job `smoke` in `.github/workflows/publish.yml`. Only the organisation's release App writes `deploy/chart/release.yaml`.
 
 ## Migrations and rollback
 

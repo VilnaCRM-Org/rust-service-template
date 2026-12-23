@@ -31,6 +31,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `bootstrap` | HOST | all services | no | Prepare a fresh clone: check, install tools, hooks, build, start, migrate |
 | `build` | HOST | none | no | Rebuild the development images from scratch |
 | `build-prod-image` | HOST | none | yes | Build the production image |
+| `check-base-images` | HOST | Docker, network | yes (G35) | Check that every base and compose image exists for amd64 and arm64 |
 | `check-commit-message` | HOST | none | no | Check the commit message in COMMIT_MSG_FILE or the title in COMMIT_TITLE |
 | `check-no-aws` | TOOL | network | yes (G32) | Fail when an AWS crate or a reference to the removed queue returns |
 | `check-crate-isolation` | TOOL | none | yes (G29) | Check that every crate builds alone, with each feature |
@@ -94,6 +95,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `openapi-diff` | HOST | none | yes (G19) | Fail on a breaking OpenAPI change against base_ref |
 | `pre-commit` | TOOL | none | no | Fast gates run by the pre-commit hook |
 | `pre-push` | TOOL | none | no | Gates run by the pre-push hook |
+| `provision-service-files` | HOST | a template checkout (`SRC`) | no | Create missing service-owned deploy files from a template checkout (SRC=DIR) |
 | `purge` | HOST | none | no | Remove generated reports and load-test results |
 | `schemathesis-validate` | HOST | the isolated environment (the target starts and removes it) | yes (G21) | Test the production image against the OpenAPI snapshot with Schemathesis |
 | `secrets-scan` | HOST | none | yes (G9) | Scan the history and the working files for secrets |
@@ -119,8 +121,10 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `up` | HOST | none | no | Alias of start |
 | `update` | TOOL | none | no | Update Cargo.lock within the version requirements of the manifests |
 | `validate-architecture-model` | TOOL + HOST | none | yes (G27) | Validate workspace.dsl, its three views, its components and a relationship for every dependency between them |
+| `validate-chart` | HOST | Docker, network | yes (G34) | Validate the deploy chart: library digest, lint, renders, schemas and unit tests |
 | `validate-configuration` | TOOL | none | yes (G25) | Check protected configuration files and required directories against base_ref |
 | `validate-contract-snapshots` | TOOL + HOST | none | yes (G17) | Fail when a committed contract snapshot differs from the generated one |
+| `validate-delivery-contract` | HOST | none | yes (G33) | Check that releases stay published, signed and judged by the canary |
 | `validate-invariants` | HOST | none | yes (G31) | Check the repository invariants: pins, versions, gate set, repository name, licence, suppressions, execution switch |
 | `validate-manifest` | TOOL | none | yes (G5) | Check that Cargo.lock matches the manifests |
 | `validate-openapi-spec` | HOST | none | yes (G18) | Lint the OpenAPI snapshot with Spectral |
@@ -225,6 +229,9 @@ A gate target has its negative test in the Bats suite and no second passing run 
 | G30 | `validate-sqlx-metadata` | stage 3 | `make_tests.bats` (one file of `.sqlx/` removed; a file of `.sqlx/` that no query generates, which `scripts/check-sqlx-metadata.sh` turns from a warning of `sqlx-cli` into a failure) |
 | G31 | `validate-invariants` | stage 1 | `make_repository.bats` and `check_invariants.bats` (one test per rule) |
 | G32 | `check-no-aws` | stage 1 | `check_no_aws.bats` (one fixture per removed name, a prefixed AWS crate in the metadata; `aws-lc-rs` passes) |
+| G33 | `validate-delivery-contract` | stage 1 | `make_delivery_contract.bats` (one test per broken rule) |
+| G34 | `validate-chart` | stage 2 | `make_deploy_chart.bats` (a wrong chart name, a secret in a values file, a forbidden kind, a wrong library digest) |
+| G35 | `check-base-images` | stage 6 | `make_base_images.bats` (a single-platform image) |
 
 ## Targets without a Bats test
 
@@ -258,6 +265,11 @@ These inputs are not Make variables, so they are not in the environment referenc
 | `MAKE_COMMAND` | `doctor` | the GNU Make that runs the Makefile, set by the `doctor` and `bootstrap` recipes; without it the doctor checks the `make` on `PATH` (on macOS, with Homebrew, run `gmake` or put its `gnubin` directory first on `PATH`) |
 | `MAKE` | the git hooks | the make the hooks run; without it they use `gmake` when it exists, else `make` |
 | `ALLOW_PROTECTED_CONFIG_EDIT` | the assistant hook | set to `1` to allow an assistant edit of a protected configuration file |
+| `SERVICE_REPOSITORY` | `validate-chart` | the repository name of the service, when `GITHUB_REPOSITORY` and the remote `origin` do not give it |
+| `SRC` | `provision-service-files` | the template checkout to copy the missing service-owned files from |
+| `HELM_DOCKER_ARGS` | `validate-chart` | extra `docker run` arguments of the Helm containers, for a host behind a TLS-inspecting proxy |
+| `VILNA_SERVICE_CHART_DIR`, `KUBECONFORM_BIN` | `validate-chart` | a local library chart and kubeconform for a host that cannot pull them; the library digest is then not verified, and CI refuses the first |
+| `PLATFORM_ADMISSION_CHECKER` | `validate-chart` | path of `platform_chart_admission.py` of bootstrap-infrastructure, to run the platform's admission rules on every render |
 
 ## Service targets
 

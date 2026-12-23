@@ -52,3 +52,14 @@ crates/service/src/graphql/schema.rs
 crates/service/src/graphql/schema/
 tests/support/
 tests/e2e/
+deploy/chart/Chart.yaml
+deploy/chart/Chart.lock
+deploy/chart/vilna-service.digest
+deploy/chart/values.yaml
+deploy/chart/values-*.yaml
+deploy/chart/release.yaml
+deploy/chart/tests/
+deploy/routes/
+deploy/flags/
+deploy/kafka/
+deploy/verify/smoke/

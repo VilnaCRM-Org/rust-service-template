@@ -50,6 +50,16 @@ To see whether a path is ignored, run `sed 's/#.*//' .templatesyncignore | xargs
 
 The template ships the file without comments and with two groups: the files that belong to the service, and the template-owned files that a service extends. Add a path to keep it out of the sync; remove a path to receive the template's version of it. A file that exists only in your repository is never touched by a sync. Everything else is synchronised: the shared crates with their manifests, the `xtask` crate, the workflows, the `Makefile` and `make/`, the scripts, the Bats suite, the guidance and the skills.
 
+## What the sync never touches in `deploy/`
+
+A service owns its chart identity, values, chart tests, release record, routes, flags and topics, so `.templatesyncignore` lists them: `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/tests/`, `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` and the directory of a service's smoke scripts, deploy/verify/smoke/, which the template does not ship yet. Apply a newer library version (the three files `Chart.yaml`, `Chart.lock` and `vilna-service.digest` together) by hand.
+
+A service that existed before `deploy/` never receives this ignore list. Before its first sync that carries `deploy/`:
+
+1. Add the lines above to its own `.templatesyncignore`.
+2. In a checkout of the template at the synced commit, run `make provision-service-files SRC=<that checkout>` from the service. It creates only the files that are missing and never `deploy/chart/release.yaml`.
+3. Rename the chart (see `docs/deployment.md`).
+
 ## The label for protected configuration
 
 The sync pull request is a pull request like any other: the check `validate-configuration` of the workflow `Change control` runs on it. When the sync changes a protected item (the lint policy, a gate threshold, a protected value in `make/gates.mk` or `make/tool-versions.mk`, the load-test budgets, the toolchain files, among others), the check fails until a maintainer adds the label `approved-config-change` to the pull request. Read the diff of the protected items before you add the label: it approves exactly what the diff shows. The title check skips pull requests with the label `template_sync`.

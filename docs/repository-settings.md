@@ -102,6 +102,27 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 | `check-no-aws` | No AWS dependency | G32 | yes |
 | `docs-check` | Documentation drift | G26 | yes |
 | `architecture-model` | Architecture model | G27 | yes |
+| `delivery-contract` | Delivery contract | `validate-delivery-contract` | yes |
+| `deploy-chart` | Deploy chart | `validate-chart` | yes |
+
+### `multi-arch.yml` (Multi-arch)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `changes` | Changes (Multi-arch) | none | yes |
+| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | `check-base-images`, `build-prod-image`, `smoke-image` | yes, both |
+
+### `service-ci.yml` (service-ci)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `release` | release / Release shape | only the release App changes `deploy/chart/release.yaml` | yes |
+
+`publish.yml` runs on a push to `main` only. Its jobs `release` and `smoke` have no pull-request check.
+
+### Deployment settings
+
+A service that publishes creates the environment `publish`, restricted to `main`, holding `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. Protect `main` with a ruleset that requires the checks above and allows the release App to merge, and protect the deploy/prod branch and the prod/ tags so that only that App writes them (the release guide of bootstrap-infrastructure).
 
 The jobs that are not required have a reason:
 
@@ -142,6 +163,8 @@ The file is the PHP template's `.coderabbit.yaml` unchanged (FR97). The test "FR
 | `PERSONAL_ACCESS_TOKEN` | secret | `template-sync-pat.yml` | the job succeeds with a notice |
 | `CODECOV_TOKEN` | secret | job `tests` | the upload step is skipped with a notice; the coverage gate is unaffected |
 | `CODE_SCANNING_ENABLED` | repository variable | `clippy-sarif-upload`, `codeql` and the scheduled `code-scanning` job | unset: published in a public repository, skipped with a notice in a private one |
+| `SERVICE_PUBLISH_ENABLED` | repository variable | `publish.yml` | every publish job is skipped |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | secrets of the environment `publish` | `publish.yml` | the publish fails before it builds |
 | `GITHUB_TOKEN` | automatic | every workflow | not a setting; it is read-only except where a job states otherwise |
 
 No step reads a secret in a condition. A job that needs an optional secret writes a notice to its log when the secret is missing and skips the later steps, so a repository without any of these settings stays green. `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` are not used.
@@ -181,8 +204,6 @@ The template does not ship the following. Each is a decision for the owners of a
 - Auto-merge for pull requests whose required checks passed.
 - A stale bot for abandoned issues and pull requests.
 - OSSF Scorecard, to publish a supply-chain score.
-- Multi-architecture container images (the images of the template are built for the architecture of the runner).
-- Image publishing with an SBOM and provenance attestation.
 - Stored performance baselines and a trend comparison of the load tests.
 - An automatic issue for a failed scheduled run.
 - Automatic updates of the versions in `make/tool-versions.mk` (a maintainer reviews it, see `docs/operations.md`).

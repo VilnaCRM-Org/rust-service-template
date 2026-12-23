@@ -25,6 +25,7 @@ Index of the documents in this directory. The PHP-to-Rust mappings are part of t
 
 | Document | Content |
 | --- | --- |
+| [Deployment](deployment.md) | the deploy chart, renaming it, publishing, release, canary, rollback, migration and workers |
 | [Operations](operations.md) | migrations and rollback, the health-probe runbook, log schema, shutdown sequence, toolchain and tool-version updates, first measurements, scan exceptions |
 | [Load testing](load-testing.md) | profiles, budgets, adding a scenario, the isolated environment, the AWS runner and its costs |
 | [Repository settings](repository-settings.md) | required status checks, merge settings, secrets, variables and labels, code scanning, follow-ups |
