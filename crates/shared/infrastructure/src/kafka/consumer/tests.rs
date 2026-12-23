@@ -2,6 +2,9 @@
 
 use shared_domain::port::messaging::{MessagePublisher as _, OutgoingRecord};
 
+use krafka::testing::{ApiKey, Control};
+use test_support::log::LogRecorder;
+
 use super::*;
 use crate::kafka::KafkaSecurity;
 use crate::kafka::KrafkaPublisher;
@@ -329,5 +332,24 @@ async fn offsets_of_a_broker_that_cannot_be_reached_are_unavailable() {
 
     assert_eq!(committed, Err(MessagingError::Unavailable));
     assert_eq!(ends, Err(MessagingError::Unavailable));
+    drop(source);
+}
+
+/// A broker that does not answer must not hold the shutdown longer than the request time-out.
+#[tokio::test(start_paused = true)]
+async fn a_close_that_the_broker_does_not_answer_is_given_up_and_logged() {
+    let broker = Broker::start(&[TOPIC]);
+    let source = KrafkaSource::on(broker.connector(), config());
+    bounded_test(source.fetch(WAIT)).await.unwrap();
+    broker
+        .fake
+        .on(ApiKey::LeaveGroup, |_request| Control::Silence);
+    let (recorder, _guard) = LogRecorder::install();
+
+    bounded_test(source.close()).await;
+
+    assert!(recorder.lines().iter().any(|line| {
+        line.message == "kafka call failed" && line.field("operation") == Some("close")
+    }));
     drop(source);
 }
