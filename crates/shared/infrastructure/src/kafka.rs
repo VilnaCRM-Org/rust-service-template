@@ -2,7 +2,8 @@
 //!
 //! A failed call is logged as a fixed reason (`tls`, `credentials`, `timeout`, `record` or
 //! `broker`), never as the message of the client, which can name a host or a user. The port's error
-//! is [`MessagingError::Rejected`] for a record the broker refuses and
+//! is [`MessagingError::Rejected`] for a record the broker refuses,
+//! [`MessagingError::Unreadable`] for a batch that cannot be read and
 //! [`MessagingError::Unavailable`] for everything else.
 
 pub mod backlog;
