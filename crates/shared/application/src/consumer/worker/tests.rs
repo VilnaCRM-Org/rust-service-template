@@ -775,3 +775,54 @@ async fn the_loop_leaves_the_group_after_a_failed_round() {
     assert!(outcome.is_err());
     assert_eq!(fixture.source.closed.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_record_of_the_retry_topic_that_is_no_envelope_is_parked_after_its_delay() {
+    let invalid = IncomingRecord {
+        payload: b"not an envelope".to_vec(),
+        ..retried(&[])
+    };
+    let fixture = fixture(vec![Ok(vec![invalid])], ScriptedHandler::default());
+
+    fixture.consumer.run_once().await.unwrap();
+
+    assert_eq!(
+        fixture.publisher.published.lock().unwrap()[0].topic,
+        "service.events.v1.dlq"
+    );
+}
+
+/// The retry topic cannot take it, so the message another worker holds is parked.
+#[tokio::test(start_paused = true)]
+async fn a_held_message_that_cannot_be_put_back_is_parked() {
+    let fixture = fixture(vec![Ok(vec![delivery(&[])])], ScriptedHandler::default());
+    fixture.log.put(&key(TYPE), "processing");
+    *fixture.publisher.refused.lock().unwrap() = vec![".retry"];
+
+    fixture.consumer.run_once().await.unwrap();
+
+    assert_eq!(
+        fixture.publisher.published.lock().unwrap()[0].topic,
+        "service.events.v1.dlq"
+    );
+}
+
+#[rstest::rstest]
+#[case::whole(b"not an envelope".to_vec())]
+#[case::without_its_value(vec![b'x'; RECORD_MAX_BYTES + 1])]
+#[tokio::test(start_paused = true)]
+async fn a_dead_letter_that_cannot_be_published_ends_the_round(#[case] payload: Vec<u8>) {
+    let fixture = fixture(
+        vec![Ok(vec![record(payload, &[])])],
+        ScriptedHandler::default(),
+    );
+    *fixture.publisher.fail.lock().unwrap() = true;
+
+    let outcome = fixture.consumer.run_once().await;
+
+    assert_eq!(
+        outcome,
+        Err(ConsumerError::Broker(MessagingError::Unavailable))
+    );
+    assert_eq!(fixture.source.commits.lock().unwrap().len(), 0);
+}

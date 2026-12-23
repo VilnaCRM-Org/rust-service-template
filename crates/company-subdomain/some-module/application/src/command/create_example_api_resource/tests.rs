@@ -421,3 +421,31 @@ async fn with_the_example_flag_on_the_name_is_trimmed() {
         .unwrap();
     assert_eq!(found.name().as_str(), "name");
 }
+
+/// A time that an envelope cannot carry stops the change: it must not be stored without its event.
+#[tokio::test]
+async fn an_event_that_cannot_be_written_stores_nothing() {
+    let outbox = Arc::new(OutboxDouble::default());
+    let route = EventRoute {
+        topic: "service.events.v1".to_owned(),
+        trace: Arc::new(NoTraceContext),
+    };
+    let before_the_epoch = SystemTime::UNIX_EPOCH
+        .checked_sub(Duration::from_secs(1))
+        .unwrap();
+    let handler = CreateExampleApiResourceHandler::new(
+        Arc::new(InMemoryExampleApiResourceRepository::new()),
+        Arc::new(RecordingEventBus::new()),
+        Arc::new(FixedClock::at(before_the_epoch)),
+        Arc::new(SequenceUuidGenerator::starting_at(100)),
+    )
+    .with_outbox(Arc::<OutboxDouble>::clone(&outbox), route);
+
+    let error = handler
+        .handle(command("name", "description"))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, ExampleApiResourceError::Storage(_)));
+    assert_eq!(outbox.saved.lock().unwrap().len(), 0);
+}

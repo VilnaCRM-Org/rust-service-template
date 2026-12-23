@@ -300,3 +300,34 @@ async fn the_end_of_each_partition_is_the_offset_of_the_next_record() {
     assert_eq!(ends, Ok(vec![(0, 2)]));
     drop(source);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_source_holds_partitions_only_while_it_is_a_member() {
+    let broker = Broker::start(&[TOPIC]);
+    let source = KrafkaSource::on(broker.connector(), config());
+    let before = DeadLetterSource::assigned(&source).await;
+    bounded_test(source.close()).await;
+
+    bounded_test(source.fetch(WAIT)).await.unwrap();
+    let joined = DeadLetterSource::assigned(&source).await;
+    bounded_test(source.close()).await;
+
+    assert_eq!(
+        (before, joined, DeadLetterSource::assigned(&source).await),
+        (false, true, false)
+    );
+    drop(source);
+}
+
+#[tokio::test(start_paused = true)]
+async fn offsets_of_a_broker_that_cannot_be_reached_are_unavailable() {
+    let broker = Broker::start(&[]);
+    let source = KrafkaSource::on(broker.connector(), config());
+
+    let committed = bounded_test(source.never_committed()).await;
+    let ends = bounded_test(source.end_offsets()).await;
+
+    assert_eq!(committed, Err(MessagingError::Unavailable));
+    assert_eq!(ends, Err(MessagingError::Unavailable));
+    drop(source);
+}

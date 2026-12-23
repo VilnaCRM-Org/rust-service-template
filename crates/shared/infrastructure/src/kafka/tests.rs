@@ -175,6 +175,7 @@ fn a_client_error_is_classified_by_what_failed() {
 #[case(Failure::Credentials, "credentials")]
 #[case(Failure::Timeout, "timeout")]
 #[case(Failure::Broker, "broker")]
+#[case(Failure::Undecodable, "batch")]
 fn a_failure_is_logged_as_a_fixed_word_and_is_unavailable(
     #[case] failure: Failure,
     #[case] word: &str,

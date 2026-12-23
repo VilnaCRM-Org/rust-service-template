@@ -108,21 +108,23 @@ impl KrafkaSource {
             .lock()
             .await
             .take_if(|kept| Arc::ptr_eq(kept, used));
-        if let Some(consumer) = kept
-            && let Err(failure) = self.shut(consumer).await
-        {
-            failure.log("close");
+        if let Some(consumer) = kept {
+            self.shut(consumer).await;
         }
     }
 
-    /// Leaves the group with `consumer`, within the request time-out.
-    async fn shut(&self, consumer: Arc<Consumer>) -> Result<(), Failure> {
+    /// Leaves the group with `consumer`, within the request time-out. A failure is logged: there
+    /// is nothing else to do with a member that cannot say goodbye.
+    async fn shut(&self, consumer: Arc<Consumer>) {
         let timeout = self.connector.settings.request_timeout;
         let closed = tokio::time::timeout(timeout, consumer.close())
             .await
-            .map_err(timed_out)?;
+            .map_err(timed_out)
+            .and_then(|closed| closed.map_err(Failure::from));
         drop(consumer);
-        Ok(closed?)
+        if let Err(failure) = closed {
+            failure.log("close");
+        }
     }
 
     async fn history_without_a_commit(&self) -> Result<bool, Failure> {
@@ -146,11 +148,10 @@ impl KrafkaSource {
     }
 
     /// Leaves the group with the kept consumer.
-    async fn leave(&self) -> Result<(), Failure> {
+    async fn leave(&self) {
         let kept = self.consumer.lock().await.take();
-        match kept {
-            Some(consumer) => self.shut(consumer).await,
-            None => Ok(()),
+        if let Some(consumer) = kept {
+            self.shut(consumer).await;
         }
     }
 
@@ -247,9 +248,7 @@ impl MessageSource for KrafkaSource {
     }
 
     async fn close(&self) {
-        if let Err(failure) = self.leave().await {
-            failure.log("close");
-        }
+        self.leave().await;
     }
 }
 

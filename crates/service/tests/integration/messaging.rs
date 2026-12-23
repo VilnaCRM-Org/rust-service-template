@@ -14,8 +14,11 @@ use service::cli::{Cli, Command};
 use service::config::Config;
 use shared_domain::UuidGenerator as _;
 use shared_domain::port::consumption::{IncomingRecord, MessageSource as _};
+use shared_domain::port::messaging::{MessagePublisher as _, OutgoingRecord};
 use shared_infrastructure::id::UuidV7Generator;
-use shared_infrastructure::kafka::{KafkaSecurity, KafkaSettings, KrafkaSource, SourceConfig};
+use shared_infrastructure::kafka::{
+    KafkaSecurity, KafkaSettings, KrafkaPublisher, KrafkaSource, SourceConfig,
+};
 use sqlx::{PgPool, Row as _};
 use test_support::probe::StubProbe;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -24,7 +27,8 @@ use tokio::time::Instant;
 use tower::ServiceExt as _;
 
 use crate::support::{
-    Scratch, database_url, kafka_servers, serve, silent_listener, stack_with, worker,
+    Scratch, database_url, kafka_servers, serve, silent_listener, stack_with, stderr, stdout,
+    worker,
 };
 
 const TRACE_ID: &str = "0af7651916cd43dd8448eb211c80319c";
@@ -117,16 +121,20 @@ async fn a_flag_of_the_relay_changes_what_the_example_slice_does(pool: PgPool) {
     assert_eq!(created["name"], "padded");
 }
 
+fn kafka_settings() -> KafkaSettings {
+    KafkaSettings {
+        bootstrap_servers: kafka_servers(),
+        client_id: "integration".to_owned(),
+        security: KafkaSecurity::Plaintext,
+        request_timeout: Duration::from_secs(10),
+        tls_ca_file: None,
+    }
+}
+
 /// The record of `key` on the events topic, read from its start by a group of its own.
 async fn record_of(key: &str) -> IncomingRecord {
     let reader = KrafkaSource::new(
-        KafkaSettings {
-            bootstrap_servers: kafka_servers(),
-            client_id: "integration".to_owned(),
-            security: KafkaSecurity::Plaintext,
-            request_timeout: Duration::from_secs(10),
-            tls_ca_file: None,
-        },
+        kafka_settings(),
         SourceConfig {
             group: format!("reader-{}", UuidV7Generator.generate()),
             topics: vec!["service.events.v1".to_owned()],
@@ -216,4 +224,87 @@ async fn a_created_resource_travels_through_the_outbox_the_topic_and_the_consume
     for process in [consumer, relay, api] {
         assert_eq!(process.terminate().code, Some(0));
     }
+}
+
+/// A broker that the test stack runs, with a redrive group of its own.
+fn redrive_stack(brokers: &str, group: &str) -> [(&'static str, String); 5] {
+    [
+        (
+            "DATABASE_URL",
+            "postgres://app:unused@127.0.0.1:1/app".to_owned(),
+        ),
+        ("APP_ENV", "test".to_owned()),
+        ("KAFKA_BOOTSTRAP_SERVERS", brokers.to_owned()),
+        ("KAFKA_CONSUMER_GROUP", group.to_owned()),
+        ("KAFKA_DELIVERY_TIMEOUT_MS", "5000".to_owned()),
+    ]
+}
+
+fn run_redrive(variables: &[(&str, String)]) -> std::process::Output {
+    let variables: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    Scratch::new().run(&["redrive", "--dry-run", "--limit", "1000"], &variables)
+}
+
+#[tokio::test]
+async fn the_redrive_command_lists_the_dead_letters_of_the_events_topic() {
+    let event_id = UuidV7Generator.generate().to_string();
+    let publisher = KrafkaPublisher::new(kafka_settings());
+    publisher
+        .publish(OutgoingRecord {
+            topic: "service.events.v1.dlq".to_owned(),
+            key: Some(event_id.clone()),
+            payload: b"{}".to_vec(),
+            headers: vec![("x-event-id".to_owned(), event_id.clone().into_bytes())],
+        })
+        .await
+        .unwrap();
+    drop(publisher);
+    let group = format!("it-{}", UuidV7Generator.generate());
+
+    let listed = run_redrive(&redrive_stack(&kafka_servers(), &group));
+
+    assert_eq!(listed.status.code(), Some(0), "{}", stderr(&listed));
+    assert!(stdout(&listed).contains(&format!("event_id={event_id}")));
+}
+
+#[test]
+fn a_redrive_without_a_broker_fails() {
+    let mut variables = redrive_stack("127.0.0.1:1", "it-unreachable");
+    variables[4].1 = "1000".to_owned();
+
+    let failed = run_redrive(&variables);
+
+    assert_eq!(failed.status.code(), Some(1));
+}
+
+/// A worker that cannot serve its metrics stops: without them nothing would raise an alert.
+#[test]
+fn a_worker_whose_management_port_is_taken_fails() {
+    let taken = silent_listener();
+    let port = taken.local_addr().unwrap().port().to_string();
+    let mut variables = redrive_stack(&kafka_servers(), "it-taken").to_vec();
+    variables.extend([
+        ("APP_HOST", "127.0.0.1".to_owned()),
+        ("MANAGEMENT_PORT", port),
+    ]);
+    let variables: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+
+    let failed = Scratch::new().run(&["consume"], &variables);
+
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(stdout(&failed).contains("worker failed"));
+    drop(taken);
+}
+
+#[test]
+fn a_worker_without_a_heartbeat_is_not_alive() {
+    let checked = Scratch::new().run(&["healthcheck", "--worker"], &[]);
+
+    assert_eq!(checked.status.code(), Some(1));
 }

@@ -143,9 +143,8 @@ fn start_background(
     if let Some(backlog) = background.outbox_backlog {
         let metrics = Arc::<PrometheusMetrics>::clone(registry);
         let sampler = Sampler::new(metrics, SAMPLE_INTERVAL).with_outbox(backlog);
-        tasks.push(tokio::spawn(async move {
-            sampler.run(std::future::pending::<()>()).await;
-        }));
+        let sampling = async move { sampler.run(std::future::pending::<()>()).await };
+        tasks.push(tokio::spawn(sampling));
     }
     tasks
 }
