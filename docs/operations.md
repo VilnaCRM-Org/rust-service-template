@@ -5,6 +5,7 @@ Runbooks for operating the service and for maintaining the repository that hosts
 ## Contents
 
 - [Migrations and rollback](#migrations-and-rollback)
+- [Image contract](#image-contract)
 - [Database](#database)
 - [Health-probe runbook](#health-probe-runbook)
 - [Logs and request ids](#logs-and-request-ids)
@@ -47,6 +48,21 @@ Rollback of a deployment:
 4. Check the readiness endpoint `GET /api/health` (see the next section).
 
 A `.down.sql` file that drops a column or table destroys data. Take a backup before a rollback in production and decide whether to restore it.
+
+## Image contract
+
+The `prod` stage is the last stage of the `Dockerfile`, because the publish workflow of the platform builds the default target for `linux/amd64` and `linux/arm64`. The image runs as uid and gid `65532`, holds no shell and works with a read-only root and no capability.
+
+| Build argument | Given by | What it sets |
+| --- | --- | --- |
+| `COMMIT_SHA` | the publish workflow (`COMMIT_SHA=${{ github.sha }}`) | the default of `SOURCE_REVISION` |
+| `SOURCE_REVISION` | a caller that has a better name for the commit | the label `org.opencontainers.image.revision` and `SERVICE_REVISION` |
+| `SOURCE_REPOSITORY` | a local build | the label `org.opencontainers.image.source` |
+| `VERSION` | a release build | the label `org.opencontainers.image.version` and `SERVICE_VERSION` |
+
+What is not given reads `unknown` (the source label stays empty). The publish workflow also sets the labels `source` and `revision` itself.
+
+`make smoke-image IMAGE=<ref>` starts an image the way the platform does, next to a throw-away PostgreSQL, checks the user, prints the architecture and requires `pong` from `/ping` and `204` from `/api/health`.
 
 ## Database
 

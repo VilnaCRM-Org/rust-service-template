@@ -57,11 +57,24 @@ EXPOSE 8081
 CMD ["watchexec", "--restart", "--stop-signal", "SIGTERM", "--watch", "crates", "--watch", "migrations", "--watch", "Cargo.toml", "--watch", "Cargo.lock", "--", "cargo", "run", "--locked", "-p", "service", "--", "serve"]
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cc66d222f0a7ec996b78a99fe76a969bc80b539a5016ad866c14d1949bc6d0ab AS prod
-LABEL org.opencontainers.image.licenses="CC0-1.0"
+# This must stay the last stage: the publish workflow builds the default target.
 COPY --from=builder /out/service /app/service
+# The publish workflow passes COMMIT_SHA; a caller may give the more specific names instead.
+ARG COMMIT_SHA=unknown
+ARG SOURCE_REVISION=${COMMIT_SHA}
+ARG SOURCE_REPOSITORY=
+ARG VERSION=unknown
+ARG SERVICE_REVISION=${SOURCE_REVISION}
+ARG SERVICE_VERSION=${VERSION}
+LABEL org.opencontainers.image.licenses="CC0-1.0" \
+      org.opencontainers.image.source="${SOURCE_REPOSITORY}" \
+      org.opencontainers.image.revision="${SOURCE_REVISION}" \
+      org.opencontainers.image.version="${VERSION}"
 ENV APP_ENV=prod \
     APP_HOST=0.0.0.0 \
-    APP_PORT=8081
+    APP_PORT=8081 \
+    SERVICE_REVISION="${SERVICE_REVISION}" \
+    SERVICE_VERSION="${SERVICE_VERSION}"
 USER 65532:65532
 EXPOSE 8081
 STOPSIGNAL SIGTERM

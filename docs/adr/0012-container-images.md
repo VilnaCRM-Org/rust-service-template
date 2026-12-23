@@ -12,6 +12,8 @@ One `Dockerfile` with six stages: `base`, `chef`, `planner`, `builder`, `dev` an
 
 Schemathesis and the load tests run against the production image in a compose project of its own, built from `docker-compose.yml` plus `docker-compose.load_test.override.yml`: its own network and volumes, no published database or LocalStack port, and the service published on `LOAD_TEST_APP_PORT`. A script builds the stack, waits for health, prepares the database, runs the command and always removes the project with its volumes. When the caller sets `SCHEMATHESIS_URL`, no environment is started and that URL is tested.
 
+Amendment (issue #13): the production image carries the labels `org.opencontainers.image.source`, `.revision`, `.version` and `.licenses`, stays the last stage of the file and is checked by `make smoke-image`; the build arguments are listed in [the image contract](../operations.md#image-contract). No instruction depends on the build architecture, so one file builds both platforms.
+
 ## Consequences
 
 The invariants gate fails when the builder tag, `rust-toolchain.toml` and `rust-version` differ. A build behind a TLS-intercepting proxy replaces the builder for one build through a named build context, without changing a tracked file. A full check runs next to a started development environment because the isolated project uses its own port. A finding in the image scan without a fix is accepted only as a dated entry in `.trivyignore`.

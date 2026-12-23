@@ -76,8 +76,15 @@ DOCKERFILES ?= Dockerfile
 IMAGE_TO_SCAN ?=
 BMALPH_PLATFORM ?= claude-code
 BMALPH_DRY_RUN ?= false
+# The production image: what smoke-image starts, and what build-prod-image stamps and builds for.
+IMAGE ?= $(APP_IMAGE)
+SOURCE_REPOSITORY ?=
+SOURCE_REVISION ?=
+VERSION ?=
+PLATFORM ?=
 
 # Helpers of the recipes.
+IMAGE_BUILD_ARGS = $(if $(SOURCE_REPOSITORY),--build-arg "SOURCE_REPOSITORY=$(SOURCE_REPOSITORY)") $(if $(SOURCE_REVISION),--build-arg "SOURCE_REVISION=$(SOURCE_REVISION)") $(if $(VERSION),--build-arg "VERSION=$(VERSION)") $(if $(PLATFORM),--platform "$(PLATFORM)")
 REQUIRE_DOCKER = @$(DOCKER) info >/dev/null 2>&1 || { echo 'This target needs a reachable container engine (docker).' >&2; exit 2; }
 NODE_RUN = $(DOCKER_RUN) -e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -v "$(CURDIR):/repo" -w /repo/tests/Load $(NODE_IMAGE)
 BATS = $(if $(wildcard .tools/bats/core/bin/bats),.tools/bats/core/bin/bats,bats)
@@ -180,7 +187,7 @@ clean: purge ## Alias of purge
 # ---------------------------------------------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: install update build-prod-image
+.PHONY: install update build-prod-image smoke-image
 
 install: ## Install the pinned tools and Bats on this machine and fetch dependencies from the lock file
 	scripts/install-tools.sh
@@ -192,7 +199,11 @@ update: ## Update Cargo.lock within the version requirements of the manifests
 
 build-prod-image: ## Build the production image
 	$(REQUIRE_DOCKER)
-	@[ "$(BUILD_IMAGE)" = 0 ] || $(DOCKER) build --target prod --tag $(APP_IMAGE) .
+	@[ "$(BUILD_IMAGE)" = 0 ] || $(DOCKER) build --target prod $(IMAGE_BUILD_ARGS) --tag $(APP_IMAGE) .
+
+smoke-image: ## Start the image IMAGE hardened next to a throw-away database and check its probes
+	$(REQUIRE_DOCKER)
+	scripts/smoke-image.sh "$(IMAGE)"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Formatting, lint and analysis
