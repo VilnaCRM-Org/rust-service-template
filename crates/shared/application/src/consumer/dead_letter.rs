@@ -10,7 +10,8 @@ pub const HEADER_ATTEMPTS: &str = "x-attempts";
 pub const HEADER_ERROR_CLASS: &str = "x-error-class";
 /// The scrubbed message of the last failure.
 pub const HEADER_ERROR_MESSAGE: &str = "x-error-message";
-/// The topic the message was first read from.
+/// The topic the message was first read from. For the reader only: where a record goes follows
+/// from the topic it was read from.
 pub const HEADER_ORIGINAL_TOPIC: &str = "x-original-topic";
 /// The topic, partition and offset of the record that was parked.
 pub const HEADER_SOURCE_TOPIC: &str = "x-source-topic";
@@ -79,17 +80,10 @@ fn kept_headers(record: &IncomingRecord, dropped: &[&str]) -> Vec<(String, Vec<u
         .collect()
 }
 
-/// The topic the message belongs to: the header `x-original-topic`, else the base of its topic.
-fn original_topic(record: &IncomingRecord) -> String {
-    record
-        .header_text(HEADER_ORIGINAL_TOPIC)
-        .map_or_else(|| base_topic(&record.topic).to_owned(), str::to_owned)
-}
-
 /// The record that carries `record` to its retry topic after `attempts` failures.
 #[must_use]
 pub fn retry_record(record: &IncomingRecord, attempts: u32) -> OutgoingRecord {
-    let original = original_topic(record);
+    let original = base_topic(&record.topic);
     let mut headers = kept_headers(record, &[HEADER_ATTEMPTS, HEADER_ORIGINAL_TOPIC]);
     headers.push((
         HEADER_ATTEMPTS.to_owned(),
@@ -97,10 +91,10 @@ pub fn retry_record(record: &IncomingRecord, attempts: u32) -> OutgoingRecord {
     ));
     headers.push((
         HEADER_ORIGINAL_TOPIC.to_owned(),
-        original.clone().into_bytes(),
+        original.as_bytes().to_vec(),
     ));
     OutgoingRecord {
-        topic: retry_topic(&original),
+        topic: retry_topic(original),
         key: record.key.clone(),
         payload: record.payload.clone(),
         headers,
@@ -126,7 +120,7 @@ pub fn dead_letter_record(
     class: &str,
     message: &str,
 ) -> OutgoingRecord {
-    let original = original_topic(record);
+    let original = base_topic(&record.topic);
     let mut headers = kept_headers(record, &FAILURE_HEADERS);
     headers.push((
         HEADER_ATTEMPTS.to_owned(),
@@ -137,22 +131,22 @@ pub fn dead_letter_record(
     headers.extend(source_headers(record));
     headers.push((
         HEADER_ORIGINAL_TOPIC.to_owned(),
-        original.clone().into_bytes(),
+        original.as_bytes().to_vec(),
     ));
     OutgoingRecord {
-        topic: dead_letter_topic(&original),
+        topic: dead_letter_topic(original),
         key: record.key.clone(),
         payload: record.payload.clone(),
         headers,
     }
 }
 
-/// The record that puts a dead letter back on its original topic: same key, value,
+/// The record that puts a dead letter back on the topic its dead-letter topic belongs to: same key, value,
 /// `x-event-id` and `x-event-type`, with a fresh count of attempts.
 #[must_use]
 pub fn redriven_record(record: &IncomingRecord) -> OutgoingRecord {
     OutgoingRecord {
-        topic: original_topic(record),
+        topic: base_topic(&record.topic).to_owned(),
         key: record.key.clone(),
         payload: record.payload.clone(),
         headers: kept_headers(record, &FAILURE_HEADERS),

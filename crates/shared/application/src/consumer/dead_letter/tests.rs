@@ -161,3 +161,22 @@ fn the_message_is_cut_to_the_limit() {
 
     assert_eq!(scrub(&long).chars().count(), 200);
 }
+
+/// Anyone who can write to a topic sets its headers, so they never choose where a record goes.
+#[rstest]
+#[case::consumed("service.events.v1")]
+#[case::retried("service.events.v1.retry")]
+#[case::parked("service.events.v1.dlq")]
+fn a_forged_original_topic_never_chooses_the_target(#[case] topic: &str) {
+    let mut forged = record(Vec::new(), &[("x-original-topic", "payments.commands")]);
+    forged.topic = topic.to_owned();
+
+    let retry = retry_record(&forged, 1);
+    let parked = dead_letter_record(&forged, 1, "permanent", "no");
+
+    assert_eq!(retry.topic, "service.events.v1.retry");
+    assert_eq!(parked.topic, "service.events.v1.dlq");
+    assert_eq!(redriven_record(&forged).topic, "service.events.v1");
+    assert_eq!(header(&retry, "x-original-topic"), Some("service.events.v1"));
+    assert_eq!(header(&parked, "x-original-topic"), Some("service.events.v1"));
+}
