@@ -163,6 +163,17 @@ fn a_dead_letter_without_the_original_topic_goes_back_to_the_base_of_its_own() {
 #[case::uuid_is_kept(EVENT_ID, EVENT_ID)]
 #[case::spaces_collapse("a   b\n c", "a b c")]
 #[case::controls_dropped("a\u{7}b", "ab")]
+#[case::value_after_a_colon("password: hunter2 rejected", "[redacted] [redacted] rejected")]
+#[case::bearer_header(
+    "sent Authorization: Bearer abc123 twice",
+    "sent [redacted] [redacted] [redacted] twice"
+)]
+#[case::scheme_in_the_pair("authorization=Basic dXNlcg", "[redacted] [redacted]")]
+#[case::spaced_equals("token = abc123 expired", "token = [redacted] expired")]
+#[case::spaced_colon("secret : abc123", "secret : [redacted]")]
+#[case::separator_on_the_value("password =hunter2", "password [redacted]")]
+#[case::quoted_name(r#"{"password": "hunter2"}"#, "[redacted] [redacted]")]
+#[case::plain_words_after_a_name("the token was refused: retry", "the token was refused: retry")]
 fn the_message_is_scrubbed(#[case] message: &str, #[case] expected: &str) {
     assert_eq!(scrub(message), expected);
 }

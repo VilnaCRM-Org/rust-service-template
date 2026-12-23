@@ -195,20 +195,73 @@ pub fn redriven_record(record: &IncomingRecord) -> OutgoingRecord {
     }
 }
 
+/// The names that say a value is a secret.
+const SECRET_NAMES: [&str; 6] = [
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "key",
+    "authorization",
+];
+
+/// Whether the word holds one of [`SECRET_NAMES`].
+fn holds_secret_name(word: &str) -> bool {
+    let lower = word.to_ascii_lowercase();
+    SECRET_NAMES.iter().any(|name| lower.contains(name))
+}
+
 /// Whether the word names a credential or an address: an `@`, or a `name=value` or `name:value`
 /// pair whose name says it is a secret.
 fn is_named_secret(word: &str) -> bool {
-    const NAMES: [&str; 6] = [
-        "password",
-        "passwd",
-        "secret",
-        "token",
-        "key",
-        "authorization",
-    ];
-    let lower = word.to_ascii_lowercase();
-    let paired = lower.contains('=') || lower.contains(':');
-    word.contains('@') || (paired && NAMES.iter().any(|name| lower.contains(name)))
+    word.contains('@') || (word.contains(['=', ':']) && holds_secret_name(word))
+}
+
+/// Whether the word announces the credential that follows it, as in `Bearer x`.
+fn is_scheme(word: &str) -> bool {
+    let name = word.rsplit(['=', ':']).next().unwrap_or(word);
+    ["bearer", "basic"]
+        .iter()
+        .any(|scheme| name.eq_ignore_ascii_case(scheme))
+}
+
+/// What the words before say about the next one.
+#[derive(Clone, Copy)]
+enum Before {
+    Nothing,
+    /// The name of a secret, which a separator may follow.
+    Name,
+    /// The word is the value of a secret.
+    Value,
+}
+
+/// Whether `word` has to go, and what it says about the next one.
+fn judge(word: &str, before: Before) -> (bool, Before) {
+    match before {
+        Before::Value if is_scheme(word) => (true, Before::Value),
+        Before::Value => (true, Before::Nothing),
+        Before::Name if word == "=" || word == ":" => (false, Before::Value),
+        Before::Name if word.starts_with(['=', ':']) => (true, Before::Nothing),
+        Before::Name | Before::Nothing => judge_alone(word),
+    }
+}
+
+fn judge_alone(word: &str) -> (bool, Before) {
+    if is_named_secret(word) {
+        let value_follows = word.ends_with(['=', ':']) || is_scheme(word);
+        let next = if value_follows {
+            Before::Value
+        } else {
+            Before::Nothing
+        };
+        return (true, next);
+    }
+    let next = if holds_secret_name(word) {
+        Before::Name
+    } else {
+        Before::Nothing
+    };
+    (looks_like_token(word), next)
 }
 
 /// Whether the word is a long run of token characters that is not a UUID.
@@ -221,14 +274,13 @@ fn looks_like_token(word: &str) -> bool {
 /// control characters dropped and at most 200 characters.
 #[must_use]
 pub fn scrub(message: &str) -> String {
+    let mut before = Before::Nothing;
     let words: Vec<&str> = message
         .split_whitespace()
         .map(|word| {
-            if is_named_secret(word) || looks_like_token(word) {
-                "[redacted]"
-            } else {
-                word
-            }
+            let (secret, next) = judge(word, before);
+            before = next;
+            if secret { "[redacted]" } else { word }
         })
         .collect();
     words
