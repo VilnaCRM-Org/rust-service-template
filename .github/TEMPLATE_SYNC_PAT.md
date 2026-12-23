@@ -57,7 +57,7 @@ A service owns its chart identity, values, chart tests, release record, routes, 
 A service that existed before `deploy/` never receives this ignore list. Before its first sync that carries `deploy/`:
 
 1. Add the lines above to its own `.templatesyncignore`.
-2. In a checkout of the template at the synced commit, run `make provision-service-files SRC=<that checkout>` from the service. It creates only the files that are missing and never `deploy/chart/release.yaml`.
+2. In a checkout of the template at the synced commit, run `make provision-service-files SRC=<that checkout>` from the service. It creates only the files that are missing. A missing `deploy/chart/release.yaml` is written as the placeholder of this service (the name of the repository, or `SERVICE_REPOSITORY`), which the check of `service-ci.yml` accepts as a new file; an existing one is never touched.
 3. Rename the chart (see `docs/deployment.md`).
 
 ## The label for protected configuration

@@ -52,3 +52,24 @@ jobs:
       - run: make build-prod-image
       - run: make smoke-image
       - run: make image-scan
+
+  # The one required check: the names of the matrix legs change with the runners.
+  multi-arch:
+    name: Multi-architecture image
+    needs: [changes, native-image]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ needs.changes.result }} ${{ needs.native-image.result }}
+        run: |
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *)
+                echo "A multi-arch job ended with: $RESULTS" >&2
+                exit 1
+                ;;
+            esac
+          done

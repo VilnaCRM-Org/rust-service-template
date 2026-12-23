@@ -156,6 +156,17 @@ tests:
       - failedTemplate:
           errorPattern: 'DATABASE_URL'
 
+  - it: accepts a setting that only mentions a credential
+    values: [../values-prod.yaml]
+    documentSelector:
+      path: kind
+      value: Rollout
+    set:
+      vilna-service.config.ACCESS_TOKEN_TTL: 15m
+    asserts:
+      - isKind:
+          of: Rollout
+
   - it: refuses a release without the owner label
     values: [../values-prod.yaml]
     set:

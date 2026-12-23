@@ -68,6 +68,25 @@ validate() {
   assert_output --partial "looks like a secret"
 }
 
+@test "validate-chart refuses a key that ends in a credential word" {
+  local key
+  for key in ACCESS_TOKEN SMTP_PASSWORD CLIENT_SECRET AWS_CREDENTIALS SIGNING_PRIVATE_KEY MAIL_API_KEY; do
+    cp deploy/chart/values-test.yaml "${chart}/values-test.yaml"
+    printf '    %s: value\n' "${key}" >>"${chart}/values-test.yaml"
+    validate
+    assert_failure 1
+    assert_output --partial "looks like a secret"
+  done
+}
+
+@test "validate-chart accepts a key that only mentions a credential" {
+  printf '    ACCESS_TOKEN_TTL: 15m\n    PASSWORD_MIN_LENGTH: 12\n' >>"${chart}/values-test.yaml"
+  PULLED_DIGEST="sha256:$(printf '0%.0s' {1..64})" validate
+  assert_failure 1
+  # The run passed the secret check and stopped later, at the digest.
+  assert_output --partial "vilna-service.digest says"
+}
+
 @test "validate-chart refuses a URL with a password in a values file" {
   printf '    UPSTREAM: https://user:pass@example.invalid\n' >>"${chart}/values-prod.yaml"
   validate
@@ -114,6 +133,16 @@ validate() {
     run scripts/check-thin-chart.sh "${chart}" "${BATS_TEST_TMPDIR}/rendered.yaml"
     assert_failure 1
     assert_output --partial "kind ${kind} is not allowed"
+  done
+}
+
+@test "check-thin-chart refuses a forbidden kind behind quotes or in a flow mapping" {
+  local line
+  for line in '"kind": Secret' "'kind': 'Secret'" '{apiVersion: v1, kind: Secret}' '{"kind":"Secret"}'; do
+    printf '%s\n' "${line}" >"${BATS_TEST_TMPDIR}/rendered.yaml"
+    run scripts/check-thin-chart.sh "${chart}" "${BATS_TEST_TMPDIR}/rendered.yaml"
+    assert_failure 1
+    assert_output --partial "kind Secret is not allowed"
   done
 }
 

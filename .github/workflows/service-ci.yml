@@ -7,7 +7,7 @@
 name: service-ci
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] read rights only, no secret, no checkout of the pull request
     branches: [main]
     types: [opened, synchronize, reopened, edited]
 

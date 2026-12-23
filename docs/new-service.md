@@ -29,7 +29,7 @@ These files name the template and belong to the service from the start; the temp
 
 ### Rename the deploy chart
 
-The chart in `deploy/chart` must carry the name of your repository; follow [Rename the chart](deployment.md#rename-the-chart). `make ci` fails until you do.
+The chart in `deploy/chart` must carry the name of your repository; follow [Rename the chart](deployment.md#rename-the-chart). `make ci` fails until you do. Push the rename directly to `main` first, before you add rulesets or open a pull request: the check of `service-ci.yml` accepts the placeholder release record only as a new file.
 
 ## 4. Keep or remove the example context
 
@@ -93,6 +93,8 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `approved-config-change`, `approved-breaking-change` | labels | the change-control workflow | the gate fails on a protected or a breaking change |
 | `template_sync` | label | the sync workflows | created by the sync action |
 | `bug`, `enhancement` | labels | the issue templates | GitHub defaults |
+
+A service that publishes to the platform leaves `VILNACRM_APP_ID` and `VILNACRM_APP_PRIVATE_KEY` unset for now ([known limitation](deployment.md#publish)).
 
 The release App needs Contents, Pull requests and Workflows (read and write) and Metadata (read), and must be allowed to push to `main` in the branch protection. `docs/repository-settings.md` lists the required status checks and the other repository settings.
 

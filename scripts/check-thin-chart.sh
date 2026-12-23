@@ -32,10 +32,12 @@ finding() {
 # Every kind a file names must be on the allow-list; Secret, Role, Namespace, CRD and the like are not.
 check_kinds() {
   local file="$1" kind
+  # Block and flow mappings, with or without quotes around the key and the value.
   while read -r kind; do
     [[ "${kind}" =~ ^(${allowed_kinds})$ ]] || finding "${file}: kind ${kind} is not allowed in a service chart"
-  done < <(sed -nE "s/^[[:space:]]*(- )?kind:[[:space:]]*[\"']?([A-Za-z]+)[\"']?[[:space:]]*(#.*)?\$/\\2/p" "${file}")
-  if grep -qE '^[[:space:]]*(- )?(hostPort:|type:[[:space:]]*(NodePort|LoadBalancer))' "${file}"; then
+  done < <(grep -oE "(^[[:space:]]*(- )?|[{,][[:space:]]*)[\"']?kind[\"']?[[:space:]]*:[[:space:]]*[\"']?[A-Za-z]+" "${file}" |
+    grep -oE '[A-Za-z]+$')
+  if grep -qE "(^[[:space:]]*(- )?|[{,][[:space:]]*)[\"']?(hostPort[\"']?[[:space:]]*:|type[\"']?[[:space:]]*:[[:space:]]*[\"']?(NodePort|LoadBalancer))" "${file}"; then
     finding "${file}: hostPort, NodePort and LoadBalancer are not allowed; the entry is the edge"
   fi
 }

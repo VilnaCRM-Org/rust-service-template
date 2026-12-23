@@ -63,6 +63,21 @@ COMPOSE
   assert_equal "$(inspected)" "postgres:19-alpine "
 }
 
+@test "the required multi-arch check fails when a leg or the change detection fails" {
+  local script="${BATS_TEST_TMPDIR}/aggregate.sh"
+  sed -n '/^  multi-arch:$/,$ { /run: |$/,$ { /run: |$/!p } }' .github/workflows/multi-arch.yml >"${script}"
+  RESULTS='success success' run bash -e "${script}"
+  assert_success
+  RESULTS='success skipped' run bash -e "${script}"
+  assert_success
+  RESULTS='success failure' run bash -e "${script}"
+  assert_failure
+  RESULTS='cancelled skipped' run bash -e "${script}"
+  assert_failure
+  run grep -F 'needs: [changes, native-image]' .github/workflows/multi-arch.yml
+  assert_success
+}
+
 @test "check-base-images names an image of a single platform" {
   echo 'FROM example/single:1' >"${BATS_TEST_TMPDIR}/Dockerfile"
   run scripts/check-base-images.sh "${BATS_TEST_TMPDIR}/Dockerfile"

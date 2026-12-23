@@ -110,7 +110,8 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 | Job | Check name | Gate | Required |
 | --- | --- | --- | --- |
 | `changes` | Changes (Multi-arch) | none | yes |
-| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | G35, G36, G10 | yes, both |
+| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | G35, G36, G10 (one architecture) | no |
+| `multi-arch` | Multi-architecture image | G35, G36, G10 (aggregator) | yes |
 
 ### `service-ci.yml` (service-ci)
 
@@ -122,7 +123,7 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 
 ### Deployment settings
 
-A service that publishes creates the environment `publish`, restricted to `main`, holding `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. Protect `main` with a ruleset that requires the checks above and allows the release App to merge, and protect the deploy/prod branch and the prod/ tags so that only that App writes them (the release guide of bootstrap-infrastructure).
+A service that publishes creates the environment `publish`, restricted to `main`, holding `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. A service that publishes leaves the release App unset ([known limitation](deployment.md#publish)). Protect `main` with a ruleset that requires the checks above and allows the release App to merge, and protect the deploy/prod branch and the prod/ tags so that only that App writes them (the release guide of bootstrap-infrastructure).
 
 The jobs that are not required have a reason:
 

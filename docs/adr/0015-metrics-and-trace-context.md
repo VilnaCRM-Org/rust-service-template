@@ -4,7 +4,7 @@ Planning decisions: the observability part of the platform deploy contract (issu
 
 ## Context
 
-The platform scrapes every service with a ServiceMonitor and correlates logs by W3C trace id. The template had request ids only. user-service already serves its metrics on a separate management port from a small registry of its own.
+The platform correlates logs by W3C trace id and can scrape a service's metrics, but not by itself: a service needs a ServiceMonitor (off by default in the library chart), its metrics port in the tenant entry and its namespace in the observability add-on. The template had request ids only. user-service already serves its metrics on a separate management port from a small registry of its own.
 
 ## Decision
 

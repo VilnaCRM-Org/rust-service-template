@@ -50,7 +50,9 @@
           "description": "Public settings only: a secret belongs to the Secret <name>-env.",
           "type": "object",
           "propertyNames": {
-            "not": { "pattern": "(PASSWORD|SECRET|TOKEN|PRIVATE|CREDENTIAL|DATABASE_URL|_KEY$)" }
+            "not": {
+              "pattern": "(PASSWORD|SECRET|TOKEN|CREDENTIALS?|PRIVATE_KEY|API_KEY|DATABASE_URL)$"
+            }
           }
         }
       }

@@ -6,7 +6,10 @@
 # Reads files only. ROOT/deploy/verify/layers.txt names the layers to check; only layer 1 exists:
 #   - publish.yml publishes on a push to main through service-publish.yml of bootstrap-infrastructure,
 #     pinned by commit, with deploy/chart, and not for a change of release.yaml alone;
-#   - service-ci.yml calls service-ci.yml the same way and never runs code of the pull request;
+#   - neither workflow is switched off with `if: false`, and publish.yml verifies the signature of
+#     the commit that it calls (SIGNER_REF);
+#   - service-ci.yml runs on pull_request_target only, calls service-ci.yml the same way and has no
+#     job or step of its own;
 #   - release.yaml is the placeholder or a record that names all of the release;
 #   - in test and in prod the canary is judged (error rate, latency, restarts) before it is promoted.
 # Exit status: 0 the contract holds; 1 it does not, one line per finding; 2 usage error.
@@ -37,6 +40,34 @@ calls_pinned() {
   code_of "$1" | grep -qE "^[[:space:]]+uses:[[:space:]]+VilnaCRM-Org/bootstrap-infrastructure/\.github/workflows/$2@[0-9a-f]{40}[[:space:]]*\$"
 }
 
+# The events of a workflow, one a line. Only the block form is read: any other spelling of `on`
+# prints `unreadable`, so that no event hides in a list or a flow mapping.
+events_of() {
+  code_of "$1" | awk '
+    /^["\047]?on["\047]?[[:space:]]*:/ {
+      seen++
+      if ($0 !~ /^on:[[:space:]]*$/) bad = 1
+      inside = 1; depth = 0; next
+    }
+    /^[^[:space:]]/ { inside = 0 }
+    inside && /[^[:space:]]/ {
+      match($0, /^ */)
+      if (!depth) depth = RLENGTH
+      if (RLENGTH > depth) next
+      event = substr($0, depth + 1)
+      if (RLENGTH < depth || event !~ /^[a-z_]+:/) { bad = 1; next }
+      sub(/:.*$/, "", event)
+      events = events event "\n"
+    }
+    END { if (bad || seen != 1) print "unreadable"; else printf "%s", events }
+  '
+}
+
+# A job or a step that can never run switches the contract off without removing it.
+never_runs() {
+  code_of "$1" | grep -qE "(^|[{,[:space:]-])[\"']?if[\"']?[[:space:]]*:[[:space:]]*([>|]|[\"']?(\\$\\{\\{)?[[:space:]]*false([^A-Za-z0-9_]|$)|.*(&&[[:space:]]*false([^A-Za-z0-9_]|$)|false[[:space:]]*&&))"
+}
+
 check_publish() {
   local file=".github/workflows/publish.yml" code
   if [[ ! -f "${root}/${file}" ]]; then
@@ -53,9 +84,16 @@ check_publish() {
   grep -qE '^[[:space:]]+branches:[[:space:]]+\[main\][[:space:]]*$' <<<"${code}" || finding "${file}: must run on a push to main"
   grep -qE '^[[:space:]]+paths-ignore:[[:space:]]+\[deploy/chart/release\.yaml\][[:space:]]*$' <<<"${code}" ||
     finding "${file}: must ignore a change of deploy/chart/release.yaml alone (paths-ignore)"
-  if grep -qE '^[[:space:]]+(pull_request|pull_request_target|workflow_dispatch|schedule):' <<<"${code}"; then
-    finding "${file}: may be started by a push only"
+  [[ "$(events_of "${root}/${file}")" == push ]] ||
+    finding "${file}: may be started by a push only, written as an 'on:' block"
+  if never_runs "${root}/${file}"; then
+    finding "${file}: must not switch a job off with 'if: false'"
   fi
+  local pinned signer
+  pinned="$(sed -nE 's/^[[:space:]]+uses:[[:space:]]+.*service-publish\.yml@([0-9a-f]{40}).*/\1/p' <<<"${code}")"
+  signer="$(sed -nE 's/^[[:space:]]+SIGNER_REF:[[:space:]]+["'\'']?([0-9a-f]{40})["'\'']?[[:space:]]*$/\1/p' <<<"${code}")"
+  [[ -n "${signer}" && "${signer}" == "${pinned}" ]] ||
+    finding "${file}: SIGNER_REF must be the commit of service-publish.yml that the file calls"
 }
 
 check_service_ci() {
@@ -65,6 +103,19 @@ check_service_ci() {
     return
   fi
   calls_pinned "${root}/${file}" service-ci.yml || finding "${file}: must call service-ci.yml at a 40-character commit"
+  [[ "$(events_of "${root}/${file}")" == pull_request_target ]] ||
+    finding "${file}: must run on pull_request_target only, written as an 'on:' block"
+  if never_runs "${root}/${file}"; then
+    finding "${file}: must not switch a job off with 'if: false'"
+  fi
+  # It only calls: a step, a flow mapping or a second call could run what the pull request brings.
+  local code others
+  code="$(code_of "${root}/${file}" | sed 's/\${{[^}]*}}//g')"
+  others="$(grep -E "(^|[{,[:space:]])[\"']?uses[\"']?[[:space:]]*:" <<<"${code}" |
+    grep -cvE '/bootstrap-infrastructure/\.github/workflows/service-ci\.yml@[0-9a-f]{40}[[:space:]]*$' || true)"
+  if [[ "${others}" != 0 ]] || grep -qE "[{}]|^[[:space:]]*(- )?[\"']?steps[\"']?[[:space:]]*:" <<<"${code}"; then
+    finding "${file}: must hold no step, flow mapping or other call"
+  fi
   if code_of "${root}/${file}" | grep -qE '^[[:space:]]*(- )?run:|actions/checkout|head\.sha|head\.ref|head_ref'; then
     finding "${file}: runs on pull_request_target, so it must not check out or run code of the pull request"
   fi

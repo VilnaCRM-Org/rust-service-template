@@ -29,6 +29,8 @@ find deploy -name '*.bak' -delete
 make validate-chart
 ```
 
+**Push the rename directly to `main`, as the first push of the new repository, before you add rulesets and before any pull request.** The shape check of `service-ci.yml` accepts the placeholder `release.yaml` only as a new file, so a pull request that renames the service inside it fails.
+
 Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `values-prod.yaml`, and set `vilna.io/owner` and `vilna.io/cost-center` in `values.yaml`. `make validate-chart` takes the repository name from `SERVICE_REPOSITORY`, then `GITHUB_REPOSITORY`, then the remote `origin`.
 
 ## The workload
@@ -47,26 +49,37 @@ Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probe
 
 ## Publish
 
-A push to `main` runs `.github/workflows/publish.yml`, which calls `service-publish.yml` of bootstrap-infrastructure: it builds both architectures, smoke-tests them, signs and pushes the image and the chart by digest. A second job verifies the signature of the digest and runs the image smoke test (the script smoke-image.sh) on it.
+A push to `main` runs `.github/workflows/publish.yml`, which calls `service-publish.yml` of bootstrap-infrastructure: it builds both architectures, signs, and pushes the image and the chart by digest. It runs no smoke test.
+
+The test that blocks a broken image is `multi-arch.yml` on the pull request, on both architectures. The job `smoke` of `publish.yml` runs after the signing, on amd64 only, and does not stop a release by itself: a failure turns the run red, and a person must act.
 
 Publishing is off until a service turns it on. The template itself never publishes. A service needs:
 
-1. the repository variable `SERVICE_PUBLISH_ENABLED` set to `true`;
-2. the environment `publish`, admitting only `main`, with the secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`;
-3. its tenant entry in the platform catalog.
+1. the renamed chart on `main` ([Rename the chart](#rename-the-chart));
+2. the repository variable `SERVICE_PUBLISH_ENABLED` set to `true`;
+3. the environment `publish`, admitting only `main`, with the secrets `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` of the key whose public half bootstrap-infrastructure holds;
+4. after the first publish, both GHCR packages (the image and `charts/<name>`) made public: the clusters and the release workflows read them without a credential;
+5. a tenant entry in the platform catalog with `ingress.ports: [8080]`, `egress: [databases]` and `scrapePorts: [9090]`;
+6. an entry in `BASELINES` (`_release_origin.py` of bootstrap-infrastructure), without which `release-pr.yml` opens no release pull request;
+7. an entry in the observability add-on of the platform, so that the analysis has metrics;
+8. no release App: leave `VILNACRM_APP_ID` and `VILNACRM_APP_PRIVATE_KEY` unset (see the known limitation below).
+
+**Known limitation.** The history check of `release-pr.yml` accepts a commit of the release App only when it changes `CHANGELOG.md` and `package.json`. `release.yml` of this template also changes `Cargo.toml` and `Cargo.lock`, so after its first version commit nothing can be released. A publishing service therefore keeps the release App unset, and uses the token flavour of the template sync, until bootstrap-infrastructure accepts the Cargo files.
 
 ## Release, canary and rollback
 
-The service has no promote workflow. The organisation's `release-pr.yml` opens a pull request that writes `deploy/chart/release.yaml`; `.github/workflows/service-ci.yml` refuses any other change of that file. Its merge releases to test. `promote.yml` moves the deploy/prod branch after test has served the release healthily.
+The service has no promote workflow. The organisation's `release-pr.yml` opens a pull request that writes `deploy/chart/release.yaml`; `.github/workflows/service-ci.yml` refuses any other change of that file. Its merge releases to test.
+
+**Promotion to prod is not possible today for a service behind the API gateway.** `promote.yml` promotes only a service that has an entry in `SITES` (`_site_probe.py`) with public hosts that answer `version.json` with the released commit. This service has neither, and the platform offers no other way yet.
 
 Both environments release by canary. After each weight the analysis judges error rate, p95 latency and restarts, and a failure aborts the rollout: test uses 50 %, prod 25 % and 50 %. Below `analysis.minRequestRate` (0.5 requests per second) the rollout pauses, and the first release of an environment has no canary.
 
-The canary shifts weights on the `HTTPRoute`, so the analysis needs that route, and promotion refuses a chart without it. Two limits follow:
+The canary shifts weights on the `HTTPRoute`, so the analysis needs that route. Two limits follow:
 
 - The route attaches to the edge `Gateway`. A service whose tenant entry has `ingress.from: api-gateway` receives its traffic through the API gateway, not through this route, so the canary does not judge it. This is a gap of the platform, to be agreed with its owners before the service relies on the canary.
-- A service with little traffic can set `vilna-service.syntheticLoad.enabled: true` (paths outside `/api`), when the platform grants it `syntheticLoad`.
+- A service behind the edge with little traffic can set `vilna-service.syntheticLoad.enabled: true` (paths outside `/api`), when the platform grants it `syntheticLoad`.
 
-Rollback: before promotion, revert the release pull request (test returns to the previous release). In prod use the organisation's rollback, which adds a new commit to the deploy/prod branch; an issue labelled `hold-prod` stops promotions at once.
+Rollback: test has none, because the shape check admits only newer releases. The cluster aborts a bad canary; the way out is to revert the code on `main` and merge the next release pull request. In prod, once a service can be promoted, the organisation's rollback adds a new commit to the deploy/prod branch, and an issue labelled `hold-prod` stops promotions at once.
 
 ## Migration and workers
 

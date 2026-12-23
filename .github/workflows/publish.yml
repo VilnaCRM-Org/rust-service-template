@@ -1,9 +1,10 @@
 # Publishes the service image and its chart (docs/deployment.md).
 #
-# The build for both architectures, the smoke test of each, the SBOM, the provenance, the cosign
-# signatures and the push by digest are the reusable workflow `service-publish.yml` of
-# bootstrap-infrastructure, pinned by a full commit SHA. This file adds only a check of the published
-# digest. There is no promote workflow: the organisation's `release-pr.yml` writes
+# The build for both architectures, the SBOM, the provenance, the cosign signatures and the push by
+# digest are the reusable workflow `service-publish.yml` of bootstrap-infrastructure, pinned by a
+# full commit SHA. That workflow runs no smoke test; the blocking one is multi-arch.yml on the pull
+# request. This file adds only a check of the published digest, on amd64, after it is signed: a
+# failure turns the run red and does not stop a release by itself. There is no promote workflow: the organisation's `release-pr.yml` writes
 # `deploy/chart/release.yaml` and its `promote.yml` moves `deploy/prod`.
 #
 # The template never publishes. A service publishes only when the repository variable

@@ -8,7 +8,7 @@ The platform's nodes are x86-64, while developers and client clusters may run ar
 
 ## Decision
 
-Images are built for `linux/amd64` and `linux/arm64`. A pull request builds the production image and runs its smoke test natively on a runner of each architecture, without emulation and without stopping at the first failure. `make check-base-images` refuses a base or compose image that lacks either platform. The publish workflow of the organisation builds the released image; this repository adds no second publish step.
+Images are built for `linux/amd64` and `linux/arm64`. A pull request builds the production image and runs its smoke test natively on a runner of each architecture, without emulation and without stopping at the first failure. `make check-base-images` refuses a base or compose image that lacks either platform. The publish workflow of the organisation builds the released image and runs no test of it, so this pull-request job is what blocks a broken image; this repository adds no second publish step.
 
 ## Consequences
 

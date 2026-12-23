@@ -8,7 +8,7 @@ A release must be tested before it serves users, and a later change or a templat
 
 ## Decision
 
-Three things judge a release. Before the merge, the gates of `make ci` run on the pull request. At publish, the organisation's workflow smoke-tests the image on both architectures and signs it. At release, the canary in test and in prod judges error rate, latency and restarts before promotion. `make validate-delivery-contract` checks that a repository keeps the publish call, the release-record check, the form of `release.yaml` and the judged canary in both environments. `deploy/verify/layers.txt` names the checked layers; only layer 1 exists.
+Three things judge a release. Before the merge, the gates of `make ci` run on the pull request. The pull request also builds and smoke-tests the image on both architectures. At publish, the organisation's workflow builds and signs the image; the smoke test of the published digest runs afterwards, on amd64, and does not stop a release. At release, the canary in test and in prod judges error rate, latency and restarts before promotion. `make validate-delivery-contract` checks that a repository keeps the publish call, the release-record check, the form of `release.yaml` and the judged canary in both environments. `deploy/verify/layers.txt` names the checked layers; only layer 1 exists.
 
 ## Consequences
 

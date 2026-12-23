@@ -80,6 +80,49 @@ refused() {
   refused "must not check out"
 }
 
+@test "a service-ci without the pull_request_target trigger is refused" {
+  edit 's/^  pull_request_target:.*/  pull_request:/' "${tree}/.github/workflows/service-ci.yml"
+  refused "must run on pull_request_target only"
+}
+
+@test "another spelling of the events is refused" {
+  local spelling
+  for spelling in 'on: [push, pull_request]' 'on: pull_request' 'on: {push: {}, pull_request: {}}' '"on":'; do
+    cp .github/workflows/publish.yml "${publish}"
+    edit "s/^on:$/${spelling}/" "${publish}"
+    refused "may be started by a push only"
+  done
+  cp .github/workflows/publish.yml "${publish}"
+  edit 's/^on:$/on:\n  "pull_request":/' "${publish}"
+  refused "may be started by a push only"
+}
+
+@test "a publish whose signer is another commit is refused" {
+  edit "s/SIGNER_REF: .*/SIGNER_REF: $(printf '0%.0s' {1..40})/" "${publish}"
+  refused "SIGNER_REF must be the commit"
+}
+
+@test "a job that is switched off is refused" {
+  local condition
+  for condition in 'false' "'false'" '${{ false }}' '${{ false \&\& true }}' '${{ vars.X == 1 \&\& false }}' '>'; do
+    cp .github/workflows/publish.yml "${publish}"
+    edit "s|^    if: .*|    if: ${condition}|" "${publish}"
+    refused "switch a job off"
+  done
+  edit 's/^  release:$/  release:\n    if: false/' "${tree}/.github/workflows/service-ci.yml"
+  refused "service-ci.yml: must not switch a job off"
+}
+
+@test "a service-ci with a step, a flow mapping or another call is refused" {
+  local addition
+  for addition in '    steps: [{run: make}]' '    steps:' '  other: {uses: ./.github/workflows/tests.yml}' \
+    '    uses: ./.github/workflows/tests.yml'; do
+    cp .github/workflows/service-ci.yml "${tree}/.github/workflows/service-ci.yml"
+    printf '%s\n' "${addition}" >>"${tree}/.github/workflows/service-ci.yml"
+    refused "service-ci.yml"
+  done
+}
+
 @test "a release record that is neither the placeholder nor complete is refused" {
   echo 'source-sha: "abc"' >>"${tree}/deploy/chart/release.yaml"
   refused "placeholder or a complete record"
