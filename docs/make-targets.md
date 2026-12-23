@@ -10,7 +10,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 - **HOST** targets drive Docker themselves (lifecycle, image-based tools, load tests, Bats) or are plain host commands. They always run where Make runs and print nothing special in container mode. A HOST target that calls the container engine exits with status 2 and `This target needs a reachable container engine (docker).` when `docker info` fails.
 - **Needs** names the compose services that must be healthy: `database` is PostgreSQL, `app` is the development container. Targets that need services start them through their prerequisites (`ensure-deps`, `ensure-database`, `setup-test-db`) with `docker compose up --no-recreate`, so a service that already runs is never stopped or altered. "The isolated environment" means the target starts and removes the production-image environment of the load tests itself.
 - **The test database.** The targets that use it (`setup-test-db`, `validate-sqlx-metadata`, `integration-tests`, `e2e-tests`, the coverage and mutation targets, `sqlx-prepare`) run behind `scripts/with-env.sh .env .env.test --` with `DATABASE_URL` removed first, so they always use the database `<DB_NAME>_test` of `.env.test`, even when the shell exports a `DATABASE_URL` for the development database (a habit of `sqlx-cli` users). Every other variable of the caller still wins over the two files; set `DB_PORT` or `DB_NAME` to move the test database. `scripts/setup-test-db.sh` itself refuses, with status 2, a database whose name does not end in `_test`, because it drops the database it is given.
-- **In `make ci`** says whether the aggregate runs the target; the gate in brackets is the gate it passes (G1 to G32).
+- **In `make ci`** says whether the aggregate runs the target; the gate in brackets is the gate it passes (G1 to G36).
 
 ## All targets
 
@@ -102,7 +102,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `setup-load-test-db` | HOST | the isolated environment already running (the target neither starts nor removes it) | via the wrapper | Drop, create and migrate the database of the isolated load-test environment |
 | `setup-test-db` | TOOL | database | yes | Drop, create and migrate the test database |
 | `sh` | HOST | app | no | Open a shell in the development container |
-| `smoke-image` | HOST | none | no | Start the image IMAGE hardened next to a throw-away database and check its probes |
+| `smoke-image` | HOST | none | yes (G36) | Start the image IMAGE hardened next to a throw-away database and check its probes |
 | `smoke-load-tests` | HOST | the isolated environment (the target starts and removes it) | yes (G22) | Run every load scenario with the smoke profile |
 | `spike-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the spike profile |
 | `sqlx-prepare` | TOOL | database, test database | no | Regenerate the offline query metadata in .sqlx from the freshly migrated test database |
@@ -173,7 +173,7 @@ All 68 targets of the PHP template are accounted for. "Kept" means the same name
 | `ci-deptrac` | merged into `ci-static-analysis` | |
 | `ci-tests-and-openapi` | split into `ci-tests` and `ci-contracts` | |
 
-New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `smoke-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `ci-list`, `ci-delivery` and `ci-cli`.
+New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `smoke-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `check-no-aws`, `validate-delivery-contract`, `validate-chart`, `check-base-images`, `ci-list`, `ci-delivery` and `ci-cli`.
 
 Removed since the first version because no requirement asks for them: `run` (it ran cargo on the host outside the execution switch; `cargo run -p service -- serve` works without a wrapper) and `migrate-status`.
 
@@ -232,6 +232,7 @@ A gate target has its negative test in the Bats suite and no second passing run 
 | G33 | `validate-delivery-contract` | stage 1 | `make_delivery_contract.bats` (one test per broken rule) |
 | G34 | `validate-chart` | stage 2 | `make_deploy_chart.bats` (a wrong chart name, a secret in a values file, a forbidden kind, a wrong library digest) |
 | G35 | `check-base-images` | stage 6 | `make_base_images.bats` (a single-platform image) |
+| G36 | `smoke-image` | stage 6 | `make_delivery.bats` (an image that runs as root) |
 
 ## Targets without a Bats test
 

@@ -102,15 +102,15 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 | `check-no-aws` | No AWS dependency | G32 | yes |
 | `docs-check` | Documentation drift | G26 | yes |
 | `architecture-model` | Architecture model | G27 | yes |
-| `delivery-contract` | Delivery contract | `validate-delivery-contract` | yes |
-| `deploy-chart` | Deploy chart | `validate-chart` | yes |
+| `delivery-contract` | Delivery contract | G33 | yes |
+| `deploy-chart` | Deploy chart | G34 | yes |
 
 ### `multi-arch.yml` (Multi-arch)
 
 | Job | Check name | Gate | Required |
 | --- | --- | --- | --- |
 | `changes` | Changes (Multi-arch) | none | yes |
-| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | `check-base-images`, `build-prod-image`, `smoke-image` | yes, both |
+| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | G35, G36, G10 | yes, both |
 
 ### `service-ci.yml` (service-ci)
 
