@@ -70,11 +70,19 @@ pub fn base_topic(topic: &str) -> &str {
         .unwrap_or(topic)
 }
 
-/// The failed attempts that the record carries: 0 for a record that was never retried.
+/// Whether the record was read from a retry topic.
+#[must_use]
+pub fn is_retry(record: &IncomingRecord) -> bool {
+    record.topic.ends_with(RETRY_SUFFIX)
+}
+
+/// The failed attempts that the record carries: 0 for a record that was never retried. Only a
+/// retry topic is believed; any producer of the events topic can write the header.
 #[must_use]
 pub fn attempts_of(record: &IncomingRecord) -> u32 {
     record
         .header_text(HEADER_ATTEMPTS)
+        .filter(|_| is_retry(record))
         .and_then(|text| text.parse().ok())
         .unwrap_or(0)
 }

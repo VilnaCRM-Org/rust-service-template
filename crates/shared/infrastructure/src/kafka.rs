@@ -138,22 +138,12 @@ impl Failure {
     /// The failure that a client error means.
     pub(crate) fn of(error: &KrafkaError) -> Self {
         if let KrafkaError::Auth { message, .. } = error {
-            return if message.contains(TLS_HANDSHAKE_FAILED) {
-                Self::Tls
-            } else {
-                Self::Credentials
-            };
+            return of_authentication(message);
         }
-        if matches!(error, KrafkaError::Protocol { message, .. } if message.starts_with(UNDECODABLE_BATCH))
-        {
-            Self::Undecodable
-        } else if matches!(error, KrafkaError::Timeout { .. }) {
-            Self::Timeout
-        } else if matches!(error, KrafkaError::Broker { code, .. } if refuses_the_record(*code)) {
-            Self::Rejected
-        } else {
-            Self::Broker
+        if matches!(error, KrafkaError::Timeout { .. }) {
+            return Self::Timeout;
         }
+        of_refusal(error).unwrap_or(Self::Broker)
     }
 
     /// Logs the failure of `operation` and answers the port's error.
@@ -170,6 +160,24 @@ impl Failure {
             MessagingError::Unavailable
         }
     }
+}
+
+/// Whether the TLS handshake or the SASL exchange failed.
+fn of_authentication(message: &str) -> Failure {
+    if message.contains(TLS_HANDSHAKE_FAILED) {
+        Failure::Tls
+    } else {
+        Failure::Credentials
+    }
+}
+
+/// The failure of a record or of a batch that is itself the reason.
+fn of_refusal(error: &KrafkaError) -> Option<Failure> {
+    if matches!(error, KrafkaError::Broker { code, .. } if refuses_the_record(*code)) {
+        return Some(Failure::Rejected);
+    }
+    matches!(error, KrafkaError::Protocol { message, .. } if message.starts_with(UNDECODABLE_BATCH))
+        .then_some(Failure::Undecodable)
 }
 
 /// Whether the broker's code says that this record can never be written.

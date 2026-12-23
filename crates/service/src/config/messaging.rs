@@ -21,6 +21,10 @@ pub(crate) const DEFAULT_HEARTBEAT_FILE: &str = "/tmp/service-worker.heartbeat";
 /// Seconds after which a heartbeat is stale when `WORKER_HEARTBEAT_MAX_AGE_SECONDS` is not set.
 pub(crate) const DEFAULT_HEARTBEAT_MAX_AGE_SECONDS: u64 = 60;
 
+/// The longest wait before a retry: the consumer waits between two polls, and both this wait and
+/// the handling of a batch must fit into the poll interval of the group (10 minutes).
+const MAX_RETRY_DELAY_MS: u64 = 300_000;
+
 const SECONDS_PER_DAY: u64 = 86_400;
 
 /// How events travel.
@@ -156,7 +160,7 @@ fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -
     );
     let delay = collector.collect(
         "KAFKA_RETRY_DELAY_MS",
-        millis(kafka.retry_delay.as_deref(), 60_000, 1..=86_400_000),
+        millis(kafka.retry_delay.as_deref(), 60_000, 1..=MAX_RETRY_DELAY_MS),
     );
     let wait = collector.collect(
         "CONSUMER_POLL_WAIT_MS",

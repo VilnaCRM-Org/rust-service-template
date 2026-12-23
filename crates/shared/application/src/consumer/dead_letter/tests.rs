@@ -26,7 +26,19 @@ fn the_base_topic_drops_the_suffix(#[case] topic: &str, #[case] expected: &str) 
 #[case::number(&[("x-attempts", "2")], 2)]
 #[case::garbage(&[("x-attempts", "two")], 0)]
 fn the_attempts_come_from_the_header(#[case] headers: &[(&str, &str)], #[case] expected: u32) {
-    assert_eq!(attempts_of(&record(Vec::new(), headers)), expected);
+    let retried = IncomingRecord {
+        topic: "service.events.v1.retry".to_owned(),
+        ..record(Vec::new(), headers)
+    };
+
+    assert_eq!(attempts_of(&retried), expected);
+}
+
+#[test]
+fn a_record_of_the_events_topic_claims_no_attempts() {
+    let forged = record(Vec::new(), &[("x-attempts", "99")]);
+
+    assert_eq!(attempts_of(&forged), 0);
 }
 
 #[test]

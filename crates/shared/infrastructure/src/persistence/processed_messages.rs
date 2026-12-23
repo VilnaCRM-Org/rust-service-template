@@ -23,6 +23,10 @@ const TAKE: &str = "\
 const HOLDER: &str =
     "SELECT status FROM processed_messages WHERE event_id = $1 AND event_type = $2";
 
+const APPLIED: &str = "\
+    SELECT EXISTS (SELECT 1 FROM processed_messages \
+        WHERE event_id = $1 AND event_type = $2 AND status = 'done' AND expires_at > now())";
+
 const FINISH: &str = "\
     UPDATE processed_messages SET status = 'done', lease_expires_at = now(), \
         expires_at = now() + make_interval(secs => $3) \
@@ -102,6 +106,14 @@ impl PgProcessedMessages {
         })
     }
 
+    async fn is_done(&self, key: &MessageKey) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(APPLIED)
+            .bind(key.event_id.as_uuid())
+            .bind(&key.event_type)
+            .fetch_one(&self.pool)
+            .await
+    }
+
     async fn finish(&self, key: &MessageKey) -> Result<(), sqlx::Error> {
         sqlx::query(FINISH)
             .bind(key.event_id.as_uuid())
@@ -135,6 +147,12 @@ impl ProcessedMessages for PgProcessedMessages {
 
     async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
         self.finish(key).await.map_err(|error| store_failed(&error))
+    }
+
+    async fn applied(&self, key: &MessageKey) -> Result<bool, ProcessedStoreError> {
+        self.is_done(key)
+            .await
+            .map_err(|error| store_failed(&error))
     }
 
     async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {

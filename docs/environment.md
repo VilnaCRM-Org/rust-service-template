@@ -36,7 +36,7 @@ A service that adds variables for its own adapters adds their rows here. The syn
 | `KAFKA_EVENTS_TOPIC` | string; its `.retry` and `.dlq` topics must exist too | `service.events.v1` | no | `service serve`, `outbox-relay`, `consume`, `redrive`; compose creates the three topics | none |
 | `KAFKA_CONSUMER_GROUP` | string; `redrive` uses `<group>.redrive` | `service` | no | `service consume`, `redrive` | none |
 | `KAFKA_DELIVERY_TIMEOUT_MS` | integer 1 to 300 000 | `5000` | no | `service serve`, `outbox-relay`, `consume`, `redrive` | none |
-| `KAFKA_RETRY_DELAY_MS` | integer 1 to 86 400 000 | `60000` | no | `service consume`: the wait before a retry | none |
+| `KAFKA_RETRY_DELAY_MS` | integer 1 to 300 000 | `60000` | no | `service consume`: the wait before a retry | none |
 | `KAFKA_BROKER_STATE_WINDOW` | duration, `1s` to `10m` | `30s` | no | `service serve`: how long one answer of the brokers keeps the health probe up | none |
 | `OUTBOX_ENABLED` | `true` or `false` | `false` | no | `service serve`: events are stored in the outbox with their change and not published directly | none |
 | `OUTBOX_BATCH_SIZE` | integer 1 to 1000 | `100` | no | `service outbox-relay` | none |

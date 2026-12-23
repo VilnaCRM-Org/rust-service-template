@@ -807,3 +807,16 @@ fn every_field_of_serve_args_is_consumed_by_from_args() {
         assert_eq!(variables(args), [reported], "{variable} is not consumed");
     }
 }
+
+/// The consumer waits between two polls, so a longer delay would cost it its partitions.
+#[test]
+fn the_retry_delay_stays_within_the_poll_interval() {
+    let with = |raw: &str| {
+        let mut args = valid();
+        args.kafka.retry_delay = some(raw);
+        args
+    };
+
+    assert!(Config::from_args(with("300000")).is_ok());
+    assert_eq!(variables(with("300001")), ["KAFKA_RETRY_DELAY_MS"]);
+}

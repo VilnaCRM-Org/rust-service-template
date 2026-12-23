@@ -1,7 +1,7 @@
 //! Consumption ports: the records a worker reads, the log of the messages it applied and the
 //! offsets it commits.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::port::messaging::MessagingError;
 use crate::value_object::uuid::Uuid;
@@ -21,6 +21,8 @@ pub struct IncomingRecord {
     pub payload: Vec<u8>,
     /// Headers, in order.
     pub headers: Vec<(String, Vec<u8>)>,
+    /// When the record was written to its topic, when the broker says.
+    pub published_at: Option<SystemTime>,
 }
 
 impl IncomingRecord {
@@ -101,6 +103,9 @@ pub trait ProcessedMessages: std::fmt::Debug + Send + Sync {
 
     /// Marks the claimed message as applied, for as long as the retention of the log.
     async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError>;
+
+    /// Whether the message was applied and is still remembered. It takes no claim.
+    async fn applied(&self, key: &MessageKey) -> Result<bool, ProcessedStoreError>;
 
     /// Gives the claimed message back after a failed attempt, so that the next attempt can take it.
     async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError>;

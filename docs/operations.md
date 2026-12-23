@@ -547,7 +547,7 @@ Rules for both files:
 
 These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-relay`, `consume` and `redrive` are commands of the service binary and exit with status 2 without it; the relay and the consumer run as processes of their own. With `APP_ENV=prod` the security protocol must be `ssl` or `sasl_ssl`. `service check-config` names every missing or wrong value and prints none.
 
-On SIGTERM both workers finish what they are doing and exit with status 0. A consumer that is waiting for the delay of a retry stops waiting: it commits the records it handled, and the waiting one is delivered again. Each worker writes a heartbeat file once per round; `service healthcheck --worker` exits 1 when it is older than `WORKER_HEARTBEAT_MAX_AGE_SECONDS`.
+On SIGTERM both workers finish what they are doing and exit with status 0. A consumer waits only for what is left of the delay since the retried record was written, commits each record it waited for, and waits at most one delay per poll, which stays below the 10 minutes a group member may go without polling. A message that another consumer holds goes back to the retry topic without using an attempt. `x-attempts` counts only on the retry topic. A consumer that is waiting for the delay of a retry stops waiting: it commits the records it handled, and the waiting one is delivered again. Each worker writes a heartbeat file once per round; `service healthcheck --worker` exits 1 when it is older than `WORKER_HEARTBEAT_MAX_AGE_SECONDS`.
 
 ### The broker probe
 

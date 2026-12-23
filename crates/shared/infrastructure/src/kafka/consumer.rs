@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use krafka::ConsumerRecord;
@@ -24,6 +24,10 @@ use super::{Connector, Failure, KafkaSettings, timed_out};
 /// The most bytes one record batch may decompress to. The events are at most 64 KiB each, so only
 /// a hostile or broken producer writes more; the default of the client is 128 MiB.
 const MAX_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
+/// The longest a member may go without a poll before the group takes its partitions. It must
+/// stay well above the longest wait before a retry, which happens between two polls.
+pub const MAX_POLL_INTERVAL: Duration = Duration::from_mins(10);
 
 /// The group, the topics and the size of a poll of a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +87,7 @@ impl KrafkaSource {
             .isolation_level(IsolationLevel::ReadCommitted)
             .max_poll_records(i32::from(self.config.max_records))
             .max_decompressed_size(MAX_BATCH_BYTES)
+            .max_poll_interval(MAX_POLL_INTERVAL)
             .metrics_push(false)
             .build()
             .await?;
@@ -180,6 +185,9 @@ fn incoming(record: ConsumerRecord) -> IncomingRecord {
             .into_iter()
             .filter_map(|(name, value)| value.map(|value| (name, value.to_vec())))
             .collect(),
+        published_at: u64::try_from(record.timestamp)
+            .ok()
+            .and_then(|millis| UNIX_EPOCH.checked_add(Duration::from_millis(millis))),
     }
 }
 

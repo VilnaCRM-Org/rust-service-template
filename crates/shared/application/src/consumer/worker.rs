@@ -6,6 +6,7 @@
 //! come again.
 
 use std::future::Future;
+use std::ops::Range;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,15 +16,20 @@ use shared_domain::port::consumption::{
 };
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError};
 use shared_domain::{Clock, Counter, Gauge, Label, Metrics};
+use tokio::time::Instant;
 
 use super::dead_letter::{
-    attempts_of, base_topic, dead_letter_record, is_oversized, retry_record, without_payload,
+    attempts_of, base_topic, dead_letter_record, is_oversized, is_retry, retry_record,
+    without_payload,
 };
 use super::handler::{ConsumedMessage, HandlerError, HandlerRegistry, MessageHandler};
 use super::retry::{RetryPolicy, Verdict};
 
 /// The longest stretch of a wait without a beat of the heartbeat.
 const BEAT_EVERY: Duration = Duration::from_secs(5);
+
+/// The least time between two looks at a message that another worker holds.
+const BUSY_REST: Duration = Duration::from_secs(1);
 
 /// The class of a record that is not an envelope.
 const CLASS_INVALID: &str = "invalid";
@@ -145,51 +151,114 @@ impl MessageConsumer {
         }
     }
 
-    /// Handles the records in order, then commits those it handled. A `stop` that completes while
-    /// a retry waits for its delay ends the batch there; the record is delivered again to the next
-    /// consumer. Returns whether `stop` completed.
+    /// Handles the records in order and commits those it handled: at once after one it waited
+    /// for, the rest at the end. A `stop` that completes before a record or while it waits ends
+    /// the batch there; the record is delivered again to the next consumer. Returns whether `stop`
+    /// completed.
+    ///
+    /// All waits of a batch end one delay after it started, so that the next poll comes in time
+    /// for the group.
     async fn handle_batch<S: Future<Output = ()>>(
         &self,
         records: &[IncomingRecord],
         mut stop: Pin<&mut S>,
     ) -> Result<bool, ConsumerError> {
+        let started = Instant::now();
+        let deadline = started
+            .checked_add(self.settings.policy.delay)
+            .unwrap_or(started);
         let mut handled = 0_usize;
+        let mut committed = 0_usize;
         let mut stopped = false;
         for record in records {
-            stopped = self.stops_before(record, stop.as_mut()).await;
+            let wait = self.retry_wait(record, deadline).await?;
+            stopped = self.stops_before(wait, stop.as_mut()).await;
             if stopped {
                 break;
             }
-            let outcome = self.handle(record).await?;
-            self.account(record, outcome);
+            self.settle(record).await?;
             handled = handled.saturating_add(1);
+            committed = self
+                .commit_waited(records, committed..handled, wait)
+                .await?;
         }
-        self.commit(records.get(..handled).unwrap_or_default())
-            .await?;
+        self.commit(records.get(committed..handled)).await?;
         Ok(stopped)
     }
 
-    /// Waits out the delay of a retried record; says whether `stop` completed first.
-    async fn stops_before<S: Future<Output = ()>>(
+    /// Handles one record and counts it.
+    async fn settle(&self, record: &IncomingRecord) -> Result<(), ConsumerError> {
+        let outcome = self.handle(record).await?;
+        self.account(record, outcome);
+        Ok(())
+    }
+
+    /// Commits the `pending` records at once when the last of them was waited for; answers where
+    /// the records without a commit start.
+    async fn commit_waited(
+        &self,
+        records: &[IncomingRecord],
+        pending: Range<usize>,
+        wait: Duration,
+    ) -> Result<usize, MessagingError> {
+        if wait.is_zero() {
+            return Ok(pending.start);
+        }
+        let next = pending.end;
+        self.commit(records.get(pending)).await?;
+        Ok(next)
+    }
+
+    /// What is left of the delay of a record of the retry topic. A message that was applied
+    /// meanwhile is not waited for.
+    async fn retry_wait(
         &self,
         record: &IncomingRecord,
-        stop: Pin<&mut S>,
-    ) -> bool {
-        if attempts_of(record) == 0 {
-            return false;
+        deadline: Instant,
+    ) -> Result<Duration, ProcessedStoreError> {
+        if !is_retry(record) {
+            return Ok(Duration::ZERO);
         }
-        tokio::select! {
-            biased;
-            () = stop => true,
-            () = self.wait(self.settings.policy.delay) => false,
+        let delay = self.settings.policy.delay;
+        let age = record.published_at.map_or(Duration::ZERO, |published| {
+            let now = self.ports.clock.now();
+            now.duration_since(published).unwrap_or_default()
+        });
+        let left = delay
+            .saturating_sub(age)
+            .min(deadline.saturating_duration_since(Instant::now()));
+        if left.is_zero() || self.already_applied(record).await? {
+            return Ok(Duration::ZERO);
+        }
+        Ok(left)
+    }
+
+    async fn already_applied(&self, record: &IncomingRecord) -> Result<bool, ProcessedStoreError> {
+        match ConsumedMessage::decode(record) {
+            Ok(message) => self.ports.processed.applied(&message.key).await,
+            Err(_) => Ok(false),
         }
     }
 
-    async fn commit(&self, handled: &[IncomingRecord]) -> Result<(), MessagingError> {
-        if handled.is_empty() {
-            return Ok(());
+    /// Beats, then waits for `wait`; says whether `stop` completed first.
+    async fn stops_before<S: Future<Output = ()>>(
+        &self,
+        wait: Duration,
+        stop: Pin<&mut S>,
+    ) -> bool {
+        self.ports.heartbeat.beat();
+        tokio::select! {
+            biased;
+            () = stop => true,
+            () = self.wait(wait) => false,
         }
-        self.ports.source.commit(handled).await
+    }
+
+    async fn commit(&self, handled: Option<&[IncomingRecord]>) -> Result<(), MessagingError> {
+        match handled {
+            Some(records) if !records.is_empty() => self.ports.source.commit(records).await,
+            _ => Ok(()),
+        }
     }
 
     /// Counts the record by its topic, without the suffix of the retry and dead-letter topics.
@@ -270,10 +339,7 @@ impl MessageConsumer {
     ) -> Result<Outcome, ConsumerError> {
         match self.ports.processed.claim(&message.key).await? {
             Claim::Duplicate => Ok(Outcome::Handled),
-            Claim::InFlight => {
-                let busy = HandlerError::Transient(BUSY.to_owned());
-                self.fail(record, failed, &busy).await
-            }
+            Claim::InFlight => self.postpone(record, failed).await,
             Claim::Started => self.run_handler(record, failed, handler, message).await,
         }
     }
@@ -299,6 +365,44 @@ impl MessageConsumer {
         }
     }
 
+    /// Puts a message that another worker holds back to the retry topic, with no attempt counted:
+    /// its holder either applies it or lets its lease run out.
+    async fn postpone(
+        &self,
+        record: &IncomingRecord,
+        failed: u32,
+    ) -> Result<Outcome, ConsumerError> {
+        self.wait(BUSY_REST.saturating_sub(self.settings.policy.delay))
+            .await;
+        if self.requeue(record, failed).await? {
+            return Ok(Outcome::Failed);
+        }
+        let busy = HandlerError::Transient(BUSY.to_owned());
+        self.park(record, failed, busy.class(), &busy.to_string())
+            .await
+    }
+
+    /// Publishes the record to the retry topic; `false` when its copy could be refused, or was.
+    async fn requeue(
+        &self,
+        record: &IncomingRecord,
+        attempts: u32,
+    ) -> Result<bool, MessagingError> {
+        if is_oversized(record) {
+            return Ok(false);
+        }
+        match self
+            .ports
+            .publisher
+            .publish(retry_record(record, attempts))
+            .await
+        {
+            Ok(()) => Ok(true),
+            Err(MessagingError::Rejected) => Ok(false),
+            Err(unavailable) => Err(unavailable),
+        }
+    }
+
     /// Sends the failed record where the policy says. A retry that could be refused, or was, goes
     /// to the dead letters instead.
     async fn fail(
@@ -308,15 +412,13 @@ impl MessageConsumer {
         error: &HandlerError,
     ) -> Result<Outcome, ConsumerError> {
         let attempts = match self.settings.policy.decide(failed, error) {
-            Verdict::Retry { attempts } if !is_oversized(record) => {
-                let retry = retry_record(record, attempts);
-                match self.ports.publisher.publish(retry).await {
-                    Ok(()) => return Ok(Outcome::Failed),
-                    Err(MessagingError::Rejected) => attempts,
-                    Err(unavailable) => return Err(unavailable.into()),
+            Verdict::Retry { attempts } => {
+                if self.requeue(record, attempts).await? {
+                    return Ok(Outcome::Failed);
                 }
+                attempts
             }
-            Verdict::Retry { attempts } | Verdict::DeadLetter { attempts } => attempts,
+            Verdict::DeadLetter { attempts } => attempts,
         };
         self.park(record, attempts, error.class(), &error.to_string())
             .await

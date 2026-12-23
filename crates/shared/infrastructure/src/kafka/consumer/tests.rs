@@ -167,6 +167,7 @@ fn the_offset_after_the_last_record_of_each_partition_is_committed() {
         key: None,
         payload: Vec::new(),
         headers: Vec::new(),
+        published_at: None,
     };
     let records = [
         record("a", 0, 4),
@@ -246,10 +247,11 @@ async fn produce_compressed(broker: &Broker, size: usize) {
         .build()
         .await
         .unwrap();
-    producer
+    let written = producer
         .send(krafka::producer::Record::new(TOPIC, vec![0_u8; size]))
         .await
         .unwrap();
+    assert_eq!(written.partition, 0);
     drop((producer, kafka));
 }
 

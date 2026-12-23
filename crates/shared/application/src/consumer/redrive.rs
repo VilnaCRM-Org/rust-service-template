@@ -180,7 +180,7 @@ async fn republish(
     report: &mut RedriveReport,
 ) -> Result<(), MessagingError> {
     let mut confirmed = 0_usize;
-    let mut published = 0_usize;
+    let mut sent = 0_usize;
     let mut outcome = Ok(());
     for record in records {
         if record.header(HEADER_PAYLOAD_OMITTED).is_none() {
@@ -188,11 +188,11 @@ async fn republish(
             if outcome.is_err() {
                 break;
             }
-            published = published.saturating_add(1);
+            sent = sent.saturating_add(1);
         }
         confirmed = confirmed.saturating_add(1);
     }
-    report.republished = report.republished.saturating_add(published);
+    report.republished = report.republished.saturating_add(sent);
     if let Some(done) = records.get(..confirmed).filter(|done| !done.is_empty()) {
         source.commit(done).await?;
     }

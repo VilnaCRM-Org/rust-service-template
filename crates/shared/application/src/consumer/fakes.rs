@@ -37,6 +37,7 @@ pub(super) fn record(payload: Vec<u8>, headers: &[(&str, &str)]) -> IncomingReco
             .iter()
             .map(|(name, value)| ((*name).to_owned(), value.as_bytes().to_vec()))
             .collect(),
+        published_at: None,
     }
 }
 
@@ -181,6 +182,10 @@ impl ProcessedMessages for MemoryLog {
     async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
         self.put(key, "done");
         Ok(())
+    }
+
+    async fn applied(&self, key: &MessageKey) -> Result<bool, ProcessedStoreError> {
+        Ok(self.status(key) == Some("done"))
     }
 
     async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
