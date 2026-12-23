@@ -49,7 +49,7 @@ A service that adds variables for its own adapters adds their rows here. The syn
 | `PROCESSED_MESSAGE_LEASE_SECONDS` | integer 1 to 86 400 | `300` | no | `service consume`: how long one worker holds a message | none |
 | `WORKER_HEARTBEAT_FILE` | path | `/tmp/service-worker.heartbeat` | no | `service outbox-relay` and `consume` write it; `service healthcheck --worker` reads it | none |
 | `WORKER_HEARTBEAT_MAX_AGE_SECONDS` | integer 1 to 3600 | `60` | no | `service healthcheck --worker` | none |
-| `FEATURE_FLAGS_OFREP_URL` | `http://` or `https://` URL | unset (every flag has its default) | no | `service serve`: the OFREP flag relay; an evaluation is for the targeting key `service` (the service name) unless the code names a subject | none |
+| `FEATURE_FLAGS_OFREP_URL` | `http://` or `https://` URL with a host, a valid port and no user or password | unset (every flag has its default) | no | `service serve`: the OFREP flag relay; an evaluation is for the targeting key `service` (the service name) unless the code names a subject | none |
 | `FEATURE_FLAGS_TIMEOUT` | duration | `200ms` | no | `service serve`: the budget of one flag evaluation | none |
 
 Cross-field rules checked at start-up: `HEALTH_PROBE_TIMEOUT >= DATABASE_ACQUIRE_TIMEOUT`; `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`; `OUTBOX_LEASE_MS > KAFKA_DELIVERY_TIMEOUT_MS`; `PROCESSED_MESSAGE_TTL_SECONDS > PROCESSED_MESSAGE_LEASE_SECONDS`; `HTTP_REQUEST_TIMEOUT > FEATURE_FLAGS_TIMEOUT`; and, with Kafka on and the outbox off, `HTTP_REQUEST_TIMEOUT > KAFKA_DELIVERY_TIMEOUT_MS`, because the request waits for the publish. The Kafka, outbox and consumer variables are checked also when Kafka is off. A configuration problem never prints the value of a variable.

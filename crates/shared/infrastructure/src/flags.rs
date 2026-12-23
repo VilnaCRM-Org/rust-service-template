@@ -64,17 +64,14 @@ async fn provider(url: &str) -> Option<OfrepProvider> {
         base_url: url.trim_end_matches('/').to_owned(),
         ..OfrepOptions::default()
     };
-    match OfrepProvider::new(options).await {
-        Ok(provider) => Some(provider),
-        Err(error) => {
-            warn_unusable(&error);
-            None
-        }
-    }
+    // The error of the client can repeat the URL, which is never logged.
+    let created = OfrepProvider::new(options).await;
+    created.map_or_else(|_shows_the_url| warn_unusable(), Some)
 }
 
-fn warn_unusable(error: &dyn std::fmt::Display) {
-    tracing::warn!(%error, "feature-flag relay unusable, every flag takes its default");
+fn warn_unusable() -> Option<OfrepProvider> {
+    tracing::warn!("feature-flag relay unusable, every flag takes its default");
+    None
 }
 
 #[async_trait::async_trait]

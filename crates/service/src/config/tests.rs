@@ -872,3 +872,41 @@ fn a_flag_lookup_ends_before_the_request_does() {
     assert!(Config::from_args(with("9999ms")).is_ok());
     assert_eq!(variables(with("10s")), ["HTTP_REQUEST_TIMEOUT"]);
 }
+
+#[rstest]
+#[case::plain("http://relay")]
+#[case::port_and_path("https://relay.flags:1031/base")]
+#[case::ipv6("http://[::1]:1031")]
+fn a_relay_url_with_a_host_is_accepted(#[case] raw: &str) {
+    let mut args = valid();
+    args.flags.ofrep_url = some(raw);
+
+    let config = Config::from_args(args).unwrap();
+
+    assert_eq!(config.flags.ofrep_url.as_deref(), Some(raw));
+}
+
+#[rstest]
+#[case::other_scheme("ftp://relay")]
+#[case::no_scheme("relay:1031")]
+#[case::no_host("http://")]
+#[case::port_only("http://:1031")]
+#[case::port_text("http://relay:port")]
+#[case::port_too_large("http://relay:70000")]
+#[case::port_zero("http://relay:0")]
+#[case::port_empty("http://relay:")]
+#[case::user("http://ana@relay")]
+#[case::user_and_password("https://ana:hunter2@relay")]
+#[case::space("http://re lay")]
+fn a_relay_url_that_cannot_work_is_refused_without_being_shown(#[case] raw: &str) {
+    let mut args = valid();
+    args.flags.ofrep_url = some(raw);
+
+    assert_eq!(
+        problems(args),
+        [(
+            "FEATURE_FLAGS_OFREP_URL",
+            "must be an http:// or https:// URL with a host, a valid port and no user".to_owned()
+        )]
+    );
+}

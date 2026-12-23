@@ -10,6 +10,7 @@ use std::ops::RangeInclusive;
 use std::str::FromStr;
 use std::time::Duration;
 
+use axum::http::Uri;
 use shared_infrastructure::flags::FlagsSettings;
 use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
@@ -423,18 +424,29 @@ fn flags(collector: &mut Collector, args: &FlagsArgs) -> Option<FlagsSettings> {
     })
 }
 
+/// The value can name an internal host, so no problem repeats it. A user or password in it would
+/// travel into logs and error texts of the client.
 fn ofrep_url(raw: Option<&str>) -> Parsed<Option<String>> {
     let Some(url) = raw.filter(|url| !url.is_empty()) else {
         return Ok(None);
     };
-    let host = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"));
-    if host.is_some_and(|host| !host.is_empty() && !host.starts_with('/')) {
+    if url.parse::<Uri>().is_ok_and(|parsed| is_relay(&parsed)) {
         Ok(Some(url.to_owned()))
     } else {
-        Err("must be an http:// or https:// URL".to_owned())
+        Err("must be an http:// or https:// URL with a host, a valid port and no user".to_owned())
     }
+}
+
+/// An HTTP URL whose authority is a host, or a host and a usable port.
+fn is_relay(url: &Uri) -> bool {
+    let http = matches!(url.scheme_str(), Some("http" | "https"));
+    let addressed = url.authority().is_some_and(|authority| {
+        let port = authority.port_u16().is_some_and(|port| port > 0);
+        !authority.as_str().contains('@')
+            && !authority.host().is_empty()
+            && (port || authority.as_str() == authority.host())
+    });
+    http && addressed
 }
 
 fn app_env(raw: Option<&str>) -> Parsed<AppEnv> {
