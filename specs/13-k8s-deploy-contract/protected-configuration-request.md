@@ -1,0 +1,48 @@
+# Request: change of protected configuration (Story 12.0)
+
+The deploy contract needs changes to files that `protected-config.toml` guards. Only a maintainer may approve them, so this pull request does **not** contain them. The exact change is in [`protected-configuration.patch`](protected-configuration.patch). Until it is applied, the checks in the last table are red by design.
+
+## What to approve
+
+| File | Change | Reason |
+| --- | --- | --- |
+| `architecture.toml` | infrastructure may use `krafka`, `open-feature`, `open-feature-ofrep`, `serde_json`, `tokio`; application may use `serde_json` (tests: `jsonschema`); the AWS crates leave the lists; `krafka` is forbidden in domain and application | Kafka, outbox and feature flags; no AWS |
+| `deny.toml` | bans the 21 AWS crates by name (`aws-lc-*`, the TLS library, stays allowed) | an AWS dependency cannot return |
+| `scripts/check-invariants.sh` | rule (a): a job that calls a workflow of bootstrap-infrastructure at a full commit SHA needs no `timeout-minutes` | GitHub refuses the key on such a job; every other job still needs it |
+| `protected-config.toml` | guards the four new gate scripts and `deploy/verify/layers.txt` | nobody can weaken the new gates without the label |
+| `tests/CLI/bats/make_{execution_mode,general,lifecycle,load_tests,security}.bats` | LocalStack and `AWS_REGION` expectations become Kafka ones or go | LocalStack is removed |
+
+No threshold, budget, lint level or existing ban changes.
+
+## How to apply it
+
+From a checkout of the branch of this pull request:
+
+```bash
+git apply specs/13-k8s-deploy-contract/protected-configuration.patch
+```
+
+Then review the change, commit it, push it, and set the label `approved-config-change` on the pull request.
+
+After that, remove the entries of those five Bats files from the allow-list of `scripts/check-no-aws.sh` where they no longer name AWS.
+
+## Decide
+
+Each row can be refused on its own. The effect of a refusal:
+
+- `architecture.toml`: the Kafka, outbox and flag adapters cannot be merged.
+- `check-invariants.sh`: `publish.yml` and `service-ci.yml` cannot call the organisation workflows.
+- `deny.toml`: `make check-no-aws` still refuses AWS crates by prefix, so only the second guard is missing.
+- `protected-config.toml`: the new gates work, but any pull request can change them.
+
+## Red until it is applied
+
+| Check | Why |
+| --- | --- |
+| `make architecture`, and the test of xtask that reads the real workspace | the new crates are not on the allow-lists |
+| `make validate-invariants`, and `check_invariants_calls.bats` | the two reusable-workflow jobs have no timeout |
+| the five Bats files above | they expect LocalStack |
+
+## Not in the request
+
+The load-test runner on EC2 (`make aws-load-tests`) stays as it is: removing it also needs changes to `make/tool-versions.mk`, `.claude/settings.json` and more Bats files. Its local dry run no longer works, because it needed LocalStack. Removing the runner is a separate decision.
