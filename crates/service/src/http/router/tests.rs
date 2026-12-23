@@ -12,7 +12,7 @@ use test_support::id::SequenceUuidGenerator;
 use test_support::probe::StubProbe;
 use test_support::repository::InMemoryExampleApiResourceRepository;
 
-use crate::bootstrap::{Adapters, event_bus, router};
+use crate::bootstrap::{Adapters, Background, event_bus, router};
 use crate::cli::ServeArgs;
 use crate::config::Config;
 use crate::graphql::handler::EXPLORER_CONTENT_SECURITY_POLICY;
@@ -51,10 +51,13 @@ fn adapters() -> Adapters {
     Adapters {
         repository: Arc::new(InMemoryExampleApiResourceRepository::new()),
         probes,
-        event_bus: event_bus(),
+        event_bus: event_bus(None),
         clock: Arc::new(FixedClock::at(std::time::SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
         metrics: Arc::default(),
+        outbox: None,
+        flags: Arc::new(shared_application::flags::DefaultFlags),
+        background: Background::default(),
     }
 }
 
@@ -525,7 +528,14 @@ fn handlers_use_only_the_problem_aware_extractors() {
     let mut expected: Vec<String> = HANDLER_SOURCES
         .iter()
         .map(|(file, _)| (*file).to_owned())
-        .chain(["http/metrics.rs", "http/request_id.rs"].map(str::to_owned))
+        .chain(
+            [
+                "http/metrics.rs",
+                "http/request_id.rs",
+                "http/trace_context.rs",
+            ]
+            .map(str::to_owned),
+        )
         .collect();
     expected.sort_unstable();
     let mut found = files_with_handlers("http");

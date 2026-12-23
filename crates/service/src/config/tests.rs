@@ -1,6 +1,7 @@
 use rstest::rstest;
 
 use super::*;
+use crate::cli::{FlagsArgs, KafkaArgs, WorkerArgs};
 
 fn valid() -> ServeArgs {
     ServeArgs {
@@ -76,6 +77,9 @@ fn every_variable_accepts_a_valid_value() {
         http_request_timeout: some("1m"),
         http_max_body_bytes: some("2048"),
         shutdown_grace_period: some("15s"),
+        kafka: KafkaArgs::default(),
+        worker: WorkerArgs::default(),
+        flags: FlagsArgs::default(),
     };
 
     let config = Config::from_args(args).unwrap();
@@ -580,7 +584,7 @@ type Mutator = fn(&mut ServeArgs);
 
 /// One row per variable of `ServeArgs`: the variable, a way to make it the only problem, and the
 /// variable that the problem names.
-const FIELDS: [(&str, Mutator, &str); 15] = [
+const FIELDS: [(&str, Mutator, &str); 40] = [
     (
         "MANAGEMENT_PORT",
         |a| a.management_port = some("x"),
@@ -635,6 +639,150 @@ const FIELDS: [(&str, Mutator, &str); 15] = [
         "SHUTDOWN_GRACE_PERIOD",
         |a| a.shutdown_grace_period = some("x"),
         "SHUTDOWN_GRACE_PERIOD",
+    ),
+    (
+        "KAFKA_BOOTSTRAP_SERVERS",
+        |a| a.kafka.bootstrap_servers = some("x"),
+        "KAFKA_BOOTSTRAP_SERVERS",
+    ),
+    (
+        "KAFKA_CLIENT_ID",
+        |a| {
+            a.kafka.bootstrap_servers = some("k:9092");
+            a.kafka.security_protocol = some("ssl");
+            a.kafka.client_id = some(" ");
+        },
+        "KAFKA_CLIENT_ID",
+    ),
+    (
+        "KAFKA_SECURITY_PROTOCOL",
+        |a| a.kafka.security_protocol = some("x"),
+        "KAFKA_SECURITY_PROTOCOL",
+    ),
+    (
+        "KAFKA_SASL_MECHANISM",
+        |a| {
+            a.kafka.bootstrap_servers = some("k:9092");
+            a.kafka.security_protocol = some("sasl_ssl");
+            a.kafka.sasl_username = some("user");
+            a.kafka.sasl_password = "pass".parse().ok();
+        },
+        "KAFKA_SASL_MECHANISM",
+    ),
+    (
+        "KAFKA_SASL_USERNAME",
+        |a| {
+            a.kafka.bootstrap_servers = some("k:9092");
+            a.kafka.security_protocol = some("sasl_ssl");
+            a.kafka.sasl_mechanism = some("plain");
+            a.kafka.sasl_password = "pass".parse().ok();
+        },
+        "KAFKA_SASL_USERNAME",
+    ),
+    (
+        "KAFKA_SASL_PASSWORD",
+        |a| {
+            a.kafka.bootstrap_servers = some("k:9092");
+            a.kafka.security_protocol = some("sasl_ssl");
+            a.kafka.sasl_mechanism = some("plain");
+            a.kafka.sasl_username = some("user");
+        },
+        "KAFKA_SASL_PASSWORD",
+    ),
+    (
+        "KAFKA_TLS_CA_FILE",
+        |a| a.kafka.tls_ca_file = some("/nonexistent/ca.pem"),
+        "KAFKA_TLS_CA_FILE",
+    ),
+    (
+        "KAFKA_EVENTS_TOPIC",
+        |a| a.kafka.events_topic = some(""),
+        "KAFKA_EVENTS_TOPIC",
+    ),
+    (
+        "KAFKA_CONSUMER_GROUP",
+        |a| a.kafka.consumer_group = some(""),
+        "KAFKA_CONSUMER_GROUP",
+    ),
+    (
+        "KAFKA_DELIVERY_TIMEOUT_MS",
+        |a| a.kafka.delivery_timeout = some("x"),
+        "KAFKA_DELIVERY_TIMEOUT_MS",
+    ),
+    (
+        "KAFKA_RETRY_DELAY_MS",
+        |a| a.kafka.retry_delay = some("x"),
+        "KAFKA_RETRY_DELAY_MS",
+    ),
+    (
+        "KAFKA_BROKER_STATE_WINDOW",
+        |a| a.kafka.broker_state_window = some("x"),
+        "KAFKA_BROKER_STATE_WINDOW",
+    ),
+    (
+        "CONSUMER_MAX_ATTEMPTS",
+        |a| a.worker.consumer_max_attempts = some("x"),
+        "CONSUMER_MAX_ATTEMPTS",
+    ),
+    (
+        "CONSUMER_POLL_WAIT_MS",
+        |a| a.worker.consumer_poll_wait = some("x"),
+        "CONSUMER_POLL_WAIT_MS",
+    ),
+    (
+        "PROCESSED_MESSAGE_TTL_SECONDS",
+        |a| a.worker.processed_ttl = some("x"),
+        "PROCESSED_MESSAGE_TTL_SECONDS",
+    ),
+    (
+        "PROCESSED_MESSAGE_LEASE_SECONDS",
+        |a| a.worker.processed_lease = some("x"),
+        "PROCESSED_MESSAGE_LEASE_SECONDS",
+    ),
+    (
+        "OUTBOX_ENABLED",
+        |a| a.worker.outbox_enabled = some("x"),
+        "OUTBOX_ENABLED",
+    ),
+    (
+        "OUTBOX_BATCH_SIZE",
+        |a| a.worker.outbox_batch_size = some("x"),
+        "OUTBOX_BATCH_SIZE",
+    ),
+    (
+        "OUTBOX_POLL_INTERVAL_MS",
+        |a| a.worker.outbox_poll_interval = some("x"),
+        "OUTBOX_POLL_INTERVAL_MS",
+    ),
+    (
+        "OUTBOX_LEASE_MS",
+        |a| a.worker.outbox_lease = some("x"),
+        "OUTBOX_LEASE_MS",
+    ),
+    (
+        "OUTBOX_PUBLISHED_RETENTION_DAYS",
+        |a| a.worker.outbox_retention_days = some("x"),
+        "OUTBOX_PUBLISHED_RETENTION_DAYS",
+    ),
+    (
+        "WORKER_HEARTBEAT_FILE",
+        |a| a.worker.heartbeat_file = some(""),
+        "WORKER_HEARTBEAT_FILE",
+    ),
+    (
+        "WORKER_HEARTBEAT_MAX_AGE_SECONDS",
+        |a| a.worker.heartbeat_max_age = some("x"),
+        "WORKER_HEARTBEAT_MAX_AGE_SECONDS",
+    ),
+    (
+        "FEATURE_FLAGS_OFREP_URL",
+        |a| a.flags.ofrep_url = some("x"),
+        "FEATURE_FLAGS_OFREP_URL",
+    ),
+    (
+        "FEATURE_FLAGS_TIMEOUT",
+        |a| a.flags.timeout = some("x"),
+        "FEATURE_FLAGS_TIMEOUT",
     ),
 ];
 

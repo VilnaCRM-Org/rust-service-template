@@ -403,6 +403,34 @@ impl OutboxStore for PgOutboxStore {
     }
 }
 
+impl PgOutboxStore {
+    /// Deletes at most `limit` rows that were published longer than `retention` ago and returns
+    /// their number. The partial index on `published_at` serves the search.
+    ///
+    /// # Errors
+    ///
+    /// The error of the database.
+    pub async fn purge_published(
+        &self,
+        retention: Duration,
+        limit: u32,
+    ) -> Result<u64, sqlx::Error> {
+        let done = sqlx::query(PURGE_PUBLISHED)
+            .bind(retention.as_secs_f64())
+            .bind(i64::from(limit))
+            .execute(&self.pool)
+            .await?;
+        Ok(done.rows_affected())
+    }
+}
+
+/// The oldest published rows first; two relays do not wait for each other.
+const PURGE_PUBLISHED: &str = "\
+    DELETE FROM outbox_messages WHERE position = ANY(ARRAY( \
+        SELECT position FROM outbox_messages \
+        WHERE published_at < now() - make_interval(secs => $1) \
+        ORDER BY published_at LIMIT $2 FOR UPDATE SKIP LOCKED))";
+
 #[async_trait]
 impl OutboxBacklogProbe for PgOutboxStore {
     async fn backlog(&self) -> Result<OutboxBacklog, BacklogUnavailable> {

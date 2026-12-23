@@ -1,5 +1,12 @@
+use axum::Router;
+use axum::body::Body;
 use axum::http::HeaderValue;
+use axum::middleware::from_fn;
+use axum::routing::get;
+use http_body_util::BodyExt as _;
 use rstest::rstest;
+use shared_domain::port::messaging::TraceContext as _;
+use tower::ServiceExt as _;
 
 use super::*;
 
@@ -60,4 +67,35 @@ fn ignores_a_header_that_is_not_text() {
     headers.insert(TRACEPARENT, HeaderValue::from_bytes(b"\xff").unwrap());
 
     assert_eq!(inbound_trace_id(&headers), None);
+}
+
+#[test]
+fn outside_a_request_there_is_no_trace_to_carry() {
+    assert_eq!(RequestTraceContext.trace_parent(), None);
+}
+
+#[tokio::test]
+async fn a_request_carries_one_context_to_its_span_and_to_its_events() {
+    async fn seen(request: Request) -> String {
+        let context = request.extensions().get::<TraceContext>().unwrap();
+        let parent = RequestTraceContext.trace_parent().unwrap();
+        format!("{} {} {parent}", context.trace_id, context.span_id)
+    }
+    let router = Router::new().route("/", get(seen)).layer(from_fn(carry));
+    let request = Request::get("/")
+        .header(TRACEPARENT, format!("00-{TRACE_ID}-b7ad6b7169203331-01"))
+        .body(Body::empty())
+        .unwrap();
+
+    let response = router.oneshot(request).await.unwrap();
+
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8(body.to_vec()).unwrap();
+    let mut parts = text.split(' ');
+    let (trace_id, span_id) = (parts.next().unwrap(), parts.next().unwrap());
+    assert_eq!(trace_id, TRACE_ID);
+    assert_eq!(
+        parts.next(),
+        Some(format!("00-{TRACE_ID}-{span_id}-01").as_str())
+    );
 }

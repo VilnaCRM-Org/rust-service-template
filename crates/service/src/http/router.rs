@@ -21,7 +21,7 @@ use crate::http::docs::{docs_asset, docs_page, openapi_json};
 use crate::http::metrics::record_requests;
 use crate::http::ping::ping;
 use crate::http::request_id::{REQUEST_ID_HEADER, sanitize_request_id};
-use crate::http::{AppState, security_headers, trace};
+use crate::http::{AppState, security_headers, trace, trace_context};
 use crate::openapi::api_router;
 
 /// Builds the complete router.
@@ -45,6 +45,7 @@ pub fn assemble(
         .layer(SetRequestIdLayer::new(REQUEST_ID_HEADER, MakeRequestUuid))
         .layer(PropagateRequestIdLayer::new(REQUEST_ID_HEADER))
         .layer(security_headers::layer())
+        .layer(from_fn(trace_context::carry))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace::make_span)

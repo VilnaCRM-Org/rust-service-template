@@ -32,7 +32,11 @@ pub fn make_span(request: &Request) -> Span {
         .unwrap_or_default();
     let method = request.method().as_str();
     let path = request.uri().path();
-    let context = TraceContext::of(request.headers());
+    let context = request
+        .extensions()
+        .get::<TraceContext>()
+        .cloned()
+        .unwrap_or_else(|| TraceContext::of(request.headers()));
     tracing::info_span!(
         "http.request",
         http.request.method = method,

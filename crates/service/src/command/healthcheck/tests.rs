@@ -1,8 +1,10 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::time::{Duration, SystemTime};
 
+use crate::cli::HealthcheckArgs;
 use rstest::rstest;
 
-use super::target_host;
+use super::{target_host, worker_alive};
 
 #[rstest]
 #[case::absent(None, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)))]
@@ -22,4 +24,41 @@ fn the_probe_targets_the_address_the_service_listens_on(
     #[case] expected: Option<IpAddr>,
 ) {
     assert_eq!(target_host(host), expected);
+}
+
+fn worker_args(file: &std::path::Path, max_age: Option<&str>) -> HealthcheckArgs {
+    HealthcheckArgs {
+        port: None,
+        host: None,
+        worker: true,
+        heartbeat_file: file.to_str().map(str::to_owned),
+        heartbeat_max_age: max_age.map(str::to_owned),
+    }
+}
+
+#[rstest]
+#[case::default_limit(None, Duration::from_secs(60), true)]
+#[case::too_old_for_the_default(None, Duration::from_secs(61), false)]
+#[case::own_limit(Some("5"), Duration::from_secs(6), false)]
+#[case::unreadable_limit(Some("soon"), Duration::ZERO, false)]
+fn a_worker_is_alive_while_its_heartbeat_is_fresh(
+    #[case] max_age: Option<&str>,
+    #[case] age: Duration,
+    #[case] alive: bool,
+) {
+    let file = std::env::current_exe().unwrap();
+    let touched = file.metadata().unwrap().modified().unwrap();
+    let now = touched.checked_add(age).unwrap();
+
+    assert_eq!(worker_alive(&worker_args(&file, max_age), now), alive);
+}
+
+#[test]
+fn a_worker_without_a_heartbeat_file_is_not_alive() {
+    let missing = std::path::Path::new("/nonexistent/heartbeat");
+
+    assert!(!worker_alive(
+        &worker_args(missing, None),
+        SystemTime::now()
+    ));
 }

@@ -32,6 +32,12 @@ const GIVE_BACK: &str = "\
     DELETE FROM processed_messages \
     WHERE event_id = $1 AND event_type = $2 AND status = 'processing'";
 
+/// The entries whose memory ended, the oldest first; two consumers do not wait for each other.
+const PURGE_EXPIRED: &str = "\
+    DELETE FROM processed_messages WHERE (event_id, event_type) IN ( \
+        SELECT event_id, event_type FROM processed_messages WHERE expires_at < now() \
+        ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)";
+
 /// How long a message is leased and remembered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessedWindow {
@@ -53,6 +59,20 @@ impl PgProcessedMessages {
     #[must_use]
     pub const fn new(pool: PgPool, window: ProcessedWindow) -> Self {
         Self { pool, window }
+    }
+
+    /// Deletes at most `limit` entries whose retention ended and returns their number. The index
+    /// on `expires_at` serves the search.
+    ///
+    /// # Errors
+    ///
+    /// The error of the database.
+    pub async fn purge_expired(&self, limit: u32) -> Result<u64, sqlx::Error> {
+        let done = sqlx::query(PURGE_EXPIRED)
+            .bind(i64::from(limit))
+            .execute(&self.pool)
+            .await?;
+        Ok(done.rows_affected())
     }
 
     async fn take(&self, key: &MessageKey) -> Result<Claim, sqlx::Error> {

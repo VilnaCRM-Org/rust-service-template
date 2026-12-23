@@ -3,10 +3,16 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
+use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
+
+use shared_domain::Clock as _;
+use shared_infrastructure::clock::SystemClock;
+use shared_infrastructure::heartbeat;
 
 use crate::cli::HealthcheckArgs;
+use crate::config::messaging::{DEFAULT_HEARTBEAT_FILE, DEFAULT_HEARTBEAT_MAX_AGE_SECONDS};
 
 /// Connect, write and read timeout of the probe.
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -47,13 +53,39 @@ fn target_host(host: Option<&str>) -> Option<IpAddr> {
     })
 }
 
-/// Requests `/ping` on the address the service listens on and the port.
+/// Whether the heartbeat file of a worker was touched within the limit, as of `now`. An age limit
+/// that is not a number of seconds fails the probe.
+fn worker_alive(args: &HealthcheckArgs, now: SystemTime) -> bool {
+    let path = args
+        .heartbeat_file
+        .as_deref()
+        .unwrap_or(DEFAULT_HEARTBEAT_FILE);
+    let seconds = args
+        .heartbeat_max_age
+        .as_deref()
+        .map_or(Some(DEFAULT_HEARTBEAT_MAX_AGE_SECONDS), |text| {
+            text.parse().ok()
+        });
+    seconds.is_some_and(|seconds| {
+        heartbeat::is_alive(Path::new(path), Duration::from_secs(seconds), now)
+    })
+}
+
+/// Requests `/ping` on the address the service listens on and the port. With `--worker` no socket
+/// is probed: the heartbeat file of the worker must be fresh.
 ///
 /// The address is `--host` / `APP_HOST` (loopback by default). The exit status is 0 when the
 /// answer is 200 and 1 otherwise, including an unparsable host or port, a refused connection and a
 /// timeout. Prints nothing.
 #[must_use]
 pub fn run(args: &HealthcheckArgs) -> ExitCode {
+    if args.worker {
+        return if worker_alive(args, SystemClock.now()) {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let port = args
         .port
         .as_deref()

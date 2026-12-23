@@ -10,6 +10,7 @@ use std::ops::RangeInclusive;
 use std::str::FromStr;
 use std::time::Duration;
 
+use shared_infrastructure::flags::FlagsSettings;
 use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
 };
@@ -17,7 +18,11 @@ use shared_infrastructure::telemetry::prometheus::BuildInfo;
 use sqlx::postgres::PgConnectOptions;
 use tracing_subscriber::EnvFilter;
 
-use crate::cli::{DatabaseArgs, MigrateArgs, ServeArgs};
+use crate::cli::{DatabaseArgs, FlagsArgs, MigrateArgs, ServeArgs};
+
+pub mod messaging;
+
+pub use messaging::Messaging;
 
 /// Deployment environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +50,15 @@ pub struct ConfigProblem {
 pub struct ConfigErrors(Vec<ConfigProblem>);
 
 impl ConfigErrors {
+    /// The problem of a worker command without brokers.
+    #[must_use]
+    pub fn kafka_required() -> Self {
+        Self(vec![ConfigProblem {
+            variable: "KAFKA_BOOTSTRAP_SERVERS",
+            reason: "is required by this command".to_owned(),
+        }])
+    }
+
     /// The problems in the order of the variables of the configuration table; the rules that
     /// relate two variables come last.
     #[must_use]
@@ -78,6 +92,10 @@ pub struct Config {
     pub max_body_bytes: usize,
     /// Time the in-flight requests get to finish after a termination signal.
     pub shutdown_grace_period: Duration,
+    /// Kafka, the outbox and the workers.
+    pub messaging: Messaging,
+    /// The feature-flag relay.
+    pub flags: FlagsSettings,
 }
 
 impl Config {
@@ -95,13 +113,22 @@ impl Config {
         let server = server(&mut collector, &args);
         let database = database(&mut collector, &args.database);
         let limits = limits(&mut collector, &args);
+        let messaging = messaging::messaging(
+            &mut collector,
+            server.as_ref().map(|server| server.app_env),
+            &args.kafka,
+            &args.worker,
+        );
+        let flags = flags(&mut collector, &args.flags);
         collector.cross_field_rules(
             database.as_ref().map(|settings| settings.acquire_timeout),
             limits.as_ref().map(|limits| limits.health_probe_timeout),
             limits.as_ref().map(|limits| limits.request_timeout),
         );
-        match (server, database, limits) {
-            (Some(server), Some(database), Some(limits)) if collector.problems.is_empty() => {
+        match (server, database, limits, messaging, flags) {
+            (Some(server), Some(database), Some(limits), Some(messaging), Some(flags))
+                if collector.problems.is_empty() =>
+            {
                 Ok(Self {
                     app_env: server.app_env,
                     host: server.host,
@@ -114,6 +141,8 @@ impl Config {
                     request_timeout: limits.request_timeout,
                     max_body_bytes: limits.max_body_bytes,
                     shutdown_grace_period: limits.shutdown_grace_period,
+                    messaging,
+                    flags,
                 })
             }
             _ => Err(ConfigErrors(collector.problems)),
@@ -202,6 +231,13 @@ impl Collector {
             "HEALTH_PROBE_TIMEOUT",
             probe,
         );
+    }
+
+    fn problem(&mut self, variable: &'static str, reason: &str) {
+        self.problems.push(ConfigProblem {
+            variable,
+            reason: reason.to_owned(),
+        });
     }
 
     /// Two listeners cannot share a port; 0 lets the system pick two different ones.
@@ -337,6 +373,36 @@ fn limits(collector: &mut Collector, args: &ServeArgs) -> Option<Limits> {
         max_body_bytes: body?,
         shutdown_grace_period: grace?,
     })
+}
+
+/// Unset and empty both switch the relay off.
+fn flags(collector: &mut Collector, args: &FlagsArgs) -> Option<FlagsSettings> {
+    let url = collector.collect(
+        "FEATURE_FLAGS_OFREP_URL",
+        ofrep_url(args.ofrep_url.as_deref()),
+    );
+    let timeout = collector.collect(
+        "FEATURE_FLAGS_TIMEOUT",
+        duration(args.timeout.as_deref(), Duration::from_millis(200)),
+    );
+    Some(FlagsSettings {
+        ofrep_url: url?,
+        timeout: timeout?,
+    })
+}
+
+fn ofrep_url(raw: Option<&str>) -> Parsed<Option<String>> {
+    let Some(url) = raw.filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+    let host = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"));
+    if host.is_some_and(|host| !host.is_empty() && !host.starts_with('/')) {
+        Ok(Some(url.to_owned()))
+    } else {
+        Err("must be an http:// or https:// URL".to_owned())
+    }
 }
 
 fn app_env(raw: Option<&str>) -> Parsed<AppEnv> {

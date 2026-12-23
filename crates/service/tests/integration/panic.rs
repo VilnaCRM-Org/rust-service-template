@@ -14,7 +14,7 @@ use clap::Parser as _;
 use health_check_domain::{Dependency, HealthProbe};
 use http_body_util::BodyExt as _;
 use serde_json::Value;
-use service::bootstrap::{Adapters, event_bus, router};
+use service::bootstrap::{Adapters, Background, event_bus, router};
 use service::cli::{Cli, Command};
 use service::config::Config;
 use service::telemetry;
@@ -75,10 +75,13 @@ async fn a_panic_is_one_json_line_with_the_request_id_and_a_500_problem() {
     let adapters = Adapters {
         repository: Arc::new(InMemoryExampleApiResourceRepository::new()),
         probes: vec![Arc::new(PanickingInNestedSpan)],
-        event_bus: event_bus(),
+        event_bus: event_bus(None),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
         metrics: Arc::default(),
+        outbox: None,
+        flags: Arc::new(shared_application::flags::DefaultFlags),
+        background: Background::default(),
     };
     let request = Request::get("/api/health")
         .header("x-request-id", REQUEST_ID)

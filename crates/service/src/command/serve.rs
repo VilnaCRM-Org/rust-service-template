@@ -8,13 +8,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use shared_application::metrics::sampler::{SAMPLE_INTERVAL, Sampler};
 use shared_domain::BoxError;
+use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::bootstrap::{self, Adapters};
+use crate::bootstrap::{self, Adapters, Background};
 use crate::config::{AppEnv, Config, ConfigErrors, ConfigProblem};
 use crate::http::metrics::management_router;
 use crate::telemetry;
@@ -36,13 +38,13 @@ enum Shutdown {
 
 /// The handlers of SIGTERM and SIGINT. They are installed before the `listening` entry is
 /// written, so a signal sent as soon as that entry is read is never lost.
-struct Signals {
+pub(crate) struct Signals {
     terminate: Signal,
     interrupt: Signal,
 }
 
 impl Signals {
-    fn install() -> std::io::Result<Self> {
+    pub(crate) fn install() -> std::io::Result<Self> {
         Ok(Self {
             terminate: signal(SignalKind::terminate())?,
             interrupt: signal(SignalKind::interrupt())?,
@@ -50,7 +52,7 @@ impl Signals {
     }
 
     /// Waits for the first signal and names it.
-    async fn received(mut self) -> &'static str {
+    pub(crate) async fn received(mut self) -> &'static str {
         tokio::select! {
             _ = self.terminate.recv() => "SIGTERM",
             _ = self.interrupt.recv() => "SIGINT",
@@ -71,7 +73,7 @@ fn log_listening(addr: SocketAddr, management_addr: SocketAddr, env: &str) {
     tracing::info!(%addr, %management_addr, env, version = env!("CARGO_PKG_VERSION"), "listening");
 }
 
-fn log_signal(name: &str) {
+pub(crate) fn log_signal(name: &str) {
     tracing::info!(signal = name, "shutdown signal received");
 }
 
@@ -100,13 +102,13 @@ async fn stopped(mut stopping: watch::Receiver<bool>) {
     clippy::disallowed_methods,
     reason = "the serve command owns the listening socket"
 )]
-async fn bind(host: IpAddr, port: u16) -> std::io::Result<TcpListener> {
+pub(crate) async fn bind(host: IpAddr, port: u16) -> std::io::Result<TcpListener> {
     TcpListener::bind((host, port)).await
 }
 
 /// Serves `router` on `listener` until the stop flag is set, then lets the open connections
 /// finish.
-fn spawn_server(
+pub(crate) fn spawn_server(
     listener: TcpListener,
     router: Router,
     stopping: watch::Receiver<bool>,
@@ -126,12 +128,35 @@ async fn drained(
     Ok(())
 }
 
+/// Starts the broker monitor and the sampler of the outbox backlog, when they are wired. Both only
+/// read, so they are aborted at shutdown.
+fn start_background(
+    background: Background,
+    registry: &Arc<PrometheusMetrics>,
+    stopping: &watch::Receiver<bool>,
+) -> Vec<JoinHandle<()>> {
+    let mut tasks = Vec::new();
+    if let Some(monitor) = background.monitor {
+        let stop = stopped(stopping.clone());
+        tasks.push(tokio::spawn(async move { monitor.run(stop).await }));
+    }
+    if let Some(backlog) = background.outbox_backlog {
+        let metrics = Arc::<PrometheusMetrics>::clone(registry);
+        let sampler = Sampler::new(metrics, SAMPLE_INTERVAL).with_outbox(backlog);
+        tasks.push(tokio::spawn(async move {
+            sampler.run(std::future::pending::<()>()).await;
+        }));
+    }
+    tasks
+}
+
 /// Wires the application, binds both listeners, serves and drains. Nothing here contacts a
 /// dependency.
 async fn serve(config: &Config) -> Result<Shutdown, BoxError> {
     let signals = Signals::install()?;
-    let adapters = Adapters::connect(config)?;
+    let mut adapters = Adapters::connect(config).await?;
     let registry = Arc::clone(&adapters.metrics);
+    let background = std::mem::take(&mut adapters.background);
     let router = bootstrap::router(adapters, config)?;
     let listener = bind(config.host, config.port).await?;
     let management = bind(config.host, config.management_port).await?;
@@ -141,11 +166,13 @@ async fn serve(config: &Config) -> Result<Shutdown, BoxError> {
         mode(config.app_env),
     );
     let (stop, stopping) = watch::channel(false);
+    let tasks = start_background(background, &registry, &stopping);
     let api = spawn_server(listener, router, stopping.clone());
     let managed = spawn_server(management, management_router(registry), stopping);
     log_signal(signals.received().await);
     stop.send_replace(true);
     let finished = drained(api, managed);
+    tasks.iter().for_each(JoinHandle::abort);
     match tokio::time::timeout(config.shutdown_grace_period, finished).await {
         Ok(joined) => {
             joined?;

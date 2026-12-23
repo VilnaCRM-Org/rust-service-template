@@ -236,7 +236,11 @@ impl AppWorld {
         for dependency in &self.failing {
             let probe = Arc::new(StubProbe::failing(*dependency));
             // A service without a broker has no broker probe to replace.
-            if adapters.probes.iter().all(|slot| slot.dependency() != *dependency) {
+            if adapters
+                .probes
+                .iter()
+                .all(|slot| slot.dependency() != *dependency)
+            {
                 adapters.probes.push(probe.clone());
             }
             adapters = adapters.with_probe(probe);

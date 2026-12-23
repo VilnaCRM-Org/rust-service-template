@@ -5,7 +5,7 @@ use rstest::rstest;
 
 use crate::support::{Scratch, VALID_ENVIRONMENT, stderr, stdout};
 
-const FULL_ENVIRONMENT: [(&str, &str); 15] = [
+const FULL_ENVIRONMENT: [(&str, &str); 40] = [
     ("MANAGEMENT_PORT", "0"),
     ("SERVICE_VERSION", "1.2.3"),
     ("SERVICE_REVISION", "abc123"),
@@ -24,6 +24,31 @@ const FULL_ENVIRONMENT: [(&str, &str); 15] = [
     ("HTTP_REQUEST_TIMEOUT", "5s"),
     ("HTTP_MAX_BODY_BYTES", "2048"),
     ("SHUTDOWN_GRACE_PERIOD", "3s"),
+    ("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+    ("KAFKA_CLIENT_ID", "it"),
+    ("KAFKA_SECURITY_PROTOCOL", "sasl_plaintext"),
+    ("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512"),
+    ("KAFKA_SASL_USERNAME", "it"),
+    ("KAFKA_SASL_PASSWORD", "local-dev-only"),
+    ("KAFKA_TLS_CA_FILE", ""),
+    ("KAFKA_EVENTS_TOPIC", "it.events.v1"),
+    ("KAFKA_CONSUMER_GROUP", "it"),
+    ("KAFKA_DELIVERY_TIMEOUT_MS", "1000"),
+    ("KAFKA_RETRY_DELAY_MS", "10"),
+    ("KAFKA_BROKER_STATE_WINDOW", "5s"),
+    ("CONSUMER_MAX_ATTEMPTS", "2"),
+    ("CONSUMER_POLL_WAIT_MS", "100"),
+    ("PROCESSED_MESSAGE_TTL_SECONDS", "60"),
+    ("PROCESSED_MESSAGE_LEASE_SECONDS", "30"),
+    ("OUTBOX_ENABLED", "true"),
+    ("OUTBOX_BATCH_SIZE", "10"),
+    ("OUTBOX_POLL_INTERVAL_MS", "100"),
+    ("OUTBOX_LEASE_MS", "2000"),
+    ("OUTBOX_PUBLISHED_RETENTION_DAYS", "7"),
+    ("WORKER_HEARTBEAT_FILE", "beat"),
+    ("WORKER_HEARTBEAT_MAX_AGE_SECONDS", "30"),
+    ("FEATURE_FLAGS_OFREP_URL", "http://127.0.0.1:1"),
+    ("FEATURE_FLAGS_TIMEOUT", "100ms"),
 ];
 
 #[test]
@@ -60,6 +85,60 @@ fn variables_of_the_removed_cloud_broker_have_no_effect() {
 
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(stdout(&output), "configuration OK\n");
+}
+
+#[test]
+fn every_missing_credential_of_the_brokers_is_named() {
+    let scratch = Scratch::new();
+    let variables = [
+        VALID_ENVIRONMENT[0],
+        ("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
+        ("KAFKA_SECURITY_PROTOCOL", "sasl_ssl"),
+    ];
+
+    let output = scratch.run(&["check-config"], &variables);
+
+    assert_eq!(output.status.code(), Some(2));
+    let errors = stderr(&output);
+    let named: Vec<&str> = errors
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .map(|(variable, _)| variable)
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "KAFKA_SASL_MECHANISM",
+            "KAFKA_SASL_USERNAME",
+            "KAFKA_SASL_PASSWORD",
+        ]
+    );
+}
+
+#[rstest]
+#[case::relay(&["outbox-relay"])]
+#[case::consumer(&["consume"])]
+#[case::redrive(&["redrive", "--dry-run"])]
+fn a_worker_without_brokers_is_a_configuration_error(#[case] arguments: &[&str]) {
+    let scratch = Scratch::new();
+
+    let output = scratch.run(arguments, &VALID_ENVIRONMENT);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stdout(&output).contains("KAFKA_BOOTSTRAP_SERVERS"));
+}
+
+#[rstest]
+#[case::relay("outbox-relay")]
+#[case::consumer("consume")]
+fn a_worker_with_an_invalid_variable_is_a_configuration_error(#[case] name: &str) {
+    let scratch = Scratch::new();
+    let variables = [VALID_ENVIRONMENT[0], ("OUTBOX_BATCH_SIZE", "0")];
+
+    let output = scratch.run(&[name], &variables);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stdout(&output).contains("OUTBOX_BATCH_SIZE"));
 }
 
 #[test]
@@ -149,6 +228,31 @@ fn the_help_lists_every_flag_and_never_a_value() {
         "--http-request-timeout",
         "--http-max-body-bytes",
         "--shutdown-grace-period",
+        "--kafka-bootstrap-servers",
+        "--kafka-client-id",
+        "--kafka-security-protocol",
+        "--kafka-sasl-mechanism",
+        "--kafka-sasl-username",
+        "--kafka-sasl-password",
+        "--kafka-tls-ca-file",
+        "--kafka-events-topic",
+        "--kafka-consumer-group",
+        "--kafka-delivery-timeout-ms",
+        "--kafka-retry-delay-ms",
+        "--kafka-broker-state-window",
+        "--consumer-max-attempts",
+        "--consumer-poll-wait-ms",
+        "--processed-message-ttl-seconds",
+        "--processed-message-lease-seconds",
+        "--outbox-enabled",
+        "--outbox-batch-size",
+        "--outbox-poll-interval-ms",
+        "--outbox-lease-ms",
+        "--outbox-published-retention-days",
+        "--worker-heartbeat-file",
+        "--worker-heartbeat-max-age-seconds",
+        "--feature-flags-ofrep-url",
+        "--feature-flags-timeout",
     ] {
         assert!(help.contains(flag), "{flag} is missing from the help");
     }

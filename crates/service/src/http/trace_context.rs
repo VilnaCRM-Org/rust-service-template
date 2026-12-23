@@ -1,6 +1,10 @@
 //! W3C trace context: the ids of a request, taken from `traceparent` or generated.
 
+use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderName};
+use axum::middleware::Next;
+use axum::response::Response;
+use shared_domain::port::messaging;
 use uuid::Uuid;
 
 /// Header that carries the W3C trace context.
@@ -24,6 +28,30 @@ impl TraceContext {
             trace_id: inbound_trace_id(headers).map_or_else(random_hex, str::to_owned),
             span_id: random_hex().chars().take(16).collect(),
         }
+    }
+}
+
+tokio::task_local! {
+    static CURRENT: TraceContext;
+}
+
+/// Decides the ids of the request once, for the request span (a request extension) and for the
+/// events the request raises (the task).
+pub async fn carry(mut request: Request, next: Next) -> Response {
+    let context = TraceContext::of(request.headers());
+    request.extensions_mut().insert(context.clone());
+    CURRENT.scope(context, next.run(request)).await
+}
+
+/// The `traceparent` of the current request, for the records it publishes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RequestTraceContext;
+
+impl messaging::TraceContext for RequestTraceContext {
+    fn trace_parent(&self) -> Option<String> {
+        CURRENT
+            .try_with(|context| format!("00-{}-{}-01", context.trace_id, context.span_id))
+            .ok()
     }
 }
 

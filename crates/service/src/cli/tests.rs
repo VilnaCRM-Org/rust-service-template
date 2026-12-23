@@ -147,6 +147,88 @@ fn healthcheck_takes_a_port_and_a_host() {
 }
 
 #[rstest]
+#[case("outbox-relay")]
+#[case("consume")]
+fn the_workers_take_the_arguments_of_serve(#[case] name: &str) {
+    let cli = parse(&[name, "--kafka-bootstrap-servers", "k:9092"]).unwrap();
+
+    let (Command::OutboxRelay(args) | Command::Consume(args)) = cli.command else {
+        panic!("expected a worker");
+    };
+    assert_eq!(args.kafka.bootstrap_servers.as_deref(), Some("k:9092"));
+}
+
+#[test]
+fn redrive_takes_its_options_and_the_arguments_of_serve() {
+    let cli = parse(&[
+        "redrive",
+        "--topic",
+        "t",
+        "--limit",
+        "5",
+        "--dry-run",
+        "--from-oldest",
+        "--kafka-consumer-group",
+        "g",
+    ])
+    .unwrap();
+
+    let Command::Redrive(args) = cli.command else {
+        panic!("expected redrive");
+    };
+    assert_eq!(args.topic.as_deref(), Some("t"));
+    assert_eq!(args.limit, 5);
+    assert!(args.dry_run && args.from_oldest);
+    assert_eq!(args.service.kafka.consumer_group.as_deref(), Some("g"));
+}
+
+#[test]
+fn redrive_takes_one_hundred_messages_by_default_and_never_none() {
+    let cli = parse(&["redrive"]).unwrap();
+    let none = parse(&["redrive", "--limit", "0"]).unwrap_err();
+
+    let Command::Redrive(args) = cli.command else {
+        panic!("expected redrive");
+    };
+    assert_eq!((args.limit, args.dry_run, args.topic), (100, false, None));
+    assert_eq!(none.kind(), ErrorKind::ValueValidation);
+}
+
+#[test]
+fn the_password_of_the_brokers_is_never_shown() {
+    let cli = parse(&["serve", "--kafka-sasl-password", "topsecret"]).unwrap();
+
+    let Command::Serve(args) = cli.command else {
+        panic!("expected serve");
+    };
+    assert_eq!(
+        args.kafka.sasl_password.as_ref().unwrap().expose(),
+        "topsecret"
+    );
+    assert!(!format!("{args:?}").contains("topsecret"));
+}
+
+#[test]
+fn healthcheck_takes_the_heartbeat_of_a_worker() {
+    let cli = parse(&[
+        "healthcheck",
+        "--worker",
+        "--heartbeat-file",
+        "/tmp/beat",
+        "--heartbeat-max-age",
+        "5",
+    ])
+    .unwrap();
+
+    let Command::Healthcheck(args) = cli.command else {
+        panic!("expected healthcheck");
+    };
+    assert!(args.worker);
+    assert_eq!(args.heartbeat_file.as_deref(), Some("/tmp/beat"));
+    assert_eq!(args.heartbeat_max_age.as_deref(), Some("5"));
+}
+
+#[rstest]
 #[case(&["frobnicate"], ErrorKind::InvalidSubcommand)]
 #[case(&["serve", "--frobnicate"], ErrorKind::UnknownArgument)]
 #[case(&["--frobnicate"], ErrorKind::UnknownArgument)]
@@ -215,6 +297,31 @@ fn serve_declares_exactly_the_variables_of_the_configuration_table() {
         "HTTP_REQUEST_TIMEOUT",
         "LOG_LEVEL",
         "SHUTDOWN_GRACE_PERIOD",
+        "KAFKA_BOOTSTRAP_SERVERS",
+        "KAFKA_CLIENT_ID",
+        "KAFKA_SECURITY_PROTOCOL",
+        "KAFKA_SASL_MECHANISM",
+        "KAFKA_SASL_USERNAME",
+        "KAFKA_SASL_PASSWORD",
+        "KAFKA_TLS_CA_FILE",
+        "KAFKA_EVENTS_TOPIC",
+        "KAFKA_CONSUMER_GROUP",
+        "KAFKA_DELIVERY_TIMEOUT_MS",
+        "KAFKA_RETRY_DELAY_MS",
+        "KAFKA_BROKER_STATE_WINDOW",
+        "CONSUMER_MAX_ATTEMPTS",
+        "CONSUMER_POLL_WAIT_MS",
+        "PROCESSED_MESSAGE_TTL_SECONDS",
+        "PROCESSED_MESSAGE_LEASE_SECONDS",
+        "OUTBOX_ENABLED",
+        "OUTBOX_BATCH_SIZE",
+        "OUTBOX_POLL_INTERVAL_MS",
+        "OUTBOX_LEASE_MS",
+        "OUTBOX_PUBLISHED_RETENTION_DAYS",
+        "WORKER_HEARTBEAT_FILE",
+        "WORKER_HEARTBEAT_MAX_AGE_SECONDS",
+        "FEATURE_FLAGS_OFREP_URL",
+        "FEATURE_FLAGS_TIMEOUT",
     ];
     expected.sort_unstable();
     assert_eq!(variables, expected);

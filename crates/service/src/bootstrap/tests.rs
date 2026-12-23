@@ -21,7 +21,9 @@ use test_support::probe::StubProbe;
 use test_support::repository::InMemoryExampleApiResourceRepository;
 use tower::ServiceExt as _;
 
-use super::{Adapters, BootstrapError, event_bus, register_commands, register_queries, router};
+use super::{
+    Adapters, Background, BootstrapError, event_bus, register_commands, register_queries, router,
+};
 use crate::cli::ServeArgs;
 use crate::config::Config;
 
@@ -59,10 +61,13 @@ fn adapters() -> Adapters {
     Adapters {
         repository: Arc::new(InMemoryExampleApiResourceRepository::new()),
         probes: healthy_probes(),
-        event_bus: event_bus(),
+        event_bus: event_bus(None),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
         metrics: Arc::default(),
+        outbox: None,
+        flags: Arc::new(shared_application::flags::DefaultFlags),
+        background: Background::default(),
     }
 }
 
@@ -291,7 +296,7 @@ fn create_handler(
 ) -> CreateExampleApiResourceHandler {
     CreateExampleApiResourceHandler::new(
         Arc::clone(repository),
-        event_bus(),
+        event_bus(None),
         Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         Arc::new(SequenceUuidGenerator::starting_at(1)),
     )
@@ -345,4 +350,80 @@ fn the_database_error_keeps_its_message_and_source() {
 
     assert_eq!(error.to_string(), "invalid database settings");
     assert!(std::error::Error::source(&error).is_some());
+}
+
+fn kafka_config(change: fn(&mut ServeArgs)) -> Config {
+    let mut args = ServeArgs {
+        app_env: Some("test".to_owned()),
+        ..ServeArgs::default()
+    };
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.kafka.bootstrap_servers = Some("127.0.0.1:1".to_owned());
+    change(&mut args);
+    Config::from_args(args).unwrap()
+}
+
+fn dependencies(adapters: &Adapters) -> Vec<Dependency> {
+    adapters
+        .probes
+        .iter()
+        .map(|probe| probe.dependency())
+        .collect()
+}
+
+#[tokio::test]
+async fn without_brokers_there_is_no_client_and_no_probe() {
+    let adapters = Adapters::connect(&config("test")).await.unwrap();
+
+    assert_eq!(
+        dependencies(&adapters),
+        [Dependency::Database, Dependency::Cache]
+    );
+    assert!(adapters.outbox.is_none());
+    assert!(adapters.background.monitor.is_none());
+    assert!(adapters.background.outbox_backlog.is_none());
+}
+
+#[tokio::test]
+async fn brokers_add_a_probe_and_the_task_that_feeds_it() {
+    let adapters = Adapters::connect(&kafka_config(|_args| {})).await.unwrap();
+
+    assert_eq!(
+        dependencies(&adapters),
+        [
+            Dependency::Database,
+            Dependency::Cache,
+            Dependency::MessageBroker,
+        ]
+    );
+    assert!(adapters.background.monitor.is_some());
+    assert!(adapters.outbox.is_none());
+}
+
+#[tokio::test]
+async fn the_outbox_takes_the_events_and_reports_its_backlog() {
+    let config = kafka_config(|args| {
+        args.worker.outbox_enabled = Some("true".to_owned());
+        args.kafka.events_topic = Some("orders.events.v1".to_owned());
+    });
+
+    let adapters = Adapters::connect(&config).await.unwrap();
+
+    let (_outbox, route) = adapters.outbox.as_ref().unwrap();
+    assert_eq!(route.topic, "orders.events.v1");
+    assert!(adapters.background.outbox_backlog.is_some());
+}
+
+#[tokio::test]
+async fn the_outbox_works_without_brokers() {
+    let mut args = ServeArgs::default();
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.worker.outbox_enabled = Some("true".to_owned());
+    args.flags.ofrep_url = Some("http://127.0.0.1:1".to_owned());
+    let config = Config::from_args(args).unwrap();
+
+    let adapters = Adapters::connect(&config).await.unwrap();
+
+    assert!(adapters.outbox.is_some());
+    assert!(adapters.background.monitor.is_none());
 }

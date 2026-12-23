@@ -47,7 +47,10 @@ fn a_created_event_becomes_an_envelope_keyed_by_the_resource() {
             "data": {"id": "8f14e45f-ceea-467f-a8f4-3d1b5c4e1a2b"},
         })
     );
-    assert_eq!(Uuid::parse(&message.key), Uuid::parse("8f14e45f-ceea-467f-a8f4-3d1b5c4e1a2b"));
+    assert_eq!(
+        Uuid::parse(&message.key),
+        Uuid::parse("8f14e45f-ceea-467f-a8f4-3d1b5c4e1a2b")
+    );
     assert_eq!(message.topic, "service.events.v1");
     assert_eq!(message.trace_parent.as_deref(), Some("00-trace"));
 }

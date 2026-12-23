@@ -25,3 +25,6 @@ CREATE TABLE outbox_messages (
 -- gives the claim its order, the second the check that no earlier row of a key still waits.
 CREATE INDEX outbox_messages_pending_idx ON outbox_messages (position) WHERE published_at IS NULL;
 CREATE INDEX outbox_messages_unsent_key_idx ON outbox_messages (record_key, position) WHERE published_at IS NULL;
+
+-- The removal of old published rows searches by the time of publication.
+CREATE INDEX outbox_messages_published_idx ON outbox_messages (published_at) WHERE published_at IS NOT NULL;

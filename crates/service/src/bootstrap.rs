@@ -10,35 +10,42 @@ use axum::Router;
 use health_check_application::HealthCheckState;
 use health_check_application::HealthService;
 use health_check_domain::HealthProbe;
-use health_check_infrastructure::{CacheProbe, PostgresProbe};
+use health_check_infrastructure::{CacheProbe, KafkaProbe, PostgresProbe};
+use shared_application::flags::{DefaultFlags, FlagEvaluator};
+use shared_domain::port::messaging::MessagePublisher;
+use shared_domain::port::sampling::OutboxBacklogProbe;
 use shared_domain::{Clock, CommandBus, EventBus, QueryBus, UuidGenerator};
 use shared_infrastructure::bus::{
     DuplicateHandler, InMemoryCommandBus, InMemoryEventBus, InMemoryQueryBus,
 };
 use shared_infrastructure::cache::MokaCache;
 use shared_infrastructure::clock::SystemClock;
+use shared_infrastructure::flags::OfrepFeatureFlags;
 use shared_infrastructure::id::UuidV7Generator;
+use shared_infrastructure::kafka::{BrokerMonitor, BrokerState, KrafkaPublisher};
 use shared_infrastructure::persistence::connect_lazy;
+use shared_infrastructure::persistence::outbox::PgOutboxStore;
 use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
 use some_module_application::http::SomeModuleState;
 use some_module_application::{
-    AuditExampleApiResourceCreated, CreateExampleApiResourceHandler, GetExampleApiResourceHandler,
-    ListExampleApiResourcesHandler,
+    AuditExampleApiResourceCreated, CreateExampleApiResourceHandler, EventRoute,
+    GetExampleApiResourceHandler, ListExampleApiResourcesHandler, PublishExampleApiResourceCreated,
 };
-use some_module_domain::ExampleApiResourceRepository;
+use some_module_domain::{ExampleApiResourceOutbox, ExampleApiResourceRepository};
 use some_module_infrastructure::PgExampleApiResourceRepository;
 
-use crate::config::Config;
+use crate::config::{Config, Messaging};
 use crate::graphql::schema;
 use crate::http::AppState;
 use crate::http::router::assemble;
+use crate::http::trace_context::RequestTraceContext;
 
 /// Every driven port of the application.
 #[derive(Debug)]
 pub struct Adapters {
     /// Repository of the example context.
     pub repository: Arc<dyn ExampleApiResourceRepository>,
-    /// Health probes in the order database, cache.
+    /// Health probes in the order database, cache and, with Kafka, the message broker.
     pub probes: Vec<Arc<dyn HealthProbe>>,
     /// Bus the command handlers publish domain events to.
     pub event_bus: Arc<dyn EventBus>,
@@ -48,6 +55,51 @@ pub struct Adapters {
     pub uuid_generator: Arc<dyn UuidGenerator>,
     /// Registry of the metrics that the management listener exposes.
     pub metrics: Arc<PrometheusMetrics>,
+    /// Where an event is stored with the change that raised it; `None` with the outbox off.
+    pub outbox: Option<(Arc<dyn ExampleApiResourceOutbox>, EventRoute)>,
+    /// The feature flags.
+    pub flags: Arc<dyn FlagEvaluator>,
+    /// What `serve` runs beside the listeners.
+    pub background: Background,
+}
+
+/// The tasks of `serve` that are not requests.
+#[derive(Debug, Default)]
+pub struct Background {
+    /// Keeps the state the broker probe reads; `None` without Kafka.
+    pub monitor: Option<BrokerMonitor>,
+    /// The backlog behind the outbox gauges; `None` with the outbox off.
+    pub outbox_backlog: Option<Arc<dyn OutboxBacklogProbe>>,
+}
+
+/// What Kafka and the outbox add to the wiring.
+#[derive(Default)]
+struct Events {
+    publisher: Option<Arc<dyn MessagePublisher>>,
+    probe: Option<Arc<dyn HealthProbe>>,
+    monitor: Option<BrokerMonitor>,
+}
+
+/// The broker side. Nothing is contacted here.
+fn broker(messaging: &Messaging) -> Events {
+    let Some(settings) = &messaging.kafka else {
+        return Events::default();
+    };
+    let state = Arc::new(BrokerState::new(messaging.broker_state_window));
+    let publisher = KrafkaPublisher::new(settings.clone()).noting(Arc::clone(&state));
+    Events {
+        publisher: Some(Arc::new(publisher)),
+        monitor: Some(BrokerMonitor::new(settings.clone(), Arc::clone(&state))),
+        probe: Some(Arc::new(KafkaProbe::new(state))),
+    }
+}
+
+/// The route of the events of the example context: the events topic and the trace of the request.
+fn event_route(messaging: &Messaging) -> EventRoute {
+    EventRoute {
+        topic: messaging.events_topic.clone(),
+        trace: Arc::new(RequestTraceContext),
+    }
 }
 
 /// The application could not be wired.
@@ -65,25 +117,49 @@ impl Adapters {
     /// The production wiring: a lazy connection pool, an in-process cache behind the cache
     /// probe and the in-process event bus.
     ///
-    /// Nothing here touches the network; the first connection is made by the first request that
-    /// needs it.
+    /// With the outbox on, events are stored with their change and only the relay publishes them;
+    /// with it off and Kafka configured, a subscriber publishes them directly. Nothing here
+    /// waits for a dependency.
     ///
     /// # Errors
     ///
     /// Returns [`BootstrapError::Database`] when the database URL cannot be parsed.
-    pub fn connect(config: &Config) -> Result<Self, BootstrapError> {
+    pub async fn connect(config: &Config) -> Result<Self, BootstrapError> {
         let pool = connect_lazy(&config.database)?;
         let cache = Arc::new(MokaCache::new());
+        let repository = Arc::new(PgExampleApiResourceRepository::new(pool.clone()));
+        let messaging = &config.messaging;
+        let events = broker(messaging);
+        let mut probes: Vec<Arc<dyn HealthProbe>> = vec![
+            Arc::new(PostgresProbe::new(pool.clone())),
+            Arc::new(CacheProbe::new(cache)),
+        ];
+        probes.extend(events.probe);
+        let mut outbox: Option<(Arc<dyn ExampleApiResourceOutbox>, EventRoute)> = None;
+        let mut outbox_backlog: Option<Arc<dyn OutboxBacklogProbe>> = None;
+        let mut direct = None;
+        if messaging.outbox_enabled {
+            outbox = Some((repository.clone(), event_route(messaging)));
+            outbox_backlog = Some(Arc::new(PgOutboxStore::new(pool)));
+        } else if let Some(publisher) = events.publisher {
+            direct = Some(PublishExampleApiResourceCreated::new(
+                publisher,
+                event_route(messaging),
+            ));
+        }
         Ok(Self {
-            repository: Arc::new(PgExampleApiResourceRepository::new(pool.clone())),
-            probes: vec![
-                Arc::new(PostgresProbe::new(pool)),
-                Arc::new(CacheProbe::new(cache)),
-            ],
-            event_bus: event_bus(),
+            repository,
+            probes,
+            event_bus: event_bus(direct),
             clock: Arc::new(SystemClock),
             uuid_generator: Arc::new(UuidV7Generator),
             metrics: Arc::new(PrometheusMetrics::new(config.build.clone())),
+            outbox,
+            flags: flags(config).await,
+            background: Background {
+                monitor: events.monitor,
+                outbox_backlog,
+            },
         })
     }
 
@@ -102,10 +178,22 @@ impl Adapters {
     }
 }
 
-/// The in-process event bus with every subscriber registered.
+/// The flag relay, or every flag at its default without one.
+async fn flags(config: &Config) -> Arc<dyn FlagEvaluator> {
+    if config.flags.ofrep_url.is_none() {
+        return Arc::new(DefaultFlags);
+    }
+    Arc::new(OfrepFeatureFlags::new(&config.flags).await)
+}
+
+/// The in-process event bus with every subscriber registered; `direct` publishes to Kafka.
 #[must_use]
-pub fn event_bus() -> Arc<dyn EventBus> {
-    Arc::new(InMemoryEventBus::new().subscribe(AuditExampleApiResourceCreated))
+pub fn event_bus(direct: Option<PublishExampleApiResourceCreated>) -> Arc<dyn EventBus> {
+    let bus = InMemoryEventBus::new().subscribe(AuditExampleApiResourceCreated);
+    Arc::new(match direct {
+        Some(publisher) => bus.subscribe(publisher),
+        None => bus,
+    })
 }
 
 /// Registers the command handlers of the example context.
@@ -138,7 +226,12 @@ pub fn router(adapters: Adapters, config: &Config) -> Result<Router, BootstrapEr
         adapters.event_bus,
         adapters.clock,
         Arc::clone(&adapters.uuid_generator),
-    );
+    )
+    .with_flags(adapters.flags);
+    let create = match adapters.outbox {
+        Some((outbox, route)) => create.with_outbox(outbox, route),
+        None => create,
+    };
     let command_bus = register_commands(InMemoryCommandBus::new(), create)?;
     let query_bus = register_queries(InMemoryQueryBus::new(), &adapters.repository)?;
     let commands: Arc<dyn CommandBus> = Arc::new(command_bus);
