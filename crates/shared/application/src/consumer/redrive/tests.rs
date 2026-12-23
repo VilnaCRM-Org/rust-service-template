@@ -436,3 +436,29 @@ async fn a_redrive_that_cannot_read_the_end_of_the_topic_republishes_nothing() {
     );
     assert_eq!(publisher.published.lock().unwrap().len(), 0);
 }
+
+/// Any producer writes these headers, and the operator reads them in a terminal.
+#[tokio::test]
+async fn header_values_are_shown_without_control_characters_and_cut() {
+    let mut hostile = dead_letter(4);
+    hostile.headers = vec![
+        ("x-event-id".to_owned(), b"a\x1b[2J\r\nb\x07".to_vec()),
+        ("x-event-type".to_owned(), "t".repeat(500).into_bytes()),
+    ];
+    let source = ScriptedSource::with(vec![Ok(vec![hostile])]);
+
+    let report = redrive(
+        &source,
+        &RecordingPublisher::default(),
+        RedriveRequest {
+            limit: 10,
+            dry_run: true,
+            from_oldest: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(report.entries[0].event_id.as_deref(), Some("a[2Jb"));
+    assert_eq!(report.entries[0].event_type, Some("t".repeat(100)));
+}

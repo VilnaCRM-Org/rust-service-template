@@ -29,6 +29,9 @@ pub struct RedriveRequest {
     pub from_oldest: bool,
 }
 
+/// The longest header value of an entry, in characters.
+const SHOWN_LIMIT: usize = 100;
+
 /// A dead letter, as the operator sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RedriveEntry {
@@ -48,7 +51,7 @@ pub struct RedriveEntry {
 
 impl RedriveEntry {
     fn of(record: &IncomingRecord) -> Self {
-        let text = |name: &str| record.header_text(name).map(str::to_owned);
+        let text = |name: &str| record.header_text(name).map(shown);
         Self {
             topic: record.topic.clone(),
             position: (record.partition, record.offset),
@@ -58,6 +61,16 @@ impl RedriveEntry {
             attempts: text(HEADER_ATTEMPTS),
         }
     }
+}
+
+/// A header value as it may reach a terminal: any producer wrote it, so it keeps no control
+/// character and at most [`SHOWN_LIMIT`] characters.
+fn shown(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(SHOWN_LIMIT)
+        .collect()
 }
 
 /// What a redrive found and did.
