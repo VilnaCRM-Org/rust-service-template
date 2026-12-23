@@ -116,7 +116,9 @@ fn column<T>(messages: &[OutboxMessage], value: impl Fn(&OutboxMessage) -> T) ->
 }
 
 /// Claims a batch under a lease. `position` orders the rows; a row is taken only when it is
-/// unpublished, its lease is free or spent, and no earlier row of its key is unpublished. The
+/// unpublished, its lease is free or spent, and it is the earliest unpublished row of its key. A
+/// `min` per row, unlike `NOT EXISTS`, cannot be planned as a join over the whole backlog, which
+/// stale statistics would choose and which takes longer than the statement time-out. The
 /// subquery runs once (`= ANY(ARRAY(..))`, as the reaper does), so `SKIP LOCKED` locks exactly the
 /// rows that are updated.
 const CLAIM: &str = "\
@@ -125,11 +127,10 @@ const CLAIM: &str = "\
         SELECT candidate.position FROM outbox_messages AS candidate \
         WHERE candidate.published_at IS NULL \
           AND (candidate.claimed_until IS NULL OR candidate.claimed_until < now()) \
-          AND NOT EXISTS ( \
-              SELECT 1 FROM outbox_messages AS earlier \
-              WHERE earlier.record_key = candidate.record_key \
-                AND earlier.position < candidate.position \
-                AND earlier.published_at IS NULL) \
+          AND candidate.position = ( \
+              SELECT min(earliest.position) FROM outbox_messages AS earliest \
+              WHERE earliest.record_key = candidate.record_key \
+                AND earliest.published_at IS NULL) \
         ORDER BY candidate.position LIMIT $3 FOR UPDATE SKIP LOCKED)) \
     RETURNING position, id, topic, record_key, event_type, payload, trace_parent";
 

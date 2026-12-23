@@ -395,15 +395,12 @@ async fn a_relay_whose_lease_ran_out_but_whose_rows_nobody_took_still_marks_them
     seed(&pool, &[message(1)]).await;
     let stalled = Gate::closed();
     let slow = {
-        let short = store(&pool).with_lease(OutboxLease {
-            duration: Duration::from_millis(300),
-            publish_timeout: Duration::from_millis(100),
-        });
+        let held = store(&pool);
         let gate = Arc::clone(&stalled);
-        tokio::spawn(async move { short.relay_batch(10, gate.as_ref()).await })
+        tokio::spawn(async move { held.relay_batch(10, gate.as_ref()).await })
     };
     stalled.entered.notified().await;
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    let_every_lease_run_out(&pool).await;
     let expired: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM outbox_messages WHERE claimed_until < now() AND published_at IS NULL",
     )
@@ -729,4 +726,71 @@ async fn the_purge_of_published_rows_is_served_by_its_index(pool: PgPool) {
         plan.join("\n").contains("outbox_messages_published_idx"),
         "{plan:?}"
     );
+}
+
+/// Takes the table away while a row is on its way, so that the relay cannot mark it.
+#[derive(Debug)]
+struct Saboteur(PgPool);
+
+#[async_trait]
+impl MessagePublisher for Saboteur {
+    async fn publish(&self, _record: OutgoingRecord) -> Result<(), MessagingError> {
+        sqlx::query("ALTER TABLE outbox_messages RENAME TO outbox_taken_away")
+            .execute(&self.0)
+            .await
+            .unwrap();
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_relay_that_cannot_mark_its_rows_twice_reports_it(pool: PgPool) {
+    seed(&pool, &[message(1)]).await;
+
+    let report = store(&pool)
+        .relay_batch(10, &Saboteur(pool.clone()))
+        .await
+        .unwrap();
+
+    assert!(report.settle_failed);
+    assert_eq!((report.published, report.unmarked), (0, 0));
+}
+
+/// The statistics say that next to nothing waits, as after a quiet time that ended in a burst.
+/// The claim must still cost one look up per row, not a scan of the backlog per row.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_claim_stays_fast_when_the_statistics_miss_the_backlog(pool: PgPool) {
+    let insert = "INSERT INTO outbox_messages (id, topic, record_key, event_type, payload, \
+                  published_at) SELECT gen_random_uuid(), 't', 'k' || n, 'e', '{}', \
+                  CASE WHEN $1 THEN now() END FROM generate_series(1, $2) AS n";
+    sqlx::query("ALTER TABLE outbox_messages SET (autovacuum_enabled = false)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(insert)
+        .bind(true)
+        .bind(100_000_i32)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("ANALYZE outbox_messages")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(insert)
+        .bind(false)
+        .bind(200_000_i32)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let limited = pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .options([("statement_timeout", "1s")]);
+    let impatient = PgOutboxStore::new(PgPool::connect_with(limited).await.unwrap());
+
+    let report = impatient.relay_batch(100, &Recorder::default()).await;
+
+    assert_eq!(report.map(|report| report.published), Ok(100));
 }
