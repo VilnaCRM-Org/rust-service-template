@@ -123,4 +123,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The commit of `main` that published the library in deploy/chart/vilna-service.digest. Move the two together.
+      - name: Check out the admission rules of the platform
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: VilnaCRM-Org/bootstrap-infrastructure
+          ref: 00b52820a374c253bdd2f6f7be67a42ae9b40fd6
+          path: target/platform
+          sparse-checkout: scripts/platform_chart_admission.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - run: make validate-chart
+        env:
+          PLATFORM_ADMISSION_CHECKER: target/platform/scripts/platform_chart_admission.py

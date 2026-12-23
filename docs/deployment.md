@@ -97,4 +97,4 @@ make validate-chart
 make validate-delivery-contract
 ```
 
-`validate-chart` checks the chart name, that no secret is in a values file, that the chart is thin, the digest of the pulled library, lint, two identical renders per environment, the schemas and the unit tests. The admission rules of the platform run in `service-ci.yml` of bootstrap-infrastructure, or locally with `PLATFORM_ADMISSION_CHECKER=<path to platform_chart_admission.py>`.
+`validate-chart` checks the chart name, that no secret is in a values file, that the chart is thin, the digest of the pulled library, lint, two identical renders per environment, the schemas and the unit tests. The job `deploy-chart` also checks each render against the admission rules of the platform, from a pinned commit of bootstrap-infrastructure; locally, set `PLATFORM_ADMISSION_CHECKER` to the path of its `scripts/platform_chart_admission.py`.
