@@ -104,7 +104,7 @@ refused() {
 
 @test "a job that is switched off is refused" {
   local condition
-  for condition in 'false' "'false'" '${{ false }}' '${{ false \&\& true }}' '${{ vars.X == 1 \&\& false }}' '>'; do
+  for condition in 'false' "'false'" "\${{ false }}" "\${{ false \\&\\& true }}" "\${{ vars.X == 1 \\&\\& false }}" '>'; do
     cp .github/workflows/publish.yml "${publish}"
     edit "s|^    if: .*|    if: ${condition}|" "${publish}"
     refused "switch a job off"
