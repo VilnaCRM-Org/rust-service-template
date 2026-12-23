@@ -161,19 +161,21 @@ async fn a_created_resource_is_audited_by_the_registered_subscriber() {
 
 #[tokio::test]
 async fn a_replaced_repository_serves_the_requests() {
-    let mut adapters = adapters();
-    adapters.repository = Arc::new(InMemoryExampleApiResourceRepository::failing());
+    let failing = Adapters {
+        repository: Arc::new(InMemoryExampleApiResourceRepository::failing()),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(failing), create()).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[tokio::test]
 async fn a_replaced_probe_decides_the_health_answer() {
-    let adapters = adapters().with_probe(Arc::new(StubProbe::failing(Dependency::Database)));
+    let probe = Arc::new(StubProbe::failing(Dependency::Database));
 
-    let answer = send(&app(adapters), get("/api/health")).await;
+    let answer = send(&app(adapters().with_probe(probe)), get("/api/health")).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(
@@ -190,10 +192,9 @@ async fn a_replaced_probe_decides_the_health_answer() {
 
 #[tokio::test]
 async fn a_failing_cache_behind_the_cache_probe_is_reported() {
-    let cache_probe = CacheProbe::new(Arc::new(StubCache::failing()));
-    let adapters = adapters().with_probe(Arc::new(cache_probe));
+    let probe = Arc::new(CacheProbe::new(Arc::new(StubCache::failing())));
 
-    let answer = send(&app(adapters), get("/api/health")).await;
+    let answer = send(&app(adapters().with_probe(probe)), get("/api/health")).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(
@@ -211,13 +212,13 @@ async fn a_failing_cache_behind_the_cache_probe_is_reported() {
 #[tokio::test]
 async fn a_replaced_event_bus_receives_the_event() {
     let recording = Arc::new(RecordingEventBus::new());
-    let mut adapters = adapters();
-    adapters.event_bus = {
-        let port: Arc<dyn EventBus> = Arc::<RecordingEventBus>::clone(&recording);
-        port
+    let port: Arc<dyn EventBus> = Arc::<RecordingEventBus>::clone(&recording);
+    let recorded = Adapters {
+        event_bus: port,
+        ..adapters()
     };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(recorded), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     let published = recording.published();
@@ -227,10 +228,12 @@ async fn a_replaced_event_bus_receives_the_event() {
 
 #[tokio::test]
 async fn a_failing_event_bus_does_not_fail_the_create_request() {
-    let mut adapters = adapters();
-    adapters.event_bus = Arc::new(RecordingEventBus::failing());
+    let replaced = Adapters {
+        event_bus: Arc::new(RecordingEventBus::failing()),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     assert_eq!(answer.json()["id"], FIRST_ID);
@@ -242,10 +245,12 @@ async fn a_replaced_clock_stamps_the_event() {
     let moment = SystemTime::UNIX_EPOCH
         .checked_add(Duration::from_secs(1_700_000_000))
         .unwrap();
-    let mut adapters = adapters();
-    adapters.clock = Arc::new(FixedClock::at(moment));
+    let replaced = Adapters {
+        clock: Arc::new(FixedClock::at(moment)),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     let lines = recorder.lines();
@@ -258,10 +263,12 @@ async fn a_replaced_clock_stamps_the_event() {
 
 #[tokio::test]
 async fn a_replaced_uuid_generator_chooses_the_identifier() {
-    let mut adapters = adapters();
-    adapters.uuid_generator = Arc::new(SequenceUuidGenerator::starting_at(42));
+    let replaced = Adapters {
+        uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(42)),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     assert_eq!(answer.json()["id"], "00000000-0000-7000-8000-00000000002a");

@@ -52,7 +52,7 @@ fn a_report_goes_to_standard_output() {
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(String::from_utf8(out).unwrap().ends_with("message(s)\n"));
-    assert!(err.is_empty());
+    assert_eq!(String::from_utf8_lossy(&err), "");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_failure_goes_to_standard_error() {
 
     assert_eq!(code, ExitCode::FAILURE);
     assert_eq!(String::from_utf8(err).unwrap(), "error: boom\n");
-    assert!(out.is_empty());
+    assert_eq!(String::from_utf8_lossy(&out), "");
 }
 
 #[test]

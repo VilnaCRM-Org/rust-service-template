@@ -134,16 +134,16 @@ async fn record_of(key: &str) -> IncomingRecord {
         },
     );
     let deadline = Instant::now().checked_add(Duration::from_secs(60)).unwrap();
-    loop {
+    let mut found = None;
+    while found.is_none() {
         assert!(Instant::now() < deadline, "no record of {key}");
         let records = reader.poll(Duration::from_millis(500)).await.unwrap();
-        if let Some(found) = records
+        found = records
             .into_iter()
-            .find(|record| record.key.as_deref() == Some(key))
-        {
-            return found;
-        }
+            .find(|record| record.key.as_deref() == Some(key));
     }
+    drop(reader);
+    found.unwrap()
 }
 
 #[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]

@@ -139,7 +139,8 @@ impl Adapters {
         let mut outbox_backlog: Option<Arc<dyn OutboxBacklogProbe>> = None;
         let mut direct = None;
         if messaging.outbox_enabled {
-            outbox = Some((repository.clone(), event_route(messaging)));
+            let store = Arc::<PgExampleApiResourceRepository>::clone(&repository);
+            outbox = Some((store, event_route(messaging)));
             outbox_backlog = Some(Arc::new(PgOutboxStore::new(pool)));
         } else if let Some(publisher) = events.publisher {
             direct = Some(PublishExampleApiResourceCreated::new(
@@ -175,6 +176,13 @@ impl Adapters {
             *slot = probe;
         }
         self
+    }
+
+    /// Takes the background tasks out, so that the rest can be handed to the router.
+    #[must_use]
+    pub fn split_background(mut self) -> (Self, Background) {
+        let background = std::mem::take(&mut self.background);
+        (self, background)
     }
 }
 

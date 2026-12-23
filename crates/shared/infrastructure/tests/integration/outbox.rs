@@ -673,7 +673,8 @@ async fn a_backlog_without_the_table_is_unavailable(pool: PgPool) {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn two_appends_of_the_same_keys_in_opposite_order_do_not_deadlock(pool: PgPool) {
     for round in 0..20_u128 {
-        let numbers = (round * 4 + 1, round * 4 + 2, round * 4 + 3, round * 4 + 4);
+        let number = |offset: u128| round.wrapping_mul(4).wrapping_add(offset);
+        let numbers = (number(1), number(2), number(3), number(4));
         let forward = [keyed(numbers.0, "a"), keyed(numbers.1, "b")];
         let backward = [keyed(numbers.2, "b"), keyed(numbers.3, "a")];
         let appends = async { tokio::join!(seed(&pool, &forward), seed(&pool, &backward)) };
@@ -699,7 +700,7 @@ async fn only_old_published_rows_are_purged_and_in_bounded_batches(pool: PgPool)
     .execute(&pool)
     .await
     .unwrap();
-    let week = Duration::from_secs(7 * 86_400);
+    let week = Duration::from_hours(7 * 24);
 
     let first = store(&pool).purge_published(week, 1).await.unwrap();
     let second = store(&pool).purge_published(week, 10).await.unwrap();

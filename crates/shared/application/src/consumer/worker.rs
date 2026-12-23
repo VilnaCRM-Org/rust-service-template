@@ -144,13 +144,7 @@ impl MessageConsumer {
         let mut handled = 0_usize;
         let mut stopped = false;
         for record in records {
-            if attempts_of(record) > 0 {
-                tokio::select! {
-                    biased;
-                    () = &mut stop => stopped = true,
-                    () = self.wait(self.settings.policy.delay) => {}
-                }
-            }
+            stopped = self.stops_before(record, stop.as_mut()).await;
             if stopped {
                 break;
             }
@@ -158,10 +152,32 @@ impl MessageConsumer {
             self.account(record, outcome);
             handled = handled.saturating_add(1);
         }
-        if let Some(done) = records.get(..handled).filter(|done| !done.is_empty()) {
-            self.ports.source.commit(done).await?;
-        }
+        self.commit(records.get(..handled).unwrap_or_default())
+            .await?;
         Ok(stopped)
+    }
+
+    /// Waits out the delay of a retried record; says whether `stop` completed first.
+    async fn stops_before<S: Future<Output = ()>>(
+        &self,
+        record: &IncomingRecord,
+        stop: Pin<&mut S>,
+    ) -> bool {
+        if attempts_of(record) == 0 {
+            return false;
+        }
+        tokio::select! {
+            biased;
+            () = stop => true,
+            () = self.wait(self.settings.policy.delay) => false,
+        }
+    }
+
+    async fn commit(&self, handled: &[IncomingRecord]) -> Result<(), MessagingError> {
+        if handled.is_empty() {
+            return Ok(());
+        }
+        self.ports.source.commit(handled).await
     }
 
     /// Counts the record by its topic, without the suffix of the retry and dead-letter topics.

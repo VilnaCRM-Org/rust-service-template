@@ -13,7 +13,7 @@ use shared_infrastructure::persistence::outbox::OutboxLease;
 use shared_infrastructure::persistence::processed_messages::ProcessedWindow;
 
 use super::{AppEnv, Collector, Parsed, bounded, duration};
-use crate::cli::{KafkaArgs, WorkerArgs};
+use crate::cli::{KafkaArgs, Secret, WorkerArgs};
 
 /// Heartbeat file of a worker when `WORKER_HEARTBEAT_FILE` is not set.
 pub(crate) const DEFAULT_HEARTBEAT_FILE: &str = "/tmp/service-worker.heartbeat";
@@ -58,21 +58,26 @@ pub(super) fn messaging(
     kafka: &KafkaArgs,
     worker: &WorkerArgs,
 ) -> Option<Messaging> {
-    let ca_file = collector.collect("KAFKA_TLS_CA_FILE", ca_file(kafka.tls_ca_file.as_deref()));
+    let ca_file = collector.collect(
+        "KAFKA_TLS_CA_FILE",
+        ca_file(kafka.tls_ca_file.as_deref()).map(CaFile),
+    );
     let delivery = collector.collect(
         "KAFKA_DELIVERY_TIMEOUT_MS",
         millis(kafka.delivery_timeout.as_deref(), 5_000, 1..=300_000),
     );
     let client = client(collector, app_env, kafka, delivery, ca_file);
+    let names = names(collector, kafka);
     let consumer = consumer(collector, kafka, worker);
     let outbox = outbox(collector, worker, delivery);
+    let names = names?;
     let consumer = consumer?;
     let outbox = outbox?;
     Some(Messaging {
-        kafka: client?,
-        events_topic: consumer.events_topic,
-        consumer_group: consumer.consumer_group,
-        broker_state_window: consumer.broker_state_window,
+        kafka: client?.settings(),
+        events_topic: names.events_topic,
+        consumer_group: names.consumer_group,
+        broker_state_window: names.broker_state_window,
         retry: consumer.retry,
         poll_wait: consumer.poll_wait,
         processed: consumer.processed,
@@ -84,14 +89,35 @@ pub(super) fn messaging(
     })
 }
 
-struct Consumer {
+struct Names {
     events_topic: String,
     consumer_group: String,
     broker_state_window: Duration,
+}
+
+struct Consumer {
     retry: RetryPolicy,
     poll_wait: Duration,
     processed: ProcessedWindow,
     heartbeat_file: PathBuf,
+}
+
+/// The checked value of `KAFKA_TLS_CA_FILE`.
+struct CaFile(Option<String>);
+
+/// Whether the brokers are configured.
+enum Client {
+    Off,
+    On(KafkaSettings),
+}
+
+impl Client {
+    fn settings(self) -> Option<KafkaSettings> {
+        match self {
+            Self::Off => None,
+            Self::On(settings) => Some(settings),
+        }
+    }
 }
 
 struct Outbox {
@@ -101,8 +127,8 @@ struct Outbox {
     retention: Duration,
 }
 
-/// The names and the pacing of the consumer.
-fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -> Option<Consumer> {
+/// The topic, the group and how long a broker answer counts.
+fn names(collector: &mut Collector, kafka: &KafkaArgs) -> Option<Names> {
     let topic = collector.collect(
         "KAFKA_EVENTS_TOPIC",
         text(kafka.events_topic.as_deref(), "service.events.v1"),
@@ -115,6 +141,15 @@ fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -
         "KAFKA_BROKER_STATE_WINDOW",
         broker_state_window(kafka.broker_state_window.as_deref()),
     );
+    Some(Names {
+        events_topic: topic?,
+        consumer_group: group?,
+        broker_state_window: window?,
+    })
+}
+
+/// The pacing of the consumer and its heartbeat.
+fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -> Option<Consumer> {
     let attempts = collector.collect(
         "CONSUMER_MAX_ATTEMPTS",
         bounded(worker.consumer_max_attempts.as_deref(), 3, 1..=20),
@@ -149,9 +184,6 @@ fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -
         ),
     );
     Some(Consumer {
-        events_topic: topic?,
-        consumer_group: group?,
-        broker_state_window: window?,
         retry: RetryPolicy {
             max_attempts: attempts?,
             delay: delay?,
@@ -211,14 +243,14 @@ fn outbox(
     })
 }
 
-/// The connection settings. The outer `None` is a problem; the inner one means Kafka is off.
+/// The connection settings; `None` is a problem.
 fn client(
     collector: &mut Collector,
     app_env: Option<AppEnv>,
     args: &KafkaArgs,
     delivery: Option<Duration>,
-    ca_file: Option<Option<String>>,
-) -> Option<Option<KafkaSettings>> {
+    ca_file: Option<CaFile>,
+) -> Option<Client> {
     let servers = collector.collect(
         "KAFKA_BOOTSTRAP_SERVERS",
         bootstrap_servers(args.bootstrap_servers.as_deref()),
@@ -232,7 +264,7 @@ fn client(
         protocol(args.security_protocol.as_deref()),
     );
     let Some(servers) = servers? else {
-        return Some(None);
+        return Some(Client::Off);
     };
     let protocol = protocol?;
     if app_env == Some(AppEnv::Prod) && !protocol.encrypted() {
@@ -242,12 +274,12 @@ fn client(
         );
     }
     let security = security(collector, protocol, args);
-    Some(Some(KafkaSettings {
+    Some(Client::On(KafkaSettings {
         bootstrap_servers: servers,
         client_id: client_id?,
         security: security?,
         request_timeout: delivery?,
-        tls_ca_file: ca_file?,
+        tls_ca_file: ca_file?.0,
     }))
 }
 
@@ -301,7 +333,7 @@ fn credentials(collector: &mut Collector, args: &KafkaArgs) -> Option<SaslCreden
     );
     let password = collector.collect(
         "KAFKA_SASL_PASSWORD",
-        sasl_value(args.sasl_password.as_ref().map(|secret| secret.expose())),
+        sasl_value(args.sasl_password.as_ref().map(Secret::expose)),
     );
     Some(SaslCredentials {
         mechanism: mechanism?,

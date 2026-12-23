@@ -359,6 +359,25 @@ impl PgOutboxStore {
             oldest_age: Duration::try_from_secs_f64(age).unwrap_or_default(),
         })
     }
+
+    /// Deletes at most `limit` rows that were published longer than `retention` ago and returns
+    /// their number. The partial index on `published_at` serves the search.
+    ///
+    /// # Errors
+    ///
+    /// The error of the database.
+    pub async fn purge_published(
+        &self,
+        retention: Duration,
+        limit: u32,
+    ) -> Result<u64, sqlx::Error> {
+        let done = sqlx::query(PURGE_PUBLISHED)
+            .bind(retention.as_secs_f64())
+            .bind(i64::from(limit))
+            .execute(&self.pool)
+            .await?;
+        Ok(done.rows_affected())
+    }
 }
 
 fn row_of(row: &PgRow) -> Result<Row, sqlx::Error> {
@@ -400,27 +419,6 @@ impl OutboxStore for PgOutboxStore {
         self.relay(limit, publisher)
             .await
             .map_err(|error| store_failed(&error))
-    }
-}
-
-impl PgOutboxStore {
-    /// Deletes at most `limit` rows that were published longer than `retention` ago and returns
-    /// their number. The partial index on `published_at` serves the search.
-    ///
-    /// # Errors
-    ///
-    /// The error of the database.
-    pub async fn purge_published(
-        &self,
-        retention: Duration,
-        limit: u32,
-    ) -> Result<u64, sqlx::Error> {
-        let done = sqlx::query(PURGE_PUBLISHED)
-            .bind(retention.as_secs_f64())
-            .bind(i64::from(limit))
-            .execute(&self.pool)
-            .await?;
-        Ok(done.rows_affected())
     }
 }
 

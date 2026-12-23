@@ -154,9 +154,8 @@ fn start_background(
 /// dependency.
 async fn serve(config: &Config) -> Result<Shutdown, BoxError> {
     let signals = Signals::install()?;
-    let mut adapters = Adapters::connect(config).await?;
+    let (adapters, background) = Adapters::connect(config).await?.split_background();
     let registry = Arc::clone(&adapters.metrics);
-    let background = std::mem::take(&mut adapters.background);
     let router = bootstrap::router(adapters, config)?;
     let listener = bind(config.host, config.port).await?;
     let management = bind(config.host, config.management_port).await?;

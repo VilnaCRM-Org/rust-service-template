@@ -245,7 +245,7 @@ impl AppWorld {
                 .iter()
                 .all(|slot| slot.dependency() != *dependency)
             {
-                adapters.probes.push(probe.clone());
+                adapters.probes.push(Arc::<StubProbe>::clone(&probe));
             }
             adapters = adapters.with_probe(probe);
         }

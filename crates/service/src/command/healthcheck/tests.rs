@@ -59,6 +59,6 @@ fn a_worker_without_a_heartbeat_file_is_not_alive() {
 
     assert!(!worker_alive(
         &worker_args(missing, None),
-        SystemTime::now()
+        SystemTime::UNIX_EPOCH
     ));
 }

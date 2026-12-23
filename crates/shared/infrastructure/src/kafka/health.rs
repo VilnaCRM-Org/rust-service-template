@@ -3,6 +3,7 @@
 //! The readiness probe reads [`BrokerState`] and never calls the brokers, so a probe that is
 //! asked many times a second, or while the brokers are down, costs them nothing.
 
+use async_trait::async_trait;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -56,10 +57,24 @@ impl BrokerHealth for BrokerState {
     }
 }
 
+/// What the monitor asks. Behind a trait object, so that the client's handles stay out of the
+/// type of the monitor and of everything that owns one.
+#[async_trait]
+trait Cluster: std::fmt::Debug + Send + Sync {
+    async fn answers(&self) -> bool;
+}
+
+#[async_trait]
+impl Cluster for KrafkaMetadata {
+    async fn answers(&self) -> bool {
+        self.fetch().await.is_ok()
+    }
+}
+
 /// Asks the brokers for their metadata a few times within each window.
 #[derive(Debug)]
 pub struct BrokerMonitor {
-    metadata: KrafkaMetadata,
+    metadata: Box<dyn Cluster>,
     state: Arc<BrokerState>,
 }
 
@@ -72,13 +87,16 @@ impl BrokerMonitor {
 
     /// The monitor over an existing metadata check.
     #[must_use]
-    pub const fn over(metadata: KrafkaMetadata, state: Arc<BrokerState>) -> Self {
-        Self { metadata, state }
+    pub fn over(metadata: KrafkaMetadata, state: Arc<BrokerState>) -> Self {
+        Self {
+            metadata: Box::new(metadata),
+            state,
+        }
     }
 
     /// One metadata request; an answer is noted, a failure is only logged by the request.
     pub async fn refresh(&self) {
-        if self.metadata.fetch().await.is_ok() {
+        if self.metadata.answers().await {
             self.state.succeeded();
         }
     }

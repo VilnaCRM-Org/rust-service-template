@@ -72,8 +72,8 @@ fn log_purge_failed(error: &sqlx::Error) {
 /// Deletes batches until one is not full, a batch fails or the round is used up.
 async fn purge_round<F, D>(delete: &F)
 where
-    F: Fn(u32) -> D,
-    D: Future<Output = Result<u64, sqlx::Error>>,
+    F: Fn(u32) -> D + Sync,
+    D: Future<Output = Result<u64, sqlx::Error>> + Send,
 {
     for _ in 0..PURGE_ROUND {
         match delete(PURGE_BATCH).await {

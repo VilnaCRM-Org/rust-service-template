@@ -48,7 +48,7 @@ fn the_defaults_leave_kafka_and_the_outbox_off() {
     assert_eq!(messaging.retry.delay, Duration::from_secs(60));
     assert_eq!(messaging.poll_wait, Duration::from_secs(1));
     assert_eq!(messaging.processed.lease, Duration::from_secs(300));
-    assert_eq!(messaging.processed.retention, Duration::from_secs(604_800));
+    assert_eq!(messaging.processed.retention, Duration::from_hours(168));
     assert_eq!(messaging.relay.batch, 100);
     assert_eq!(messaging.relay.idle, Duration::from_secs(1));
     assert_eq!(messaging.outbox_lease.duration, Duration::from_secs(30));
@@ -56,10 +56,7 @@ fn the_defaults_leave_kafka_and_the_outbox_off() {
         messaging.outbox_lease.publish_timeout,
         Duration::from_secs(5)
     );
-    assert_eq!(
-        messaging.published_retention,
-        Duration::from_secs(14 * 86_400)
-    );
+    assert_eq!(messaging.published_retention, Duration::from_hours(14 * 24));
     assert_eq!(
         messaging.heartbeat_file,
         PathBuf::from("/tmp/service-worker.heartbeat")

@@ -300,6 +300,8 @@ async fn a_stop_during_handling_commits_the_message_and_ends_the_loop(pool: PgPo
         assert!(Instant::now() < deadline, "nothing arrived");
         delivered = next.poll(Duration::from_millis(500)).await.unwrap();
     }
+    drop(next);
+    drop(publisher);
 
     assert_eq!(ended, Ok(()));
     assert_eq!(
