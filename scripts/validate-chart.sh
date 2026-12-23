@@ -87,7 +87,7 @@ chart_name="$(value_of name "${chart}/Chart.yaml")"
 # Values are public. A key that names a credential, or a URL with a password, does not belong here.
 for file in "${chart}"/values*.yaml; do
   # The word ends the name: ACCESS_TOKEN_TTL is a setting, ACCESS_TOKEN is a credential.
-  if grep -nE "^[[:space:]]*[\"']?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|CREDENTIALS?|PRIVATE_KEY|API_KEY|DATABASE_URL)[\"']?[[:space:]]*:" "${file}" ||
+  if grep -nE "^[[:space:]]*[\"']?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|CREDENTIALS?|_KEY|_KEY_[A-Z0-9]+|DATABASE_URL)[\"']?[[:space:]]*:" "${file}" ||
     grep -nE '://[^/[:space:]]*:[^/[:space:]]*@' "${file}"; then
     fail "${file}: looks like a secret; put it in the Secret ${name}-env, not in the chart"
   fi

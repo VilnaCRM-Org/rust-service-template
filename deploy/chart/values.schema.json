@@ -51,7 +51,7 @@
           "type": "object",
           "propertyNames": {
             "not": {
-              "pattern": "(PASSWORD|SECRET|TOKEN|CREDENTIALS?|PRIVATE_KEY|API_KEY|DATABASE_URL)$"
+              "pattern": "(PASSWORD|SECRET|TOKEN|CREDENTIALS?|_KEY|_KEY_[A-Z0-9]+|DATABASE_URL)$"
             }
           }
         }

@@ -70,7 +70,7 @@ validate() {
 
 @test "validate-chart refuses a key that ends in a credential word" {
   local key
-  for key in ACCESS_TOKEN SMTP_PASSWORD CLIENT_SECRET AWS_CREDENTIALS SIGNING_PRIVATE_KEY MAIL_API_KEY; do
+  for key in ACCESS_TOKEN SMTP_PASSWORD CLIENT_SECRET AWS_CREDENTIALS ENCRYPTION_KEY PRIVATE_KEY_PEM MAIL_API_KEY; do
     cp deploy/chart/values-test.yaml "${chart}/values-test.yaml"
     printf '    %s: value\n' "${key}" >>"${chart}/values-test.yaml"
     validate
