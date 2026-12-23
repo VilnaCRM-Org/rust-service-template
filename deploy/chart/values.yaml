@@ -17,6 +17,8 @@ migrate:
       memory: 256Mi
 
 # Background processes. Need Kafka and a platform project that admits Deployments.
+# A worker pod reaches only the database and Kafka. A consumer that needs more gets its own
+# `egress: {classes: [...], external: ...}` in the form of `vilna-service.egress`.
 workers:
   outboxRelay:
     enabled: false

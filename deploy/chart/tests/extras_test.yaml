@@ -110,3 +110,78 @@ tests:
               items:
                 - key: KAFKA_CA_PEM
                   path: KAFKA_CA_PEM
+
+  - it: gives a worker and the migration only the network classes they need
+    set:
+      workers.consume.enabled: true
+      vilna-service.egress.classes: [databases, kafka, flags]
+      vilna-service.egress.external: true
+    template: templates/workers.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["vilna.io/egress-databases"]
+          value: 'true'
+      - equal:
+          path: spec.template.metadata.labels["vilna.io/egress-kafka"]
+          value: 'true'
+      - notExists:
+          path: spec.template.metadata.labels["vilna.io/egress-flags"]
+      - notExists:
+          path: spec.template.metadata.labels["vilna.io/egress"]
+
+  - it: lets a worker name its own network classes
+    set:
+      workers.consume.enabled: true
+      workers.consume.egress:
+        classes: [databases, kafka, valkey]
+        external: true
+    template: templates/workers.yaml
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["vilna.io/egress-valkey"]
+          value: 'true'
+      - equal:
+          path: spec.template.metadata.labels["vilna.io/egress"]
+          value: external
+
+  - it: opens only the database to the migration
+    set:
+      migrate.enabled: true
+      vilna-service.egress.classes: [databases, kafka]
+    template: templates/migrate-job.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.labels["vilna.io/egress-kafka"]
+
+  - it: scrapes a worker through a headless Service and a ServiceMonitor
+    set:
+      workers.consume.enabled: true
+      vilna-service.metrics.serviceMonitor.enabled: true
+    template: templates/workers.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: Service
+        documentIndex: 1
+      - equal:
+          path: spec.clusterIP
+          value: None
+        documentIndex: 1
+      - equal:
+          path: spec.selector["app.kubernetes.io/name"]
+          value: sample-consume
+        documentIndex: 1
+      - isKind:
+          of: ServiceMonitor
+        documentIndex: 2
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: sample-consume
+        documentIndex: 2
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: metrics
+              path: /metrics
+        documentIndex: 2

@@ -3,10 +3,16 @@ Objects that the library does not have. They are off by default, because the App
 platform generates for a service behind the edge admits no Job and no Deployment (docs/deployment.md).
 */}}
 
-{{/* The context of the library helpers for one extra. Receives the root and the object name. */}}
+{{/*
+The context of the library helpers for one extra. Receives the root, the object name and the egress
+of the pod, which replaces that of the app: an extra carries only the network classes it needs.
+*/}}
 {{- define "service.context" -}}
 {{- $v := deepCopy (index .root.Values "vilna-service") -}}
 {{- $_ := set $v "name" .name -}}
+{{- with .egress -}}
+{{- $_ := set $v "egress" . -}}
+{{- end -}}
 {{- toYaml (dict "v" $v) -}}
 {{- end -}}
 
@@ -36,7 +42,8 @@ volumes:
 {{- if .Values.migrate.enabled -}}
 {{- $v := index .Values "vilna-service" -}}
 {{- $name := printf "%s-migrate" $v.name -}}
-{{- $ctx := merge (dict "root" .) (include "service.context" (dict "root" . "name" $name) | fromYaml) -}}
+{{- $egress := dict "classes" (list "databases") "external" false -}}
+{{- $ctx := merge (dict "root" .) (include "service.context" (dict "root" . "name" $name "egress" $egress) | fromYaml) -}}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -86,7 +93,8 @@ spec:
 {{- range $key, $command := dict "consume" "consume" "outboxRelay" "outbox-relay" -}}
 {{- $worker := get $root.Values.workers $key -}}
 {{- if $worker.enabled -}}
-{{- $args := dict "root" $root "name" (printf "%s-%s" $v.name $command) "command" $command "worker" $worker -}}
+{{- $egress := $worker.egress | default (dict "classes" (list "databases" "kafka") "external" false) -}}
+{{- $args := dict "root" $root "name" (printf "%s-%s" $v.name $command) "command" $command "worker" $worker "egress" $egress -}}
 {{- $docs = append $docs (include "service.worker" $args) -}}
 {{- end -}}
 {{- end -}}
@@ -169,6 +177,50 @@ spec:
               subPath: {{ .key | quote }}
               readOnly: true
             {{- end }}
+{{- if and $v.metrics.enabled $v.metrics.serviceMonitor.enabled }}
+---
+{{ include "service.workerMetrics" (dict "root" $root "ctx" $ctx "name" .name) }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The ServiceMonitor of the library selects only the app. A worker gets the same one of its own, on a
+headless Service that no route names.
+*/}}
+{{- define "service.workerMetrics" -}}
+{{- $v := index .root.Values "vilna-service" -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ .root.Release.Namespace | quote }}
+  labels:
+    {{- include "vilna-service.labels" .ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    {{- include "vilna-service.selectorLabels" .ctx | nindent 4 }}
+  ports:
+    - name: {{ $v.metrics.name | quote }}
+      port: {{ int $v.metrics.port }}
+      targetPort: {{ $v.metrics.name | quote }}
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .name | quote }}
+  namespace: {{ .root.Release.Namespace | quote }}
+  labels:
+    {{- include "vilna-service.labels" .ctx | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "vilna-service.selectorLabels" .ctx | nindent 6 }}
+  endpoints:
+    - port: {{ $v.metrics.name | quote }}
+      path: {{ $v.metrics.path | quote }}
 {{- end -}}
 
 {{/* A worker has no probe port, so the binary reads its own heartbeat file. */}}

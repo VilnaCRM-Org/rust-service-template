@@ -49,6 +49,10 @@ With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_
 
 Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probes and the API documentation out of them. Add `kafka` or `flags` to `vilna-service.egress.classes` when you set `KAFKA_BOOTSTRAP_SERVERS` or `FEATURE_FLAGS_OFREP_URL`, and keep the tenant's catalog entry in step.
 
+## Platform prerequisites
+
+What the platform must provide before the first serve (tenant entry with its `deploy.<env>` switch, database, Kafka, secrets, observability, quota) is worked through for a real service in the platform document of user-service (platform.md in its documentation), on [pull request 627](https://github.com/VilnaCRM-Org/user-service/pull/627), which is not merged yet.
+
 ## Publish
 
 A push to `main` runs `.github/workflows/publish.yml`, which calls `service-publish.yml` of bootstrap-infrastructure: it builds both architectures, signs, and pushes the image and the chart by digest. It runs no smoke test. The image version, shown by the metrics and the image label, is the commit, because the workflow knows no release version when it builds.
@@ -94,9 +98,11 @@ Both are off, because the platform project of a service behind the edge admits n
 
 Without the Job, run the migration as a platform operation before the release, and keep every migration compatible with the previous release.
 
-### Worker metrics
+### Worker metrics and network
 
-A worker answers `GET /metrics` on its port `metrics` (9090), but the platform does not scrape it: the `ServiceMonitor` of the library selects only the pods of the app, and the platform admits no `PodMonitor` (its chart check refuses the kind and its operator ignores it). Until that changes, watch the workers through their logs and restarts, or read them with `kubectl port-forward`.
+A worker answers `GET /metrics` on its port `metrics` (9090). With `metrics.serviceMonitor.enabled` the chart gives each enabled worker a headless Service and a `ServiceMonitor` of its own, because the one of the library selects only the app.
+
+A worker pod carries the egress classes `databases` and `kafka`, and the migration Job `databases`, whatever the app has; set `workers.<name>.egress` when a consumer needs more. The tenant entry must grant every class that a pod carries.
 
 ## Check the chart
 

@@ -197,7 +197,7 @@ docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id
 
 ## Metrics
 
-`serve`, `outbox-relay` and `consume` answer `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it.
+`serve`, `outbox-relay` and `consume` answer `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it. On the platform, `vilna-service.metrics.serviceMonitor.enabled` scrapes the app and each enabled worker ([deployment.md](deployment.md#worker-metrics-and-network)).
 
 | Metric | Type | Labels |
 | --- | --- | --- |

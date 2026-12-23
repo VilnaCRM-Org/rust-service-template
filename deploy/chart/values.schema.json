@@ -74,6 +74,16 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "replicas": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "egress": {
+          "description": "Network classes of the worker pods; databases and kafka when unset.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["classes", "external"],
+          "properties": {
+            "classes": { "type": "array", "items": { "type": "string" } },
+            "external": { "type": "boolean" }
+          }
+        },
         "resources": { "$ref": "#/$defs/resources" }
       }
     }

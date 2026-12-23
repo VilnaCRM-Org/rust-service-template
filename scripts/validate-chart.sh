@@ -158,7 +158,8 @@ render() {
     fail "helm template failed for ${environment}"
 }
 
-extras=(--set migrate.enabled=true --set workers.outboxRelay.enabled=true --set workers.consume.enabled=true)
+extras=(--set migrate.enabled=true --set workers.outboxRelay.enabled=true --set workers.consume.enabled=true
+  --set vilna-service.metrics.serviceMonitor.enabled=true)
 for environment in "${ENVIRONMENTS[@]}"; do
   echo "validate-chart: ${environment}: lint, render, kubeconform"
   helm lint chart --strict --values "chart/values-${environment}.yaml" --set "vilna-service.image.digest=${ANY_DIGEST}" ||

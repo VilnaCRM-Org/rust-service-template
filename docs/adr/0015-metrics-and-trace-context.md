@@ -12,6 +12,6 @@ The platform correlates logs by W3C trace id and can scrape a service's metrics,
 
 ## Consequences
 
-The metrics are not reachable through the public port and are not part of the API contracts. A new metric is a change of the catalogue. Tracing back ends get correlation ids only, not spans.
+The metrics are not reachable through the public port and are not part of the API contracts. `outbox-relay` and `consume` open the same listener, and the chart gives each of them a headless Service and a `ServiceMonitor`, because the platform admits no `PodMonitor`. A new metric is a change of the catalogue. Tracing back ends get correlation ids only, not spans.
 
 Alternatives rejected: `GET /metrics` on the application port, which the gateway could expose; the `prometheus-client` or `metrics` crates, which add dependencies for three metric kinds and would differ from user-service; the OpenTelemetry SDK, which is far more than ids in a log line.
