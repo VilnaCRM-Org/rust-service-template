@@ -15,6 +15,7 @@ features/api_docs.feature
 features/example_api_resource.feature
 features/graphql.feature
 features/http_errors.feature
+features/observability.feature
 tests/Load/config.json.dist
 docs/requests.http
 
@@ -38,6 +39,8 @@ crates/service/src/bootstrap.rs
 crates/service/src/bootstrap/
 crates/service/src/cli.rs
 crates/service/src/cli/
+crates/service/src/command/consume.rs
+crates/service/src/command/consume/tests.rs
 crates/service/src/config.rs
 crates/service/src/config/
 crates/service/src/http.rs
@@ -46,6 +49,7 @@ crates/service/tests/integration/bootstrap.rs
 crates/service/tests/integration/migrate.rs
 crates/service/tests/integration/serve.rs
 crates/service/tests/integration/panic.rs
+crates/service/tests/integration/messaging.rs
 crates/service/src/openapi.rs
 crates/service/src/openapi/
 crates/service/src/graphql/schema.rs

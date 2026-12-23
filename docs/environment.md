@@ -116,7 +116,7 @@ Every variable a caller may set, except `PROJECT_NAME` (see below the table), is
 | `runAverage` | `true` | parameter of `execute-load-tests-script` | `runAverage` |
 | `runStress` | `true` | parameter of `execute-load-tests-script` | `runStress` |
 | `runSpike` | `true` | parameter of `execute-load-tests-script` | `runSpike` |
-| `LOCAL_MODE_ENV` | `false` | `true`: the legacy cloud load scripts talk to an emulator endpoint (see [the runner](load-testing.md#the-aws-runner)) | none |
+| `LOCAL_MODE_ENV` | `false` | legacy: `true` makes the cloud load scripts talk to an emulator endpoint, which the compose stack no longer ships (see [the runner](load-testing.md#the-aws-runner)) | none |
 | `region` | empty (the script default applies) | `aws-load-tests`, passed as `-r` | none |
 | `ami` | empty (the script default applies) | `aws-load-tests`, passed as `-a` | none |
 | `instance_type` | empty (the script default applies) | `aws-load-tests`, passed as `-t` | none |

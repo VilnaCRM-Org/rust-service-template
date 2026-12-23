@@ -77,3 +77,36 @@ tests:
       - equal:
           path: spec.template.spec.automountServiceAccountToken
           value: false
+
+  - it: names the metrics port of a worker and mounts the files of config into it
+    set:
+      workers.consume.enabled: true
+      vilna-service.config.KAFKA_CA_PEM: certificate
+      vilna-service.configFiles:
+        - key: KAFKA_CA_PEM
+          mountPath: /srv/kafka/ca.crt
+    template: templates/workers.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config-files
+            mountPath: /srv/kafka/ca.crt
+            subPath: KAFKA_CA_PEM
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config-files
+            configMap:
+              name: sample
+              defaultMode: 292
+              items:
+                - key: KAFKA_CA_PEM
+                  path: KAFKA_CA_PEM

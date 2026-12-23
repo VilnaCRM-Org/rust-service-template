@@ -91,6 +91,17 @@ vilna-service:
     KAFKA_CONSUMER_GROUP: rust-service-template
     KAFKA_EVENTS_TOPIC: rust-service-template.events.v1
     OUTBOX_ENABLED: 'false'
+    # Flags are off until the URL of the flag relay is set.
+    # FEATURE_FLAGS_OFREP_URL: http://flags.example.invalid:1031
+    FEATURE_FLAGS_TIMEOUT: 200ms
+    # A broker with a private CA: put the certificate (public) here, list it in `configFiles` below.
+    # KAFKA_TLS_CA_FILE: /srv/kafka/ca.crt
+    # KAFKA_CA_PEM: |
+    #   -----BEGIN CERTIFICATE-----
+  # The library mounts these keys of `config` as files into the app; the workers do the same.
+  # configFiles:
+  #   - key: KAFKA_CA_PEM
+  #     mountPath: /srv/kafka/ca.crt
   # The library sets the canary weight on the route below, and the analysis (required for promotion to
   # prod) needs that weight. The values of the environment give the route its host.
   canary:

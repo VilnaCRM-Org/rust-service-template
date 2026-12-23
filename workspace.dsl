@@ -27,12 +27,12 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Shared/Application" {
-                        sharedApplication = component "shared-application" "Problem document, problem-aware extractors, fallbacks, request timeout, GraphQL error helpers." "Rust crate" {
+                        sharedApplication = component "shared-application" "Problem document, problem-aware extractors, fallbacks, request timeout, GraphQL error helpers, outbox relay, message consumer, feature flags, metric sampling." "Rust crate" {
                             tags "Application"
                         }
                     }
                     group "Shared/Infrastructure" {
-                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, metric registry, connection pool, migrator." "Rust crate" {
+                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, metric registry, connection pool, migrator, Kafka producer and consumer, outbox and processed-message stores, feature flags." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -49,7 +49,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Internal/HealthCheck/Infrastructure" {
-                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL and cache probes." "Rust crate" {
+                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL, cache and Kafka probes." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }

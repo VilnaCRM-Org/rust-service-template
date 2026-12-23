@@ -119,11 +119,29 @@ spec:
     spec:
       terminationGracePeriodSeconds: {{ int $v.terminationGracePeriodSeconds }}
       {{- include "service.podSpec" $root | nindent 6 }}
+        {{- /* The files the library mounts into the app, such as the Kafka CA. */}}
+        {{- with $v.configFiles }}
+        - name: config-files
+          configMap:
+            name: {{ $v.name | quote }}
+            defaultMode: 292 # 0444
+            items:
+              {{- range . }}
+              - key: {{ .key | quote }}
+                path: {{ .key | quote }}
+              {{- end }}
+        {{- end }}
       containers:
         - name: {{ .command | quote }}
           image: {{ printf "%s@%s" $v.image.repository $v.image.digest | quote }}
           imagePullPolicy: IfNotPresent
           args: [{{ .command | quote }}]
+          {{- if $v.metrics.enabled }}
+          ports:
+            - name: {{ $v.metrics.name | quote }}
+              containerPort: {{ int $v.metrics.port }}
+              protocol: TCP
+          {{- end }}
           env:
             - name: WORKER_HEARTBEAT_FILE
               value: /tmp/worker-heartbeat
@@ -145,9 +163,15 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- range $v.configFiles }}
+            - name: config-files
+              mountPath: {{ .mountPath | quote }}
+              subPath: {{ .key | quote }}
+              readOnly: true
+            {{- end }}
 {{- end -}}
 
-{{/* A worker has no port, so the binary reads its own heartbeat file. */}}
+{{/* A worker has no probe port, so the binary reads its own heartbeat file. */}}
 {{- define "service.heartbeat" -}}
 exec:
   command: ["/app/service", "healthcheck", "--worker"]

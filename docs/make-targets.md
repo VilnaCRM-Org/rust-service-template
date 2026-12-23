@@ -50,14 +50,14 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `ci-tests` | TOOL + HOST | as the targets it runs | yes | Stage 3 of make ci: test database, query metadata, coverage, doc tests, end-to-end tests |
 | `clean` | HOST | none | no | Alias of purge |
 | `complexity` | TOOL | none | yes (G3) | Check the complexity limits of production code |
-| `coverage-html` | TOOL | database, test database | no | Write the HTML coverage report to target/coverage/html |
-| `coverage-xml` | TOOL | database, test database | no | Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor |
+| `coverage-html` | TOOL | database, kafka, test database | no | Write the HTML coverage report to target/coverage/html |
+| `coverage-xml` | TOOL | database, kafka, test database | no | Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor |
 | `create-migration` | TOOL | none | no | Create a reversible migration pair: name=\<snake_case_description> |
 | `doc-tests` | TOOL | none | yes (G11) | Run the documentation tests |
 | `docs-check` | TOOL + HOST | none | yes (G26) | Check that commands, paths and lists cited in the documentation exist |
 | `doctor` | HOST | none | yes, first step | Check host prerequisites and pinned tool versions |
 | `down` | HOST | none | no | Remove the development containers and network (volumes are kept) |
-| `e2e-tests` | TOOL | database, test database | yes (G13) | Run the Gherkin end-to-end tests |
+| `e2e-tests` | TOOL | database, kafka, test database | yes (G13) | Run the Gherkin end-to-end tests |
 | `ensure-database` | HOST | none | via prerequisites | Start PostgreSQL unless this shell is the development container |
 | `ensure-deps` | HOST | none | via prerequisites | Start the backing services unless this shell is the development container |
 | `execute-load-tests-script` | HOST | the isolated environment (the target starts and removes it) | no | Run one load scenario, all four profiles unless switched off: scenario=\<name> runSmoke=false runAverage=false runStress=false runSpike=false |
@@ -71,7 +71,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `image-scan` | HOST | network | yes (G10) | Scan the production image for HIGH and CRITICAL vulnerabilities |
 | `install` | HOST | none | no | Install the pinned tools and Bats on this machine and fetch dependencies from the lock file |
 | `install-hooks` | HOST | none | no | Activate the git hooks of .githooks |
-| `integration-tests` | TOOL | database, test database | via coverage (G12) | Run the integration tests against PostgreSQL |
+| `integration-tests` | TOOL | database, kafka, test database | via coverage (G12) | Run the integration tests against PostgreSQL |
 | `lint-actions` | HOST + TOOL | none | via `lint-repo` | Lint the workflows (syntax and security) |
 | `lint-code` | TOOL | none | via `static-analysis` | Lint production code, then all targets with tests relaxed |
 | `lint-docker` | HOST | none | via `lint-repo` | Lint the Dockerfile |
@@ -88,8 +88,8 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `logs` | HOST | none | no | Follow all logs |
 | `migrate` | TOOL | database | no | Apply all pending migrations to the development database |
 | `migrate-rollback` | TOOL | database | no | Revert the most recently applied migration |
-| `mutation-tests` | TOOL | database, test database | no (main, schedule) | Run mutation testing over all production code (fails on a surviving or timed-out mutant) |
-| `mutation-tests-diff` | TOOL | database, test database | yes (G15) | Run mutation testing over the code changed against base_ref |
+| `mutation-tests` | TOOL | database, kafka, test database | no (main, schedule) | Run mutation testing over all production code (fails on a surviving or timed-out mutant) |
+| `mutation-tests-diff` | TOOL | database, kafka, test database | yes (G15) | Run mutation testing over the code changed against base_ref |
 | `new-context` | TOOL | none | no | Create a bounded context: group=\<group> context=\<context> |
 | `new-logs` | HOST | none | no | Follow only new log lines |
 | `openapi-diff` | HOST | none | yes (G19) | Fail on a breaking OpenAPI change against base_ref |
@@ -115,7 +115,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `stop` | HOST | none | no | Stop the development environment |
 | `stress-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the stress profile |
 | `test` | TOOL | none | no | Alias of all-tests |
-| `tests-with-coverage` | TOOL | database, test database | yes (G11, G12, G14) | Run the unit and integration tests with coverage and enforce 100% lines and functions |
+| `tests-with-coverage` | TOOL | database, kafka, test database | yes (G11, G12, G14) | Run the unit and integration tests with coverage and enforce 100% lines and functions |
 | `unit-tests` | TOOL | none | via coverage and `doc-tests` (G11) | Run the unit tests and the documentation tests |
 | `unused-dependencies` | TOOL | none | yes (G8) | Fail on unused or misplaced dependencies |
 | `unused-dependencies-fix` | TOOL | none | no | Remove unused dependencies from the manifests |

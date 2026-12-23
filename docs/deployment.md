@@ -45,13 +45,15 @@ Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `valu
 | Priority | `vilna-test` in test, `vilna-prod` in prod |
 | Hardening | non-root, read-only root file system, no capabilities, `RuntimeDefault` seccomp, no service account token |
 
-With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_PROTOCOL` `ssl` or `sasl_ssl`). Set `OUTBOX_ENABLED` to `true` only together with `workers.outboxRelay.enabled`: nothing else publishes the stored events. A private broker authority must reach the pod as a file named by `KAFKA_TLS_CA_FILE`; the chart mounts none yet.
+With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_PROTOCOL` `ssl` or `sasl_ssl`). Set `OUTBOX_ENABLED` to `true` only together with `workers.outboxRelay.enabled`: nothing else publishes the stored events. For a broker with a private authority, put its certificate (public, never a key) into `vilna-service.config`, for example as `KAFKA_CA_PEM`, mount it with `vilna-service.configFiles` at `/srv/kafka/ca.crt` and set `KAFKA_TLS_CA_FILE` to that path: the library mounts it into the app, the chart into the workers.
 
 Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probes and the API documentation out of them. Add `kafka` or `flags` to `vilna-service.egress.classes` when you set `KAFKA_BOOTSTRAP_SERVERS` or `FEATURE_FLAGS_OFREP_URL`, and keep the tenant's catalog entry in step.
 
 ## Publish
 
-A push to `main` runs `.github/workflows/publish.yml`, which calls `service-publish.yml` of bootstrap-infrastructure: it builds both architectures, signs, and pushes the image and the chart by digest. It runs no smoke test.
+A push to `main` runs `.github/workflows/publish.yml`, which calls `service-publish.yml` of bootstrap-infrastructure: it builds both architectures, signs, and pushes the image and the chart by digest. It runs no smoke test. The image version, shown by the metrics and the image label, is the commit, because the workflow knows no release version when it builds.
+
+The job `smoke` checks the signature against `SIGNER_REF`, the pinned commit of `service-publish.yml`. A Dependabot pull request that bumps that pin must change `SIGNER_REF` in `publish.yml` too, or `make validate-delivery-contract` fails.
 
 The test that blocks a broken image is `multi-arch.yml` on the pull request, on both architectures. The job `smoke` of `publish.yml` runs after the signing, on amd64 only, and does not stop a release by itself: a failure turns the run red, and a person must act.
 
@@ -63,7 +65,7 @@ Publishing is off until a service turns it on. The template itself never publish
 4. after the first publish, both GHCR packages (the image and `charts/<name>`) made public: the clusters and the release workflows read them without a credential;
 5. a tenant entry in the platform catalog with `ingress.ports: [8080]`, `egress: [databases]` and `scrapePorts: [9090]`;
 6. an entry in `BASELINES` (`_release_origin.py` of bootstrap-infrastructure), without which `release-pr.yml` opens no release pull request;
-7. an entry in the observability add-on of the platform, so that the analysis has metrics;
+7. an entry in the observability add-on of the platform, so that the analysis has metrics, and then `vilna-service.metrics.serviceMonitor.enabled: true` in the values, without which nothing is scraped;
 8. no release App: leave `VILNACRM_APP_ID` and `VILNACRM_APP_PRIVATE_KEY` unset (see the known limitation below).
 
 **Known limitation.** The history check of `release-pr.yml` accepts a commit of the release App only when it changes `CHANGELOG.md` and `package.json`. `release.yml` of this template also changes `Cargo.toml` and `Cargo.lock`, so after its first version commit nothing can be released. A publishing service therefore keeps the release App unset, and uses the token flavour of the template sync, until bootstrap-infrastructure accepts the Cargo files.
@@ -91,6 +93,10 @@ Both are off, because the platform project of a service behind the edge admits n
 - `workers.outboxRelay.enabled` and `workers.consume.enabled` render one Deployment each (`outbox-relay`, `consume`), probed by `service healthcheck --worker`.
 
 Without the Job, run the migration as a platform operation before the release, and keep every migration compatible with the previous release.
+
+### Worker metrics
+
+A worker answers `GET /metrics` on its port `metrics` (9090), but the platform does not scrape it: the `ServiceMonitor` of the library selects only the pods of the app, and the platform admits no `PodMonitor` (its chart check refuses the kind and its operator ignores it). Until that changes, watch the workers through their logs and restarts, or read them with `kubectl port-forward`.
 
 ## Check the chart
 

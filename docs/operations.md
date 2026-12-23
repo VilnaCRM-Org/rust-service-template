@@ -133,7 +133,7 @@ Wire identifier: `dependency` is `message_broker`. The probe is registered only 
 
 ### Several failures at once
 
-When more than one probe fails, `detail` lists all messages in registration order (database, cache) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
+When more than one probe fails, `detail` lists all messages in registration order (database, cache, then the message broker when it is configured) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
 
 ### Starting without dependencies
 
@@ -169,6 +169,9 @@ Fixed messages:
 | `grace period elapsed, forcing shutdown` | WARN | `grace_period` | `serve` then exits with status 1 |
 | `stopped` | INFO | none | `serve` then exits with status 0 |
 | `serve failed` | ERROR | `error` | bind or runtime failure; `serve` then exits with status 1 |
+| `metrics listening` | INFO | `addr` | a worker answers `GET /metrics` |
+| `worker failed` | ERROR | `command`, `error` | `outbox-relay` or `consume` stopped on a failure and exits with status 1 |
+| `kafka call failed` | WARN | `operation`, `reason` | a call to the brokers failed |
 
 Lines written outside a request (start-up, shutdown) carry no request span.
 

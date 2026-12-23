@@ -43,6 +43,7 @@ jobs:
       chart: deploy/chart
       build-args: |
         COMMIT_SHA=${{ github.sha }}
+        VERSION=${{ github.sha }}
         SOURCE_REPOSITORY=https://github.com/${{ github.repository }}
     # The key exists only in the environment `publish`, which admits only `main`. Never create these
     # two as repository or organisation secrets. A called workflow gets an environment secret only

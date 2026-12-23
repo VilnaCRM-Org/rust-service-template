@@ -33,7 +33,7 @@ The chart in `deploy/chart` must carry the name of your repository; follow [Rena
 
 ## 4. Keep or remove the example context
 
-The template ships one example bounded context under the directory crates/company-subdomain with its migration, snapshots and end-to-end features. Keep it while you learn the layout, then remove the crates, the three paths in `[workspace].members`, the `[workspace.dependencies]` entries, the example migration, the example feature files, the wiring in the `service` crate and the components in `workspace.dsl`. Run `make ci` afterwards: every gate must pass without the example. The Bats suite never depends on the example context, so it keeps passing.
+The template ships one example bounded context under the directory crates/company-subdomain with its migration, snapshots and end-to-end features. Keep it while you learn the layout, then remove the crates, the three paths in `[workspace].members`, the `[workspace.dependencies]` entries, the example migration, the example feature files (`features/observability.feature` calls the example route, so point it at one of yours), the wiring in the `service` crate, the event handler in `crates/service/src/command/consume.rs` with `consume/tests.rs`, the tests in `crates/service/tests/integration/messaging.rs` and the components in `workspace.dsl`. In the deploy chart, replace the example paths: `deploy/routes/service.json`, `vilna-service.httpRoute.rules` in `deploy/chart/values.yaml` and the route test in `deploy/chart/tests/rollout_test.yaml`. Run `make ci` afterwards: every gate must pass without the example. The Bats suite never depends on the example context, so it keeps passing.
 
 ## 5. Add a bounded context
 
@@ -72,6 +72,8 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `deny.toml`, `.trivyignore`, `.gitleaksignore`, `_typos.toml`, `.cargo/mutants.toml` | dated exceptions: advisories and licences, image findings, scan fingerprints, accepted words, equivalent mutants |
 | `crates/internal/health-check/domain/src/value_object/dependency.rs` and `crates/internal/health-check/infrastructure/src/probe.rs` | a dependency and the module declaration of its probe; a probe that needs a new client crate also changes `crates/internal/health-check/infrastructure/Cargo.toml`, which the template synchronises, so list that file by its full path in your `.templatesyncignore` in the same pull request, or the next sync removes the dependency |
 | `crates/service/Cargo.toml` and the bootstrap, command-line, configuration, routes, OpenAPI and GraphQL schema modules of that crate | wiring, commands, configuration, routes and schema roots of its contexts |
+| `crates/service/src/command/consume.rs` and `consume/tests.rs` | the handlers of the events it consumes |
+| `crates/service/tests/integration/messaging.rs`, `features/observability.feature` | the tests and scenarios that call its routes |
 | `tests/support/`, `tests/e2e/` | test doubles, world and step definitions |
 | `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, the values files and `deploy/chart/tests/` | chart name, library version, settings, hosts and the tests of them |
 | `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` | public routes, feature flags and topics |
@@ -118,6 +120,22 @@ make ci
 ```
 
 `make ci` runs every gate; the ordered list is in the verification section of [`AGENTS.md`](../AGENTS.md#verification). A service that passes it is as strict as the template.
+
+## Adding Kafka, outbox and flags to an existing service
+
+A sync brings the shared crates, the workers and the compose files. It skips what your `.templatesyncignore` lists, so first add the four paths of the consumer command, its integration test and the observability feature from section 7 to that file, then copy by hand:
+
+- root `Cargo.toml`: `krafka`, `open-feature`, `open-feature-ofrep` and `jsonschema` in `[workspace.dependencies]`; then run `cargo update --workspace`
+- `crates/service/Cargo.toml`, `crates/service/src/{bootstrap,cli,config}.rs`, `crates/service/src/config/` (with `messaging.rs`), `crates/service/src/http.rs` and the tests of these modules
+- `crates/service/src/command/consume.rs` and `consume/tests.rs`, with your own handlers
+- `crates/internal/health-check/infrastructure/src/probe.rs`: `pub mod kafka;`
+- `architecture.toml`: the allow-list entries of the new crates (protected configuration)
+- `migrations/`: `*_create_outbox_messages` and `*_create_processed_messages`, up and down; then `make sqlx-prepare`
+- `.env`, `.env.test` and `docs/environment.md`: the Kafka, outbox, consumer and flag variables
+- `tests/support/`, `tests/e2e/`, `crates/service/tests/integration/` and `docs/adr/` 0014 and 0019
+- `workspace.dsl`: the descriptions of the shared components
+
+The example context shows the wiring of one event and one flag ([extension seams](extension-seams.md#events-the-outbox-and-the-consumer)); do the same in your own context.
 
 ## Migrating an existing service off SQS
 

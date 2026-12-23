@@ -39,15 +39,15 @@ The probe stores the key `health_check` with the value `ok` for 60 seconds, read
 
 ## Tracing and metrics at the request span
 
-Every request runs inside the span `http.request`, created by `service::http::trace::make_span` through `TraceLayer` in the middleware stack, with the fields `http.request.method`, `http.route` (the route template, or `unmatched`), `url.path` and `request_id`. The access log line `request completed` is written when the response is ready. This span is the seam for exporters:
+Every request runs inside the span `http.request`, created by `service::http::trace::make_span` through `TraceLayer` in the middleware stack, with the fields `http.request.method`, `http.route` (the route template, or `unmatched`), `url.path` and `request_id`. The access log line `request completed` also carries `trace_id` and `span_id`, taken from the `traceparent` header or generated. Metrics are shipped: the listener on `MANAGEMENT_PORT` serves `GET /metrics`, use cases record through the `Metrics` port of the shared Domain crate, and the registry lives in the shared Infrastructure crate ([ADR 0015](adr/0015-metrics-and-trace-context.md)). What a service may still add is an exporter of traces:
 
 - Traces. Add `tracing-opentelemetry` and an OTLP exporter, and add the OpenTelemetry layer to the subscriber that `service::telemetry::init` builds, next to the JSON formatting layer. The span already carries the attribute names of the OpenTelemetry HTTP conventions, so no request code changes. The request id is a field of the span; keep it, so a trace and a log line of the same request can be joined.
-- Metrics. Add a metrics layer to the middleware stack next to `TraceLayer`, or record a histogram of `duration_ms` and a counter per `http.response.status_code` in `service::http::trace::on_response`, labelled with `http.route` and `http.request.method` (never with `url.path` or the request id, whose values are unbounded). Expose them through a Prometheus endpoint outside `/api` and outside the OpenAPI router, as `/ping` is, or push them through the exporter.
+- Metrics of your own. Add a method to the `Metrics` port and record it in the registry. Label with bounded values only, never with `url.path` or the request id.
 - Settings. Endpoint, protocol and sampling are configuration: add them as environment variables as in step 3 above, with defaults that disable the exporter, so that development and the test suites need no collector.
 
-Synchronised files this seam changes: `crates/service/src/telemetry.rs`, `crates/service/src/http/trace.rs`, `crates/service/src/http/router.rs` when a metrics layer joins the stack, and `crates/service/src/command/serve.rs` for the flush at shutdown. The settings go into the configuration modules, which the template already ignores.
+Synchronised files this seam changes: `crates/service/src/telemetry.rs` and `crates/service/src/command/serve.rs` for the exporter and its flush at shutdown; for a metric of your own, the `Metrics` port in `crates/shared/domain/src/metrics.rs`, the registry under `crates/shared/infrastructure/src/telemetry/` and their tests. The settings go into the configuration modules, which the template already ignores.
 
-Keep these rules when you add an exporter. `serve` must keep writing only JSON lines on stdout (the exporter must not print to stdout or stderr), the shutdown sequence must flush the exporter inside the grace period, and no request or response body or header other than the request id may become a span attribute.
+Keep these rules when you add an exporter. `serve` must keep writing only JSON lines on stdout (the exporter must not print to stdout or stderr), the shutdown sequence must flush the exporter inside the grace period, and no request or response body or header other than the request id and the trace context may become a span attribute.
 
 ## Authentication layer
 
@@ -82,6 +82,8 @@ To add an event of your own:
 2. Give the context a write port that saves the aggregate and its messages together, like `ExampleApiResourceOutbox`, and implement it with `shared_infrastructure::persistence::outbox::append` inside the transaction of the repository.
 3. Consume with a `MessageHandler` registered in the `HandlerRegistry` under the event type. It must accept a second delivery.
 4. Create the topic and its `.retry` and `.dlq` topics with the cluster; the service does not create topics.
+
+Synchronised files this seam changes: none for an event of your own context. The handler registry in `crates/service/src/command/consume.rs` with its tests, and the wiring in the bootstrap module, are already on the template's ignore list; the message, the port and the handler are new files of your context.
 
 ## Feature flags
 

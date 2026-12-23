@@ -14,7 +14,7 @@ Every bounded context is split into three layers, each its own crate. Cargo enfo
 | --- | --- | --- |
 | Domain | Aggregates, value objects, domain events, domain errors, repository ports and every other port that an adapter implements (`Cache`, `Clock`, `UuidGenerator`, the three bus ports, `HealthProbe`). No framework. Only `thiserror`, `uuid` and `async-trait` are allowed from outside the workspace. | Domain crates only |
 | Application | Use cases (commands, queries, handlers, event subscribers, application errors) and the API-facing adapters (HTTP handlers, request and response types, OpenAPI annotations, GraphQL types and resolvers). The use-case modules do not import `axum`, `utoipa` or `async-graphql`; the `http` and `graphql` modules do. | Domain and Application crates |
-| Infrastructure | Driven adapters: SQL and row mapping, the in-process buses, the cache, the clock, the UUID generator, the health probes. | Domain and Infrastructure crates |
+| Infrastructure | Driven adapters: SQL and row mapping, the in-process buses, the cache, the clock, the UUID generator, the health probes, the metric registry, the Kafka producer and consumer, the outbox and the feature flags. | Domain and Infrastructure crates |
 
 Application and Infrastructure never depend on each other. A handler therefore cannot run SQL, and an adapter cannot call a use case. Only the composition root, the `service` crate, depends on all three layers and is where adapters meet use cases (`service::bootstrap::Adapters`).
 
