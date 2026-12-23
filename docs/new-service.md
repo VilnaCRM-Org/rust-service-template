@@ -130,6 +130,7 @@ A sync brings the shared crates, the workers and the compose files. It skips wha
 - `crates/service/src/command/consume.rs` and `consume/tests.rs`, with your own handlers
 - `crates/internal/health-check/infrastructure/src/probe.rs`: `pub mod kafka;`
 - `architecture.toml`: the allow-list entries of the new crates (protected configuration)
+- `deny.toml`: the exception for the unmaintained `chrono`, which `open-feature-ofrep` brings (protected configuration)
 - `migrations/`: `*_create_outbox_messages` and `*_create_processed_messages`, up and down; then `make sqlx-prepare`
 - `.env`, `.env.test` and `docs/environment.md`: the Kafka, outbox, consumer and flag variables
 - `tests/support/`, `tests/e2e/`, `crates/service/tests/integration/` and `docs/adr/` 0014 and 0019

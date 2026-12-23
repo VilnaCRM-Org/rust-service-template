@@ -64,8 +64,8 @@ The `prod` stage is the last stage of the `Dockerfile`, because the publish work
 | --- | --- | --- |
 | `COMMIT_SHA` | the publish workflow (`COMMIT_SHA=${{ github.sha }}`) | the default of `SOURCE_REVISION` |
 | `SOURCE_REVISION` | a caller that has a better name for the commit | the label `org.opencontainers.image.revision` and `SERVICE_REVISION` |
-| `SOURCE_REPOSITORY` | a local build | the label `org.opencontainers.image.source` |
-| `VERSION` | a release build | the label `org.opencontainers.image.version` and `SERVICE_VERSION` |
+| `SOURCE_REPOSITORY` | the publish workflow or a local build | the label `org.opencontainers.image.source` |
+| `VERSION` | the publish workflow (the commit SHA) or a release build | the label `org.opencontainers.image.version` and `SERVICE_VERSION` |
 
 What is not given reads `unknown` (the source label stays empty). The publish workflow also sets the labels `source` and `revision` itself.
 

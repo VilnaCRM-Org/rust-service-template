@@ -71,7 +71,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `image-scan` | HOST | network | yes (G10) | Scan the production image for HIGH and CRITICAL vulnerabilities |
 | `install` | HOST | none | no | Install the pinned tools and Bats on this machine and fetch dependencies from the lock file |
 | `install-hooks` | HOST | none | no | Activate the git hooks of .githooks |
-| `integration-tests` | TOOL | database, kafka, test database | via coverage (G12) | Run the integration tests against PostgreSQL |
+| `integration-tests` | TOOL | database, kafka, test database | via coverage (G12) | Run the integration tests against PostgreSQL and Kafka |
 | `lint-actions` | HOST + TOOL | none | via `lint-repo` | Lint the workflows (syntax and security) |
 | `lint-code` | TOOL | none | via `static-analysis` | Lint production code, then all targets with tests relaxed |
 | `lint-docker` | HOST | none | via `lint-repo` | Lint the Dockerfile |
