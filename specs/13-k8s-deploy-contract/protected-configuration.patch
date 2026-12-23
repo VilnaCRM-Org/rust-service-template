@@ -1,6 +1,8 @@
+diff --git a/architecture.toml b/architecture.toml
+index 8064a9f..73e5e2f 100644
 --- a/architecture.toml
 +++ b/architecture.toml
-@@ -17,7 +17,7 @@
+@@ -17,7 +17,7 @@ depends_on = ["domain"]
  external = ["async-trait", "thiserror", "uuid"]
  dev_external = ["proptest", "rstest", "tokio"]
  # These must not even be reachable through non-dev dependencies.
@@ -9,7 +11,7 @@
  
  [[layer]]
  name = "application"
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,7 @@ external = [
      "futures-util",
      "humantime",
      "serde",
@@ -17,7 +19,7 @@
      "thiserror",
      "tokio",
      "tracing",
-@@ -40,8 +41,16 @@
+@@ -40,8 +41,16 @@ external = [
      "uuid",
      "validator",
  ]
@@ -36,7 +38,7 @@
  
  [[layer]]
  name = "infrastructure"
-@@ -51,15 +60,18 @@
+@@ -51,15 +60,18 @@ depends_on = ["domain", "infrastructure"]
  dev_depends_on = ["test-support"]
  external = [
      "async-trait",
@@ -58,9 +60,20 @@
  forbidden_transitive = ["async-graphql", "axum", "utoipa"]
  
  [[layer]]
+diff --git a/deny.toml b/deny.toml
+index e8a9631..ad73927 100644
 --- a/deny.toml
 +++ b/deny.toml
-@@ -43,6 +43,27 @@
+@@ -14,6 +14,8 @@ yanked = "deny"
+ unmaintained = "all"
+ ignore = [
+     # { id = "RUSTSEC-0000-0000", reason = "why this is acceptable, and until when" },
++    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, no patched version; cucumber requires it. Review by 2027-06-30" },
++    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, no patched version; open-feature-ofrep requires it. Review by 2027-06-30" },
+ ]
+ 
+ [licenses]
+@@ -43,6 +45,27 @@ highlight = "all"
  deny = [
      { crate = "openssl-sys", reason = "TLS goes through rustls; no system OpenSSL in the image" },
      { crate = "native-tls", reason = "TLS goes through rustls" },
@@ -88,9 +101,11 @@
  ]
  
  [bans.workspace-dependencies]
+diff --git a/protected-config.toml b/protected-config.toml
+index 30b60df..425e531 100644
 --- a/protected-config.toml
 +++ b/protected-config.toml
-@@ -38,6 +38,11 @@
+@@ -38,6 +38,13 @@ files = [
      "scripts/secrets-scan.sh",
      "scripts/image-scan.sh",
      "scripts/validate-architecture-model.sh",
@@ -98,13 +113,17 @@
 +    "scripts/check-thin-chart.sh",
 +    "scripts/validate-delivery-contract.sh",
 +    "scripts/check-base-images.sh",
++    "scripts/check-no-aws.sh",
++    "scripts/smoke-image.sh",
 +    "deploy/verify/layers.txt",
      "scripts/claude/guard-protected-files.sh",
      "tests/Load/eslint.config.js",
      "tests/Load/utils/thresholdsBuilder.js",
+diff --git a/scripts/check-invariants.sh b/scripts/check-invariants.sh
+index 275f71a..fa1e870 100755
 --- a/scripts/check-invariants.sh
 +++ b/scripts/check-invariants.sh
-@@ -217,7 +217,7 @@
+@@ -217,7 +217,7 @@ check_workflow_hygiene() {
      }
      function flush_job() {
        if (job != "") {
@@ -113,7 +132,7 @@
          if (has_perm && !perm_ok && !(job in exempt)) out("job " job " has a permissions block without contents: read")
        }
        job = ""
-@@ -353,7 +353,7 @@
+@@ -353,7 +353,7 @@ check_workflow_hygiene() {
        flush_job()
        job = $1
        sub(/:$/, "", job)
@@ -122,7 +141,7 @@
        next
      }
      in_jobs && job == "" && !skip && $0 ~ /[^[:space:]]/ { refuse_job(); next }
-@@ -367,6 +367,14 @@
+@@ -367,6 +367,14 @@ check_workflow_hygiene() {
      in_jobs && job != "" {
        if ($0 ~ /[^[:space:]]/) body = 1
        if ($0 ~ /^    timeout-minutes:/) { has_timeout = 1; timeout_value($0) }
@@ -137,9 +156,11 @@
        # The value of the key ends at the next line of the indentation of the key (the next key of the job, such as
        # steps:), so the `with:` inputs of a step, such as permission-contents: write of create-github-app-token,
        # are no scopes of the job token.
+diff --git a/tests/CLI/bats/make_execution_mode.bats b/tests/CLI/bats/make_execution_mode.bats
+index f0619b0..a94c28d 100644
 --- a/tests/CLI/bats/make_execution_mode.bats
 +++ b/tests/CLI/bats/make_execution_mode.bats
-@@ -38,12 +38,13 @@
+@@ -38,12 +38,13 @@ setup_file() {
    unset COMPOSE_PROJECT_NAME CI IN_DEV_CONTAINER RUN_IN_CONTAINER
    export PROJECT_NAME="bats-exec-${suffix}"
    # free_port of the helper (20000 to 32767, below the ephemeral ports) keeps the chosen ports in a file, so the
@@ -156,7 +177,7 @@
    # An image that an earlier `make start` of this checkout built is reused; otherwise `make start` builds it.
    if [[ -z "${DEV_IMAGE:-}" ]]; then
      if docker image inspect "$(_default_dev_image)" >/dev/null 2>&1; then
-@@ -133,7 +134,7 @@
+@@ -133,7 +134,7 @@ probe_makefile() {
    refute_output --partial 'docker compose exec'
    RUN_IN_CONTAINER=1 run make --no-print-directory -n start-deps
    assert_success
@@ -165,7 +186,7 @@
    refute_output --partial 'compose exec'
  }
  
-@@ -203,17 +204,17 @@
+@@ -203,17 +204,17 @@ probe_makefile() {
  }
  
  @test "inside the container the URLs use the in-network ports whatever .env publishes" {
@@ -188,9 +209,11 @@
  }
  
  @test "TEST_SEED=7 reaches a command behind EXEC" {
+diff --git a/tests/CLI/bats/make_general.bats b/tests/CLI/bats/make_general.bats
+index fc5283a..4e513ce 100644
 --- a/tests/CLI/bats/make_general.bats
 +++ b/tests/CLI/bats/make_general.bats
-@@ -580,7 +580,7 @@
+@@ -580,7 +580,7 @@ PROBE
      bash -c "source tests/CLI/bats/test_helper.bash && isolate_make_environment && make --no-print-directory -f Makefile -f \"\$1\" probe" \
      _ "${tmp}/probe.mk"
    assert_success
@@ -199,9 +222,11 @@
    assert_line 'kept: BUILD_IMAGE=[0] DOCKER=[/nonexistent/docker] DOCKER_COMPOSE=[nonexistent compose] APP_IMAGE=[a:b] DEV_IMAGE=[c:d] LOAD_TEST_PROJECT=[lp]'
    assert_line 'kept: COMPOSE_PROJECT_NAME=[cpn] RUN_IN_CONTAINER=[1] DB_PORT=[1111] LOCALSTACK_PORT=[2222]'
    assert_line 'flags: [] level=[0]'
+diff --git a/tests/CLI/bats/make_lifecycle.bats b/tests/CLI/bats/make_lifecycle.bats
+index 015315e..c9d5c74 100644
 --- a/tests/CLI/bats/make_lifecycle.bats
 +++ b/tests/CLI/bats/make_lifecycle.bats
-@@ -45,10 +45,11 @@
+@@ -45,10 +45,11 @@ setup_file() {
    export BUSY_PROJECT="bats-busy-${suffix}"
    export SICK_PROJECT="bats-sick-${suffix}"
    DB_PORT="$(free_port)"
@@ -215,7 +240,7 @@
    ALT_DB_PORT="$(free_port)"
    ALT_LOCALSTACK_PORT="$(free_port)"
    BUSY_LOCALSTACK_PORT="$(free_port)"
-@@ -165,10 +166,10 @@
+@@ -165,10 +166,10 @@ listening_entries() {
  # bats test_tags=slow
  @test "make start-deps on a running environment recreates no container" {
    local before after
@@ -228,7 +253,7 @@
    assert_equal "${after}" "${before}"
  }
  
-@@ -205,13 +206,13 @@
+@@ -205,13 +206,13 @@ listening_entries() {
  # --- a second project ------------------------------------------------------------------------------------------
  
  @test "a second project creates containers named after it and is removed with its volumes" {
@@ -244,7 +269,7 @@
    refute_output --regexp "^${PROJECT_NAME}"
    run docker compose -p "${ALT_PROJECT}" down --volumes
    assert_success
-@@ -257,7 +258,7 @@
+@@ -257,7 +258,7 @@ services:
        start_interval: 1s
  OVERRIDE
    # Every published port is its own (the stack of the first test holds the others) and is drawn right before use.
@@ -253,7 +278,7 @@
      STRUCTURIZR_PORT="$(free_port)" \
      COMPOSE_FILE="docker-compose.yml:docker-compose.override.yml:${tmp}/unhealthy.yml" BUILD_IMAGE=0 \
      run make --no-print-directory start
-@@ -271,7 +272,7 @@
+@@ -271,7 +272,7 @@ OVERRIDE
  # bats test_tags=slow
  @test "make start-deps with DB_PORT set to an occupied port exits non-zero" {
    # The port of the running development database is occupied; the second project cannot publish it.
@@ -262,9 +287,11 @@
      run make --no-print-directory start-deps
    assert_failure
    _remove_project "${BUSY_PROJECT}"
+diff --git a/tests/CLI/bats/make_load_tests.bats b/tests/CLI/bats/make_load_tests.bats
+index 3d500c7..6e9ccde 100644
 --- a/tests/CLI/bats/make_load_tests.bats
 +++ b/tests/CLI/bats/make_load_tests.bats
-@@ -209,27 +209,6 @@
+@@ -209,27 +209,6 @@ STUB
    assert_output 'average=1m10s smoke=0s spike=3m42s stress=2m26s'
  }
  
@@ -292,9 +319,11 @@
  @test "aws-load-tests refuses a detached HEAD without a branch and exits 2 before any container or AWS call" {
    require_command git
    # A throw-away clone with a detached HEAD: the checkout of the developer is never touched.
+diff --git a/tests/CLI/bats/make_security.bats b/tests/CLI/bats/make_security.bats
+index 8a96d0f..85c5645 100644
 --- a/tests/CLI/bats/make_security.bats
 +++ b/tests/CLI/bats/make_security.bats
-@@ -416,7 +416,4 @@
+@@ -416,7 +416,4 @@ LISTING
    run render_production_reference AWS_REGION=eu-west-1
    assert_failure
    assert_output --partial 'DATABASE_URL is required'

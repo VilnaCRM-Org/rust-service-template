@@ -7,12 +7,12 @@ The deploy contract needs changes to files that `protected-config.toml` guards. 
 | File | Change | Reason |
 | --- | --- | --- |
 | `architecture.toml` | infrastructure may use `krafka`, `open-feature`, `open-feature-ofrep`, `serde_json`, `tokio`; application may use `serde_json` (tests: `jsonschema`); the AWS crates leave the lists; `krafka` is forbidden in domain and application | Kafka, outbox and feature flags; no AWS |
-| `deny.toml` | bans the 21 AWS crates by name (`aws-lc-*`, the TLS library, stays allowed) | an AWS dependency cannot return |
+| `deny.toml` | bans the 21 AWS crates by name (`aws-lc-*`, the TLS library, stays allowed); ignores RUSTSEC-2026-0542 (humantime) and RUSTSEC-2026-0543 (chrono) until 2027-06-30 | an AWS dependency cannot return; both crates are unmaintained with no patched version, `cucumber` and `open-feature-ofrep` require them, and `deny.toml` as it is would fail on them on `main` too (read from the lock file; `cargo deny` was not run) |
 | `scripts/check-invariants.sh` | rule (a): a job that calls a workflow of bootstrap-infrastructure at a full commit SHA needs no `timeout-minutes` | GitHub refuses the key on such a job; every other job still needs it |
-| `protected-config.toml` | guards the four new gate scripts and `deploy/verify/layers.txt` | nobody can weaken the new gates without the label |
+| `protected-config.toml` | guards the six new gate scripts and `deploy/verify/layers.txt` | nobody can weaken the new gates without the label |
 | `tests/CLI/bats/make_{execution_mode,general,lifecycle,load_tests,security}.bats` | LocalStack and `AWS_REGION` expectations become Kafka ones or go | LocalStack is removed |
 
-No threshold, budget, lint level or existing ban changes.
+No threshold, budget, lint level or existing ban changes. The two advisory exceptions are the only loosening.
 
 ## How to apply it
 
@@ -44,7 +44,7 @@ Each row can be refused on its own. The effect of a refusal:
 
 - `architecture.toml`: the Kafka, outbox and flag adapters cannot be merged.
 - `check-invariants.sh`: `publish.yml` and `service-ci.yml` cannot call the organisation workflows.
-- `deny.toml`: `make check-no-aws` still refuses AWS crates by prefix, so only the second guard is missing.
+- `deny.toml`: `make check-no-aws` still refuses AWS crates by prefix, but `cargo deny` stays red on the two advisories.
 - `protected-config.toml`: the new gates work, but any pull request can change them.
 
 ## Red until it is applied
@@ -55,6 +55,7 @@ Each row can be refused on its own. The effect of a refusal:
 | `make validate-invariants`, and `check_invariants_calls.bats` | the two reusable-workflow jobs have no timeout |
 | the five Bats files above | they expect LocalStack |
 | the test "every target of make ci-list runs without a prompt" of `make_general.bats` | the five entries for `.claude/settings.json` are missing |
+| `cargo deny check advisories` | the two unmaintained crates |
 
 ## Not in the request
 
