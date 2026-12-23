@@ -1,19 +1,26 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use shared_application::flags::InMemoryFeatureFlags;
+use shared_domain::port::messaging::NoTraceContext;
+use shared_domain::port::outbox::OutboxMessage;
 use shared_domain::{
     Command as _, CommandHandler as _, DomainEvent, EventBus, EventBusError, SubscriberFailure,
     Uuid, UuidGenerator as _,
 };
-use some_module_domain::{ExampleApiResourceId, ExampleApiResourceRepository};
+use some_module_domain::{
+    ExampleApiResource, ExampleApiResourceId, ExampleApiResourceOutbox,
+    ExampleApiResourceRepository, RepositoryError,
+};
 use test_support::bus::{PublishedEvent, RecordingEventBus};
 use test_support::clock::FixedClock;
 use test_support::id::SequenceUuidGenerator;
 use test_support::log::LogRecorder;
 use test_support::repository::InMemoryExampleApiResourceRepository;
 
-use super::{CreateExampleApiResource, CreateExampleApiResourceHandler};
+use super::{CreateExampleApiResource, CreateExampleApiResourceHandler, TRIM_NAME_FLAG};
 use crate::error::ExampleApiResourceError;
+use crate::event_message::EventRoute;
 
 struct Fixture {
     handler: CreateExampleApiResourceHandler,
@@ -302,4 +309,115 @@ async fn a_failed_publication_logs_the_whole_error_chain_of_the_subscriber() {
         lines.first().unwrap().field("error"),
         Some("dispatch failure: connection refused")
     );
+}
+
+/// Remembers the messages saved with each resource, and can refuse.
+#[derive(Debug, Default)]
+struct OutboxDouble {
+    saved: Mutex<Vec<(Uuid, Vec<OutboxMessage>)>>,
+    fail: bool,
+}
+
+#[async_trait::async_trait]
+impl ExampleApiResourceOutbox for OutboxDouble {
+    async fn save_with_messages(
+        &self,
+        resource: &ExampleApiResource,
+        messages: &[OutboxMessage],
+    ) -> Result<(), RepositoryError> {
+        if self.fail {
+            return Err(RepositoryError::AlreadyExists);
+        }
+        self.saved
+            .lock()
+            .unwrap()
+            .push((resource.id().value(), messages.to_vec()));
+        Ok(())
+    }
+}
+
+fn with_outbox(outbox: &Arc<OutboxDouble>) -> Fixture {
+    let fixture = working();
+    let route = EventRoute {
+        topic: "service.events.v1".to_owned(),
+        trace: Arc::new(NoTraceContext),
+    };
+    Fixture {
+        handler: fixture
+            .handler
+            .with_outbox(Arc::<OutboxDouble>::clone(outbox), route),
+        ..fixture
+    }
+}
+
+#[tokio::test]
+async fn with_the_outbox_on_the_event_is_stored_with_the_resource_and_still_reaches_the_bus() {
+    let outbox = Arc::new(OutboxDouble::default());
+    let fixture = with_outbox(&outbox);
+
+    fixture
+        .handler
+        .handle(command("name", "description"))
+        .await
+        .unwrap();
+
+    let saved = outbox.saved.lock().unwrap().clone();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].0, id());
+    assert_eq!(saved[0].1.len(), 1);
+    assert_eq!(saved[0].1[0].event_type, "example_api_resource.created");
+    assert_eq!(stored(&fixture).await, None);
+    assert_eq!(fixture.bus.published().len(), 1);
+}
+
+#[tokio::test]
+async fn a_refusal_of_the_outbox_write_is_the_error_of_the_repository() {
+    let outbox = Arc::new(OutboxDouble {
+        fail: true,
+        ..OutboxDouble::default()
+    });
+    let fixture = with_outbox(&outbox);
+
+    let error = fixture
+        .handler
+        .handle(command("name", "description"))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, ExampleApiResourceError::AlreadyExists(_)));
+    assert_eq!(fixture.bus.published().len(), 0);
+}
+
+#[tokio::test]
+async fn with_the_example_flag_off_the_name_is_kept_as_it_was_sent() {
+    let fixture = working();
+
+    fixture
+        .handler
+        .handle(command("  name ", "description"))
+        .await
+        .unwrap();
+
+    assert_eq!(stored(&fixture).await.unwrap().0, "  name ");
+}
+
+#[tokio::test]
+async fn with_the_example_flag_on_the_name_is_trimmed() {
+    let flags = Arc::new(InMemoryFeatureFlags::new());
+    flags.set(TRIM_NAME_FLAG.key, true);
+    let fixture = working();
+    let handler = fixture.handler.with_flags(flags);
+
+    handler
+        .handle(command("  name ", "description"))
+        .await
+        .unwrap();
+
+    let found = fixture
+        .repository
+        .find_by_id(ExampleApiResourceId::new(id()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.name().as_str(), "name");
 }

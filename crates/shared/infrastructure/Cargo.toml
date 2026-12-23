@@ -10,14 +10,23 @@ repository.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+krafka.workspace = true
 moka.workspace = true
+open-feature.workspace = true
+open-feature-ofrep.workspace = true
+serde_json.workspace = true
 shared-domain.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
-tokio.workspace = true
+krafka = { workspace = true, features = ["test-broker"] }
+rstest.workspace = true
+test-support.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

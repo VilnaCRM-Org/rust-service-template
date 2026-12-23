@@ -1,5 +1,8 @@
 //! PostgreSQL pool factory and the migrations embedded in the binary.
 
+pub mod outbox;
+pub mod processed_messages;
+
 use std::str::FromStr as _;
 use std::time::Duration;
 

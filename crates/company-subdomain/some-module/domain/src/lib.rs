@@ -6,12 +6,14 @@
 pub mod aggregate;
 pub mod error;
 pub mod event;
+pub mod outbox;
 pub mod repository;
 pub mod value_object;
 
 pub use aggregate::ExampleApiResource;
 pub use error::InvalidExampleApiResource;
 pub use event::ExampleApiResourceCreated;
+pub use outbox::ExampleApiResourceOutbox;
 pub use repository::{ExampleApiResourceRepository, RepositoryError};
 pub use value_object::description::ExampleApiResourceDescription;
 pub use value_object::id::ExampleApiResourceId;

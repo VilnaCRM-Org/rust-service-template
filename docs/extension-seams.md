@@ -1,6 +1,6 @@
 # Extension seams
 
-The template ships what its requirements ask for and nothing more. Four features that a service often needs are left out on purpose, and each has one named place where it plugs in. This document says where that place is, what to add and what to leave alone. The examples name the crates and files of the template; adapt them to the names of your service.
+The template ships what its requirements ask for and nothing more. Features that a service often needs have one named place where they plug in; some are left out on purpose. This document says where that place is, what to add and what to leave alone. The examples name the crates and files of the template; adapt them to the names of your service.
 
 Most seams change files that the template sync keeps in step with the template. Read [Seams and the template sync](#seams-and-the-template-sync) before you change one: each seam lists the synchronised files it changes, and each of them goes into your `.templatesyncignore` in the same pull request.
 
@@ -9,7 +9,8 @@ Most seams change files that the template sync keeps in step with the template. 
 - [Redis adapter through the `Cache` port](#redis-adapter-through-the-cache-port)
 - [Tracing and metrics at the request span](#tracing-and-metrics-at-the-request-span)
 - [Authentication layer](#authentication-layer)
-- [Outbox for domain events](#outbox-for-domain-events)
+- [Events, the outbox and the consumer](#events-the-outbox-and-the-consumer)
+- [Feature flags](#feature-flags)
 - [Seams and the template sync](#seams-and-the-template-sync)
 
 ## Redis adapter through the `Cache` port
@@ -63,19 +64,28 @@ Synchronised files this seam changes: `crates/service/src/http/router.rs`, and `
 
 Rate limiting, CORS and similar edge concerns belong to the same stack and follow the same pattern: one layer, placed deliberately in the order, with a test.
 
-## Outbox for domain events
+## Events, the outbox and the consumer
 
-Domain-event delivery is at most once. A command handler saves the aggregate and then publishes its events on the in-process event bus. When a subscriber fails after the save succeeded, the handler logs `event publication failed` at ERROR, still returns success and the client receives the success response. The event is lost for that subscriber. The only shipped subscriber writes the audit log line, for which this is acceptable. A service whose subscribers must not miss an event needs a transactional outbox.
+The template carries the pieces; a service chooses what its events need. The decision is [ADR 0014](adr/0014-kafka-through-krafka.md).
 
-The seam is the persistence design: each repository method is one statement and one command changes one aggregate, and events are not part of a database transaction. To add an outbox:
+| Delivery | Wiring | Guarantee |
+| --- | --- | --- |
+| In-process subscriber | `EventBus` | at most once; a failure is logged as `event publication failed` |
+| Direct publish | `PublishExampleApiResourceCreated` over `KrafkaPublisher` | at most once; a broker outage loses the event |
+| Outbox | `with_outbox` on the command handler and the `outbox-relay` process | at least once, in order per aggregate |
 
-1. Add a migration pair that creates an `outbox` table in the context that owns the events (`make create-migration name=create_outbox`; see `docs/operations.md` for the migration rules): event id, event name, aggregate id, serialised payload, `occurred_at`, a state or `published_at` column, and an index for the unpublished rows.
-2. Introduce a unit-of-work port in the Domain crate of the context, with an adapter in its Infrastructure crate that saves the aggregate and inserts the outbox rows in one SQL transaction. The handler calls the unit of work instead of the repository and the bus.
-3. Add a relay: a task that reads unpublished rows in order, publishes them to the event bus or to a queue, and marks them as published. Delivery then becomes at least once, so every subscriber must be idempotent, which the guidance already demands.
-4. Start the relay from `serve` and stop it inside the shutdown grace period. Add its failures to the log messages in `docs/operations.md`.
-5. Regenerate `.sqlx/` with `make sqlx-prepare`, add integration tests that kill the relay between the insert and the mark, and remove the statement about at-most-once delivery from the documents that carry it.
+Wire either the direct publisher or the outbox for an event, never both.
 
-Synchronised files this seam changes: `crates/service/src/command/serve.rs` (the relay task), `docs/operations.md` (its log messages), and the documents that carry the statement about at-most-once delivery of step 5: `docs/architecture.md`, `.claude/skills/api-resource-development/SKILL.md` and this guide, `docs/extension-seams.md`. The migration, the context crates and `.sqlx/` are already service-owned.
+To add an event of your own:
+
+1. Map the domain event to a message with `shared_application::outbox::event_message`. Put ids into `data`, never an e-mail address, a token or a secret.
+2. Give the context a write port that saves the aggregate and its messages together, like `ExampleApiResourceOutbox`, and implement it with `shared_infrastructure::persistence::outbox::append` inside the transaction of the repository.
+3. Consume with a `MessageHandler` registered in the `HandlerRegistry` under the event type. It must accept a second delivery.
+4. Create the topic and its `.retry` and `.dlq` topics with the cluster; the service does not create topics.
+
+## Feature flags
+
+A use case asks `Flag::off("context.behaviour").is_on(evaluator)`; see `TRIM_NAME_FLAG` in the create command of the example context. Tests pass `InMemoryFeatureFlags`, the service passes `OfrepFeatureFlags`. Keep the old branch until the flag is on everywhere, then delete both the flag and the branch. See [ADR 0019](adr/0019-feature-flags.md).
 
 ## Seams and the template sync
 

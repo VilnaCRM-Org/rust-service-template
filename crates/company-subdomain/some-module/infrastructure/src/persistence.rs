@@ -1,10 +1,13 @@
 //! PostgreSQL implementation of the example repository port: the SQL, the row mapping and the
 //! translation of database errors.
 
+use shared_domain::port::outbox::OutboxMessage;
 use shared_domain::{PageRequest, Uuid};
+use shared_infrastructure::persistence::outbox;
 use some_module_domain::{
     ExampleApiResource, ExampleApiResourceDescription, ExampleApiResourceId,
-    ExampleApiResourceName, ExampleApiResourceRepository, RepositoryError,
+    ExampleApiResourceName, ExampleApiResourceOutbox, ExampleApiResourceRepository,
+    RepositoryError,
 };
 
 /// Stores `ExampleApiResource` aggregates in the `example_api_resources` table.
@@ -28,16 +31,21 @@ impl PgExampleApiResourceRepository {
     }
 
     async fn insert(&self, resource: &ExampleApiResource) -> Result<(), RepositoryError> {
-        sqlx::query!(
-            "INSERT INTO example_api_resources (id, name, description) VALUES ($1, $2, $3)",
-            resource.id().value().as_uuid(),
-            resource.name().as_str(),
-            resource.description().as_str(),
-        )
-        .execute(&self.pool)
-        .await
-        .map(|_done| ())
-        .map_err(translate)
+        insert_on(&self.pool, resource).await
+    }
+
+    /// The aggregate and its outbox rows in one transaction; an early return rolls it back.
+    async fn insert_with_messages(
+        &self,
+        resource: &ExampleApiResource,
+        messages: &[OutboxMessage],
+    ) -> Result<(), RepositoryError> {
+        let mut transaction = self.pool.begin().await.map_err(translate)?;
+        insert_on(&mut *transaction, resource).await?;
+        outbox::append(&mut transaction, messages)
+            .await
+            .map_err(|error| RepositoryError::Unavailable(Box::new(error)))?;
+        transaction.commit().await.map_err(translate)
     }
 
     async fn select_by_id(
@@ -70,6 +78,22 @@ impl PgExampleApiResourceRepository {
         .map_err(translate)?;
         rows.into_iter().map(restore).collect()
     }
+}
+
+async fn insert_on<'c>(
+    executor: impl sqlx::PgExecutor<'c>,
+    resource: &ExampleApiResource,
+) -> Result<(), RepositoryError> {
+    sqlx::query!(
+        "INSERT INTO example_api_resources (id, name, description) VALUES ($1, $2, $3)",
+        resource.id().value().as_uuid(),
+        resource.name().as_str(),
+        resource.description().as_str(),
+    )
+    .execute(executor)
+    .await
+    .map(|_done| ())
+    .map_err(translate)
 }
 
 /// SQLSTATE `23505` (the primary key is the only unique constraint) is a duplicate; everything else,
@@ -116,6 +140,17 @@ impl ExampleApiResourceRepository for PgExampleApiResourceRepository {
         page: PageRequest,
     ) -> Result<Vec<ExampleApiResource>, RepositoryError> {
         self.select_page(page).await
+    }
+}
+
+#[async_trait::async_trait]
+impl ExampleApiResourceOutbox for PgExampleApiResourceRepository {
+    async fn save_with_messages(
+        &self,
+        resource: &ExampleApiResource,
+        messages: &[OutboxMessage],
+    ) -> Result<(), RepositoryError> {
+        self.insert_with_messages(resource, messages).await
     }
 }
 

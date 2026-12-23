@@ -10,24 +10,37 @@ repository.workspace = true
 autotests = false
 
 [dev-dependencies]
+async-trait.workspace = true
 axum.workspace = true
 clap.workspace = true
 cucumber.workspace = true
 health-check-domain.workspace = true
 http-body-util.workspace = true
+krafka.workspace = true
 serde_json.workspace = true
 service.workspace = true
+shared-application.workspace = true
+shared-domain.workspace = true
 shared-infrastructure.workspace = true
+some-module-application.workspace = true
+some-module-domain.workspace = true
+some-module-infrastructure.workspace = true
 sqlx.workspace = true
 test-support.workspace = true
 tokio.workspace = true
 tower.workspace = true
 tracing.workspace = true
+uuid.workspace = true
 
 [[test]]
 name = "e2e"
 path = "main.rs"
 harness = false
+
+# The message flow from the outbox to the consumer, against PostgreSQL and Kafka.
+[[test]]
+name = "integration"
+path = "integration/main.rs"
 
 [lints]
 workspace = true

@@ -1,9 +1,11 @@
 use std::time::Duration;
 
 use shared_domain::PageRequest;
+use shared_domain::port::outbox::OutboxMessage;
 use shared_infrastructure::persistence::{PostgresSettings, connect_lazy};
 use some_module_domain::{
-    ExampleApiResource, ExampleApiResourceId, ExampleApiResourceRepository as _, RepositoryError,
+    ExampleApiResource, ExampleApiResourceId, ExampleApiResourceOutbox as _,
+    ExampleApiResourceRepository as _, RepositoryError,
 };
 use some_module_infrastructure::PgExampleApiResourceRepository;
 use sqlx::PgPool;
@@ -164,4 +166,70 @@ async fn an_unreachable_database_is_unavailable_within_the_acquire_timeout() {
         assert!(!text.contains("insert"));
         assert!(!text.contains("select"));
     }
+}
+
+fn message(resource: &ExampleApiResource, payload: String) -> OutboxMessage {
+    OutboxMessage {
+        id: resource.id().value(),
+        topic: "service.events.v1".to_owned(),
+        key: resource.id().value().to_string(),
+        event_type: "example_api_resource.created".to_owned(),
+        payload,
+        trace_parent: None,
+    }
+}
+
+async fn counts(pool: &PgPool) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM example_api_resources), (SELECT count(*) FROM outbox_messages)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]
+async fn a_resource_and_its_message_are_written_together(pool: PgPool) {
+    let mut rng = TestRng::from_env();
+    let repository = PgExampleApiResourceRepository::new(pool.clone());
+    let resource = resources(&mut rng, 1).remove(0);
+
+    repository
+        .save_with_messages(&resource, &[message(&resource, "{}".to_owned())])
+        .await
+        .unwrap();
+
+    assert_eq!(counts(&pool).await, (1, 1));
+}
+
+#[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]
+async fn a_message_that_cannot_be_appended_rolls_the_resource_back(pool: PgPool) {
+    let mut rng = TestRng::from_env();
+    let repository = PgExampleApiResourceRepository::new(pool.clone());
+    let resource = resources(&mut rng, 1).remove(0);
+    let oversized = message(&resource, "x".repeat(70_000));
+
+    let error = repository
+        .save_with_messages(&resource, &[oversized])
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, RepositoryError::Unavailable(_)));
+    assert_eq!(counts(&pool).await, (0, 0));
+}
+
+#[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]
+async fn a_refused_resource_leaves_no_message(pool: PgPool) {
+    let mut rng = TestRng::from_env();
+    let repository = PgExampleApiResourceRepository::new(pool.clone());
+    let resource = resources(&mut rng, 1).remove(0);
+    repository.save(&resource).await.unwrap();
+
+    let error = repository
+        .save_with_messages(&resource, &[message(&resource, "{}".to_owned())])
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, RepositoryError::AlreadyExists));
+    assert_eq!(counts(&pool).await, (1, 0));
 }

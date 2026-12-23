@@ -11,12 +11,12 @@ repository.workspace = true
 [dependencies]
 async-trait.workspace = true
 shared-domain.workspace = true
+shared-infrastructure.workspace = true
 some-module-domain.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-shared-infrastructure.workspace = true
 test-support.workspace = true
 tokio.workspace = true
 

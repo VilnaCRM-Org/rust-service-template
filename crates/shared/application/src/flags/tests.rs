@@ -1,0 +1,35 @@
+use super::{DefaultFlags, Flag, InMemoryFeatureFlags};
+
+const EXAMPLE: Flag = Flag::off("example");
+
+#[test]
+fn a_declared_flag_is_off_by_default() {
+    assert_eq!(
+        EXAMPLE,
+        Flag {
+            key: "example",
+            default: false
+        }
+    );
+}
+
+#[tokio::test]
+async fn without_a_server_every_flag_takes_its_default() {
+    assert!(!EXAMPLE.is_on(&DefaultFlags).await);
+    let on = Flag {
+        key: "on",
+        default: true,
+    };
+    assert!(on.is_on(&DefaultFlags).await);
+}
+
+#[tokio::test]
+async fn a_flag_set_in_memory_is_returned_and_others_keep_their_default() {
+    let flags = InMemoryFeatureFlags::new();
+    assert!(!EXAMPLE.is_on(&flags).await);
+
+    flags.set("example", true);
+
+    assert!(EXAMPLE.is_on(&flags).await);
+    assert!(!Flag::off("other").is_on(&flags).await);
+}

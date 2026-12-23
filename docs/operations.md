@@ -9,6 +9,7 @@ Runbooks for operating the service and for maintaining the repository that hosts
 - [Image contract](#image-contract)
 - [Database](#database)
 - [Health-probe runbook](#health-probe-runbook)
+- [Events: relay, dead letters and redrive](#events-relay-dead-letters-and-redrive)
 - [Logs and request ids](#logs-and-request-ids)
 - [Metrics](#metrics)
 - [Shutdown sequence](#shutdown-sequence)
@@ -538,3 +539,31 @@ Rules for both files:
 2. Every entry carries the date of acceptance, the reason and the review date. The review date is at most three months away.
 3. When the review date has passed, either remove the entry (the finding is fixed) or renew it with a new date and reason.
 4. Both files belong to the service after a repository is created from the template, and template sync ignores them.
+
+## Events: relay, dead letters and redrive
+
+These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-relay`, `consume` and `redrive` are commands of the service binary; the relay and the consumer run as processes of their own.
+
+### The broker probe
+
+`message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record` or `broker`); the client's own message is never logged.
+
+### The outbox does not drain
+
+1. `outbox_pending` and `outbox_oldest_age_seconds` grow when no relay runs, the broker is down or a row is refused.
+2. `outbox_publish_failures_total` names the reason: `broker` (unreachable), `rejected` (the broker refuses the record), `lease_lost` and `settle_failed` (published but not marked, so it is published again).
+3. Find refused rows: `SELECT position, record_key, event_type, attempts FROM outbox_messages WHERE published_at IS NULL AND attempts > 0 ORDER BY position;`
+4. A refused row is retried forever and holds back the later rows of its key. Fix the cause (usually a topic limit). To give up on the event, delete the row: `DELETE FROM outbox_messages WHERE position = <position>;`. The event is then lost, so record it first.
+
+Published rows are not deleted. Remove old ones on a schedule, for example `DELETE FROM outbox_messages WHERE published_at < now() - interval '30 days';`. The same holds for `processed_messages`: `DELETE FROM processed_messages WHERE expires_at < now();`.
+
+### Dead letters
+
+A message goes to `<topic>.dlq` when its handler fails permanently, when it failed `CONSUMER_MAX_ATTEMPTS` times, or when its value is not an envelope. The headers `x-error-class`, `x-error-message` (scrubbed), `x-attempts`, `x-original-topic`, `x-source-partition` and `x-source-offset` say why and where from. `consumer_dead_letter_messages` counts what waits.
+
+### Redrive
+
+1. Fix the cause first; a redriven message goes through the same handler.
+2. List without changing anything: run the `redrive` command with `--dry-run`.
+3. Republish: run `redrive` without it. The redrive group commits what it republished, so the next run starts behind it.
+4. A first run, or a run after the broker dropped the group's offsets, refuses to guess. List with `--dry-run`, then pass `--from-oldest`.

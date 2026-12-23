@@ -6,8 +6,16 @@ mod cache;
 #[cfg(test)]
 mod clock;
 #[cfg(test)]
+mod flags;
+#[cfg(test)]
 mod id;
 #[cfg(test)]
+mod kafka;
+#[cfg(test)]
+mod outbox;
+#[cfg(test)]
 mod persistence;
+#[cfg(test)]
+mod processed_messages;
 #[cfg(test)]
 mod support;

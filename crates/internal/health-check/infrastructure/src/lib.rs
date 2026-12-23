@@ -6,4 +6,5 @@
 pub mod probe;
 
 pub use probe::cache::CacheProbe;
+pub use probe::kafka::KafkaProbe;
 pub use probe::postgres::PostgresProbe;

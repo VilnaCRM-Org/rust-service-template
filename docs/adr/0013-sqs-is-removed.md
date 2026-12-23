@@ -8,7 +8,7 @@ The services run on a Kubernetes platform that offers no AWS service. The templa
 
 ## Decision
 
-The SQS client, the SQS probe, the six AWS and SQS variables, the LocalStack container and the AWS SDK crates are removed. `serve` needs only the database variables. The dependency name `message_broker` stays in the health domain, so a broker probe can be registered without changing the domain or the API contract. `make check-no-aws` (gate G32) fails when an `aws-config`, `aws-sdk-*` or `aws-smithy-*` crate or a reference to the removed queue comes back; `aws-lc-*`, the cryptography library of the TLS stack, is not an AWS service and stays.
+The SQS client, the SQS probe, the six AWS and SQS variables, the LocalStack container and the AWS SDK crates are removed. `serve` needs only the database variables. The dependency name `message_broker` stays in the health domain and names the Kafka probe ([ADR 0014](0014-kafka-through-krafka.md)); the health scenarios of the PHP template speak of a message broker only, so `features/health_check.feature` stays unchanged. `make check-no-aws` (gate G32) fails when an `aws-config`, `aws-sdk-*` or `aws-smithy-*` crate or a reference to the removed queue comes back; `aws-lc-*`, the cryptography library of the TLS stack, is not an AWS service and stays.
 
 This supersedes the sentences of [ADR 0008](0008-tests-coverage-mutation.md) and [ADR 0012](0012-container-images.md) that name LocalStack. notification-service recorded the same removal in its ADR 0023.
 

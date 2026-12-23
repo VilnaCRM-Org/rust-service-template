@@ -8,6 +8,12 @@ workspace "Service architecture" "C4 model of the service: system context, conta
         prometheus = softwareSystem "Prometheus" "Scrapes the metrics of the service from inside the cluster." {
             tags "External"
         }
+        kafka = softwareSystem "Apache Kafka" "The events, retry and dead-letter topics." {
+            tags "External"
+        }
+        flagRelay = softwareSystem "Flag service" "Answers feature flags over OFREP; optional." {
+            tags "External"
+        }
         system = softwareSystem "Service" "A VilnaCRM service built from the Rust service template." {
             database = container "Database" "Stores the data of every bounded context." "PostgreSQL 19" {
                 tags "Database"
@@ -81,19 +87,22 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                 healthCheckApplication -> sharedApplication "Returns problem documents"
                 healthCheckApplication -> sharedDomain "Formats the error chain of a failed probe"
                 healthCheckInfrastructure -> healthCheckDomain "Implements HealthProbe"
-                healthCheckInfrastructure -> sharedDomain "Uses the Cache port"
+                healthCheckInfrastructure -> sharedDomain "Uses the Cache and broker health ports"
                 someModuleDomain -> sharedDomain "Uses aggregate root, events and value objects"
                 someModuleApplication -> someModuleDomain "Uses the aggregate and the repository port"
                 someModuleApplication -> sharedDomain "Dispatches through the bus ports"
                 someModuleApplication -> sharedApplication "Uses extractors and problem documents"
                 someModuleInfrastructure -> someModuleDomain "Implements the repository port"
                 someModuleInfrastructure -> sharedDomain "Uses shared value objects"
+                someModuleInfrastructure -> sharedInfrastructure "Appends outbox rows"
                 sharedInfrastructure -> database "Opens the connection pool and applies migrations" "SQL over TCP"
                 healthCheckInfrastructure -> database "Runs SELECT 1" "SQL over TCP"
                 someModuleInfrastructure -> database "Reads and writes example_api_resources" "SQL over TCP"
             }
         }
         apiClient -> system.service "Calls the REST and GraphQL API" "HTTP, JSON"
+        system.service.sharedInfrastructure -> kafka "Publishes and consumes events" "Kafka protocol, TLS"
+        system.service.sharedInfrastructure -> flagRelay "Evaluates feature flags" "HTTP, OFREP"
         prometheus -> system.service "Scrapes /metrics on the management port" "HTTP, Prometheus text"
     }
     views {

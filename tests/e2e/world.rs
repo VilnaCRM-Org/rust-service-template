@@ -234,7 +234,12 @@ impl AppWorld {
         config.database.url = url;
         let mut adapters = Adapters::connect(&config).expect("production wiring");
         for dependency in &self.failing {
-            adapters = adapters.with_probe(Arc::new(StubProbe::failing(*dependency)));
+            let probe = Arc::new(StubProbe::failing(*dependency));
+            // A service without a broker has no broker probe to replace.
+            if adapters.probes.iter().all(|slot| slot.dependency() != *dependency) {
+                adapters.probes.push(probe.clone());
+            }
+            adapters = adapters.with_probe(probe);
         }
         adapters.metrics = Arc::clone(&self.metrics);
         let mut request = Request::builder().method(method).uri(self.substitute(path));
