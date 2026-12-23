@@ -17,6 +17,6 @@ Events have to reach other services through the platform's Kafka. A command save
 
 ## Consequences
 
-Subscribers of the events must accept a repeated record. A row the broker refuses is tried again forever and holds back only the later rows of its own key; an operator removes it (see the runbook). Published rows and finished entries of the processed-message log stay until someone deletes them.
+Subscribers of the events must accept a repeated record. A row the broker refuses is tried again forever and holds back only the later rows of its own key; an operator removes it (see the runbook). The relay removes old published rows and the consumer removes expired entries of the processed-message log, in bounded batches.
 
 Alternatives rejected: `rdkafka` (a C library in the build and in the image), publishing from inside the request with retries (loses events on a crash and ties the response to the broker), and parking refused rows in the outbox after a number of attempts (more columns and a second operator path for a case the size check already prevents).

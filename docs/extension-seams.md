@@ -74,7 +74,7 @@ The template carries the pieces; a service chooses what its events need. The dec
 | Direct publish | `PublishExampleApiResourceCreated` over `KrafkaPublisher` | at most once; a broker outage loses the event |
 | Outbox | `with_outbox` on the command handler and the `outbox-relay` process | at least once, in order per aggregate |
 
-Wire either the direct publisher or the outbox for an event, never both.
+Wire either the direct publisher or the outbox for an event, never both. The example event `ExampleApiResourceCreated` is wired already: through the outbox with `OUTBOX_ENABLED=true`, otherwise published directly when Kafka is set, and `service consume` logs it.
 
 To add an event of your own:
 

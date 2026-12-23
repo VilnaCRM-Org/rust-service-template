@@ -45,6 +45,8 @@ Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `valu
 | Priority | `vilna-test` in test, `vilna-prod` in prod |
 | Hardening | non-root, read-only root file system, no capabilities, `RuntimeDefault` seccomp, no service account token |
 
+With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_PROTOCOL` `ssl` or `sasl_ssl`). Set `OUTBOX_ENABLED` to `true` only together with `workers.outboxRelay.enabled`: nothing else publishes the stored events. A private broker authority must reach the pod as a file named by `KAFKA_TLS_CA_FILE`; the chart mounts none yet.
+
 Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probes and the API documentation out of them. Add `kafka` or `flags` to `vilna-service.egress.classes` when you set `KAFKA_BOOTSTRAP_SERVERS` or `FEATURE_FLAGS_OFREP_URL`, and keep the tenant's catalog entry in step.
 
 ## Publish

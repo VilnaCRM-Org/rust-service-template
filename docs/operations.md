@@ -129,7 +129,7 @@ No response of the service depends on cache content, so this failure reports a d
 
 ### `Message broker is not available`
 
-Wire identifier: `dependency` is `message_broker`. The template registers no broker probe, so this message appears only in a service that registers one. Its likely causes and checks belong to that service.
+Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set; see [the broker probe](#the-broker-probe).
 
 ### Several failures at once
 
@@ -194,7 +194,7 @@ docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id
 
 ## Metrics
 
-`serve` answers `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it.
+`serve`, `outbox-relay` and `consume` answer `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it.
 
 | Metric | Type | Labels |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id
 | `consumer_messages_consumed_total`, `consumer_messages_failed_total` | counter | `topic` |
 | `consumer_last_poll_timestamp_seconds`, `consumer_last_processed_timestamp_seconds`, `consumer_lag`, `consumer_dead_letter_messages`, `consumer_backlog_last_success_timestamp_seconds` | gauge | none |
 
-`http_route` is the route template (`/api/example_api_resources/{id}`), never the path; a request that matched no route counts as `unmatched`, a method outside the HTTP standard as `_OTHER`, and a metric holds at most 256 series. `/ping` and `/api/health` are not measured. A gauge has no sample until the component that records it runs; the `outbox_*` and `consumer_*` names are reserved for the messaging components.
+`http_route` is the route template (`/api/example_api_resources/{id}`), never the path; a request that matched no route counts as `unmatched`, a method outside the HTTP standard as `_OTHER`, and a metric holds at most 256 series. `/ping` and `/api/health` are not measured. A gauge has no sample until the component that records it runs: `outbox-relay` records the `outbox_*` series and `consume` the `consumer_*` series (`serve` samples the outbox backlog when `OUTBOX_ENABLED` is `true`).
 
 The metric and label names are a contract with the dashboards and alerts of the platform repositories: rename one only together with them.
 
@@ -542,7 +542,9 @@ Rules for both files:
 
 ## Events: relay, dead letters and redrive
 
-These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-relay`, `consume` and `redrive` are commands of the service binary; the relay and the consumer run as processes of their own.
+These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-relay`, `consume` and `redrive` are commands of the service binary and exit with status 2 without it; the relay and the consumer run as processes of their own. With `APP_ENV=prod` the security protocol must be `ssl` or `sasl_ssl`. `service check-config` names every missing or wrong value and prints none.
+
+On SIGTERM both workers finish what they are doing and exit with status 0. A consumer that is waiting for the delay of a retry stops waiting: it commits the records it handled, and the waiting one is delivered again. Each worker writes a heartbeat file once per round; `service healthcheck --worker` exits 1 when it is older than `WORKER_HEARTBEAT_MAX_AGE_SECONDS`.
 
 ### The broker probe
 
@@ -555,7 +557,7 @@ These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-rela
 3. Find refused rows: `SELECT position, record_key, event_type, attempts FROM outbox_messages WHERE published_at IS NULL AND attempts > 0 ORDER BY position;`
 4. A refused row is retried forever and holds back the later rows of its key. Fix the cause (usually a topic limit). To give up on the event, delete the row: `DELETE FROM outbox_messages WHERE position = <position>;`. The event is then lost, so record it first.
 
-Published rows are not deleted. Remove old ones on a schedule, for example `DELETE FROM outbox_messages WHERE published_at < now() - interval '30 days';`. The same holds for `processed_messages`: `DELETE FROM processed_messages WHERE expires_at < now();`.
+Old rows are removed by the workers, when they start and every five minutes, at most 10 000 rows a time: the relay deletes rows published more than `OUTBOX_PUBLISHED_RETENTION_DAYS` (14) ago and the consumer deletes expired rows of `processed_messages`. A failed removal is logged as `old rows could not be removed` and tried again. A table therefore grows while its worker is not running.
 
 ### Dead letters
 

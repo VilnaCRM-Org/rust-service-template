@@ -18,7 +18,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             database = container "Database" "Stores the data of every bounded context." "PostgreSQL 19" {
                 tags "Database"
             }
-            service = container "Service binary" "Serves REST under /api, GraphQL at /api/graphql, /api/health and /ping; also runs migrations and exports the API contracts." "Rust, axum, tokio" {
+            service = container "Service binary" "Serves REST under /api, GraphQL at /api/graphql, /api/health and /ping; also runs migrations, relays the outbox, consumes events and exports the API contracts." "Rust, axum, tokio" {
                 compositionRoot = component "service" "Composition root: CLI, configuration, wiring, router, middleware, OpenAPI document, GraphQL schema." "Rust crate"
                 group "Shared" {
                     group "Shared/Domain" {
