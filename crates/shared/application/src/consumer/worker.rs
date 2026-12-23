@@ -15,6 +15,7 @@ use shared_domain::port::consumption::{
     Claim, IncomingRecord, MessageKey, MessageSource, ProcessedMessages, ProcessedStoreError,
 };
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError};
+use shared_domain::value_object::uuid::Uuid;
 use shared_domain::{Clock, Counter, Gauge, Label, Metrics};
 use tokio::time::Instant;
 
@@ -340,7 +341,10 @@ impl MessageConsumer {
         match self.ports.processed.claim(&message.key).await? {
             Claim::Duplicate => Ok(Outcome::Handled),
             Claim::InFlight => self.postpone(record, failed).await,
-            Claim::Started => self.run_handler(record, failed, handler, message).await,
+            Claim::Started(claim) => {
+                self.run_handler(record, failed, handler, (message, claim))
+                    .await
+            }
         }
     }
 
@@ -351,15 +355,15 @@ impl MessageConsumer {
         record: &IncomingRecord,
         failed: u32,
         handler: &dyn MessageHandler,
-        message: &ConsumedMessage,
+        (message, claim): (&ConsumedMessage, Uuid),
     ) -> Result<Outcome, ConsumerError> {
         match handler.handle(message).await {
             Ok(()) => {
-                self.ports.processed.complete(&message.key).await?;
+                self.ports.processed.complete(&message.key, claim).await?;
                 Ok(Outcome::Handled)
             }
             Err(error) => {
-                self.ports.processed.release(&message.key).await?;
+                self.ports.processed.release(&message.key, claim).await?;
                 self.fail(record, failed, &error).await
             }
         }

@@ -81,8 +81,9 @@ pub struct MessageKey {
 /// What the log says about a message that a worker is about to handle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Claim {
-    /// Nobody handled the message: the caller owns it now, for the length of the lease.
-    Started,
+    /// Nobody handled the message: the caller owns it now, for the length of the lease. The token
+    /// names this claim, so that a holder whose lease ran out cannot end the claim of the next.
+    Started(Uuid),
     /// The message was handled already and is still remembered.
     Duplicate,
     /// Another worker holds the lease of the message.
@@ -102,13 +103,15 @@ pub trait ProcessedMessages: std::fmt::Debug + Send + Sync {
     async fn claim(&self, key: &MessageKey) -> Result<Claim, ProcessedStoreError>;
 
     /// Marks the claimed message as applied, for as long as the retention of the log.
-    async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError>;
+    /// Nothing happens when `claim` is no longer the claim of the message.
+    async fn complete(&self, key: &MessageKey, claim: Uuid) -> Result<(), ProcessedStoreError>;
 
     /// Whether the message was applied and is still remembered. It takes no claim.
     async fn applied(&self, key: &MessageKey) -> Result<bool, ProcessedStoreError>;
 
     /// Gives the claimed message back after a failed attempt, so that the next attempt can take it.
-    async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError>;
+    /// Nothing happens when `claim` is no longer the claim of the message.
+    async fn release(&self, key: &MessageKey, claim: Uuid) -> Result<(), ProcessedStoreError>;
 }
 
 #[cfg(test)]

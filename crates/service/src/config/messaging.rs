@@ -174,6 +174,13 @@ fn consumer(collector: &mut Collector, kafka: &KafkaArgs, worker: &WorkerArgs) -
         "PROCESSED_MESSAGE_LEASE_SECONDS",
         seconds(worker.processed_lease.as_deref(), 300, 1..=86_400),
     );
+    // A shorter memory would forget a message while its worker still holds it.
+    collector.longer_than(
+        "PROCESSED_MESSAGE_TTL_SECONDS",
+        retention,
+        "PROCESSED_MESSAGE_LEASE_SECONDS",
+        lease,
+    );
     let heartbeat = collector.collect(
         "WORKER_HEARTBEAT_FILE",
         text(worker.heartbeat_file.as_deref(), DEFAULT_HEARTBEAT_FILE),

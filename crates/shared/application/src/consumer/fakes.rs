@@ -10,6 +10,7 @@ use shared_domain::port::consumption::{
     ProcessedStoreError,
 };
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError, OutgoingRecord};
+use shared_domain::value_object::uuid::Uuid;
 use shared_domain::{Counter, Gauge, Histogram, Label, Metrics};
 
 use super::handler::{ConsumedMessage, HandlerError, MessageHandler};
@@ -168,18 +169,18 @@ impl ProcessedMessages for MemoryLog {
         }
         let mut state = self.state.lock().unwrap();
         let claim = match state.get(&Self::name(key)).copied() {
-            None => Claim::Started,
+            None => Claim::Started(Uuid::parse(EVENT_ID).unwrap()),
             Some("done") => Claim::Duplicate,
             Some(_) => Claim::InFlight,
         };
-        if claim == Claim::Started {
+        if matches!(claim, Claim::Started(_)) {
             state.insert(Self::name(key), "processing");
         }
         drop(state);
         Ok(claim)
     }
 
-    async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
+    async fn complete(&self, key: &MessageKey, _claim: Uuid) -> Result<(), ProcessedStoreError> {
         self.put(key, "done");
         Ok(())
     }
@@ -188,7 +189,7 @@ impl ProcessedMessages for MemoryLog {
         Ok(self.status(key) == Some("done"))
     }
 
-    async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
+    async fn release(&self, key: &MessageKey, _claim: Uuid) -> Result<(), ProcessedStoreError> {
         self.state.lock().unwrap().remove(&Self::name(key));
         Ok(())
     }

@@ -7,18 +7,22 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use shared_domain::port::consumption::{Claim, MessageKey, ProcessedMessages, ProcessedStoreError};
+use shared_domain::value_object::uuid::Uuid;
 use sqlx::PgPool;
 
 /// Takes the message: a new row, or one whose lease ran out or whose retention ended.
 const TAKE: &str = "\
-    INSERT INTO processed_messages (event_id, event_type, status, lease_expires_at, expires_at) \
-    VALUES ($1, $2, 'processing', now() + make_interval(secs => $3), \
+    INSERT INTO processed_messages \
+        (event_id, event_type, status, claim_token, lease_expires_at, expires_at) \
+    VALUES ($1, $2, 'processing', gen_random_uuid(), now() + make_interval(secs => $3), \
             now() + make_interval(secs => $4)) \
     ON CONFLICT (event_id, event_type) DO UPDATE \
-    SET status = 'processing', lease_expires_at = excluded.lease_expires_at, \
+    SET status = 'processing', claim_token = excluded.claim_token, \
+        lease_expires_at = excluded.lease_expires_at, \
         expires_at = excluded.expires_at \
     WHERE (processed_messages.status = 'processing' AND processed_messages.lease_expires_at <= now()) \
-       OR (processed_messages.status = 'done' AND processed_messages.expires_at <= now())";
+       OR (processed_messages.status = 'done' AND processed_messages.expires_at <= now()) \
+    RETURNING claim_token";
 
 const HOLDER: &str =
     "SELECT status FROM processed_messages WHERE event_id = $1 AND event_type = $2";
@@ -30,11 +34,11 @@ const APPLIED: &str = "\
 const FINISH: &str = "\
     UPDATE processed_messages SET status = 'done', lease_expires_at = now(), \
         expires_at = now() + make_interval(secs => $3) \
-    WHERE event_id = $1 AND event_type = $2";
+    WHERE event_id = $1 AND event_type = $2 AND claim_token = $4";
 
 const GIVE_BACK: &str = "\
     DELETE FROM processed_messages \
-    WHERE event_id = $1 AND event_type = $2 AND status = 'processing'";
+    WHERE event_id = $1 AND event_type = $2 AND status = 'processing' AND claim_token = $3";
 
 /// The entries whose memory ended, the oldest first; two consumers do not wait for each other.
 const PURGE_EXPIRED: &str = "\
@@ -80,17 +84,17 @@ impl PgProcessedMessages {
     }
 
     async fn take(&self, key: &MessageKey) -> Result<Claim, sqlx::Error> {
-        let taken = sqlx::query(TAKE)
+        let claimed: Option<uuid::Uuid> = sqlx::query_scalar(TAKE)
             .bind(key.event_id.as_uuid())
             .bind(&key.event_type)
             .bind(self.window.lease.as_secs_f64())
             .bind(self.window.retention.as_secs_f64())
-            .execute(&self.pool)
+            .fetch_optional(&self.pool)
             .await?;
-        if taken.rows_affected() > 0 {
-            return Ok(Claim::Started);
+        match claimed {
+            Some(token) => Ok(Claim::Started(Uuid::from_uuid(token))),
+            None => self.holder(key).await,
         }
-        self.holder(key).await
     }
 
     /// Why a claim was refused: the status of the row that is there.
@@ -114,20 +118,22 @@ impl PgProcessedMessages {
             .await
     }
 
-    async fn finish(&self, key: &MessageKey) -> Result<(), sqlx::Error> {
+    async fn finish(&self, key: &MessageKey, claim: Uuid) -> Result<(), sqlx::Error> {
         sqlx::query(FINISH)
             .bind(key.event_id.as_uuid())
             .bind(&key.event_type)
             .bind(self.window.retention.as_secs_f64())
+            .bind(claim.as_uuid())
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    async fn give_back(&self, key: &MessageKey) -> Result<(), sqlx::Error> {
+    async fn give_back(&self, key: &MessageKey, claim: Uuid) -> Result<(), sqlx::Error> {
         sqlx::query(GIVE_BACK)
             .bind(key.event_id.as_uuid())
             .bind(&key.event_type)
+            .bind(claim.as_uuid())
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -145,8 +151,10 @@ impl ProcessedMessages for PgProcessedMessages {
         self.take(key).await.map_err(|error| store_failed(&error))
     }
 
-    async fn complete(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
-        self.finish(key).await.map_err(|error| store_failed(&error))
+    async fn complete(&self, key: &MessageKey, claim: Uuid) -> Result<(), ProcessedStoreError> {
+        self.finish(key, claim)
+            .await
+            .map_err(|error| store_failed(&error))
     }
 
     async fn applied(&self, key: &MessageKey) -> Result<bool, ProcessedStoreError> {
@@ -155,8 +163,8 @@ impl ProcessedMessages for PgProcessedMessages {
             .map_err(|error| store_failed(&error))
     }
 
-    async fn release(&self, key: &MessageKey) -> Result<(), ProcessedStoreError> {
-        self.give_back(key)
+    async fn release(&self, key: &MessageKey, claim: Uuid) -> Result<(), ProcessedStoreError> {
+        self.give_back(key, claim)
             .await
             .map_err(|error| store_failed(&error))
     }

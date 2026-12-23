@@ -45,14 +45,14 @@ A service that adds variables for its own adapters adds their rows here. The syn
 | `OUTBOX_PUBLISHED_RETENTION_DAYS` | integer 1 to 365 | `14` | no | `service outbox-relay`: published rows older than this are removed | none |
 | `CONSUMER_MAX_ATTEMPTS` | integer 1 to 20 | `3` | no | `service consume` | none |
 | `CONSUMER_POLL_WAIT_MS` | integer 10 to 60 000 | `1000` | no | `service consume` | none |
-| `PROCESSED_MESSAGE_TTL_SECONDS` | integer 1 to 31 536 000 | `604800` | no | `service consume`: how long a processed message is remembered; expired entries are removed | none |
+| `PROCESSED_MESSAGE_TTL_SECONDS` | integer 1 to 31 536 000, longer than the lease | `604800` | no | `service consume`: how long a processed message is remembered; expired entries are removed | none |
 | `PROCESSED_MESSAGE_LEASE_SECONDS` | integer 1 to 86 400 | `300` | no | `service consume`: how long one worker holds a message | none |
 | `WORKER_HEARTBEAT_FILE` | path | `/tmp/service-worker.heartbeat` | no | `service outbox-relay` and `consume` write it; `service healthcheck --worker` reads it | none |
 | `WORKER_HEARTBEAT_MAX_AGE_SECONDS` | integer 1 to 3600 | `60` | no | `service healthcheck --worker` | none |
 | `FEATURE_FLAGS_OFREP_URL` | `http://` or `https://` URL | unset (every flag has its default) | no | `service serve`: the OFREP flag relay | none |
 | `FEATURE_FLAGS_TIMEOUT` | duration | `200ms` | no | `service serve`: the budget of one flag evaluation | none |
 
-Cross-field rules checked at start-up: `HEALTH_PROBE_TIMEOUT >= DATABASE_ACQUIRE_TIMEOUT`; `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`; `OUTBOX_LEASE_MS > KAFKA_DELIVERY_TIMEOUT_MS`. The Kafka, outbox and consumer variables are checked also when Kafka is off. A configuration problem never prints the value of a variable.
+Cross-field rules checked at start-up: `HEALTH_PROBE_TIMEOUT >= DATABASE_ACQUIRE_TIMEOUT`; `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`; `OUTBOX_LEASE_MS > KAFKA_DELIVERY_TIMEOUT_MS`; `PROCESSED_MESSAGE_TTL_SECONDS > PROCESSED_MESSAGE_LEASE_SECONDS`. The Kafka, outbox and consumer variables are checked also when Kafka is off. A configuration problem never prints the value of a variable.
 
 A deployed service, its migration Job included, connects to PostgreSQL 19 directly, with no connection pooler: to the read-write service of the shared CloudNativePG cluster `pg` by its fully qualified name, `pg-rw.<databases namespace>.svc`, in `DATABASE_URL`. Nothing in the code depends on PgBouncer.
 

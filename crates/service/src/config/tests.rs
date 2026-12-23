@@ -820,3 +820,16 @@ fn the_retry_delay_stays_within_the_poll_interval() {
     assert!(Config::from_args(with("300000")).is_ok());
     assert_eq!(variables(with("300001")), ["KAFKA_RETRY_DELAY_MS"]);
 }
+
+#[test]
+fn a_processed_message_is_remembered_longer_than_it_is_held() {
+    let with = |ttl: &str| {
+        let mut args = valid();
+        args.worker.processed_lease = some("60");
+        args.worker.processed_ttl = some(ttl);
+        args
+    };
+
+    assert!(Config::from_args(with("61")).is_ok());
+    assert_eq!(variables(with("60")), ["PROCESSED_MESSAGE_TTL_SECONDS"]);
+}
