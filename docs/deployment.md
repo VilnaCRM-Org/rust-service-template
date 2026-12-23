@@ -100,7 +100,7 @@ Without the Job, run the migration as a platform operation before the release, a
 
 ### Worker metrics and network
 
-A worker answers `GET /metrics` on its port `metrics` (9090). With `metrics.serviceMonitor.enabled` the chart gives each enabled worker a headless Service and a `ServiceMonitor` of its own, because the one of the library selects only the app.
+A worker answers `GET /metrics` on its port `metrics` (9090). With `metrics.serviceMonitor.enabled` the chart gives each enabled worker a headless Service and a `ServiceMonitor` of its own, because the one of the library selects only the app. The platform project of a service behind the edge (`ingress.from: edge`) admits no `ServiceMonitor` at all today, the library's included, so leave the switch off there until it does.
 
 A worker pod carries the egress classes `databases` and `kafka`, and the migration Job `databases`, whatever the app has; set `workers.<name>.egress` when a consumer needs more. The tenant entry must grant every class that a pod carries.
 
