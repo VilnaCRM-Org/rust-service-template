@@ -26,6 +26,18 @@ Then review the change, commit it, push it, and set the label `approved-config-c
 
 After that, remove the entries of those five Bats files from the allow-list of `scripts/check-no-aws.sh` where they no longer name AWS.
 
+## A permission to add by hand
+
+`make_general.bats` wants every gate of `make ci-list` on the allow-list of `.claude/settings.json`, so that a coding agent runs it without a prompt. That file sets what agents may do, so the patch leaves it out and a maintainer decides. The five entries are:
+
+```json
+"Bash(make check-no-aws:*)",
+"Bash(make validate-delivery-contract:*)",
+"Bash(make validate-chart:*)",
+"Bash(make check-base-images:*)",
+"Bash(make smoke-image:*)"
+```
+
 ## Decide
 
 Each row can be refused on its own. The effect of a refusal:
@@ -42,6 +54,7 @@ Each row can be refused on its own. The effect of a refusal:
 | `make architecture`, and the test of xtask that reads the real workspace | the new crates are not on the allow-lists |
 | `make validate-invariants`, and `check_invariants_calls.bats` | the two reusable-workflow jobs have no timeout |
 | the five Bats files above | they expect LocalStack |
+| the test "every target of make ci-list runs without a prompt" of `make_general.bats` | the five entries for `.claude/settings.json` are missing |
 
 ## Not in the request
 
