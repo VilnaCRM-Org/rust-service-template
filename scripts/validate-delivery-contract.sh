@@ -46,6 +46,10 @@ check_publish() {
   code="$(code_of "${root}/${file}")"
   calls_pinned "${root}/${file}" service-publish.yml || finding "${file}: must call service-publish.yml at a 40-character commit"
   grep -qE '^[[:space:]]+chart:[[:space:]]+deploy/chart[[:space:]]*$' <<<"${code}" || finding "${file}: must pass 'chart: deploy/chart'"
+  # The input `target` names the registry; any value but the default publishes nothing.
+  if grep -qE '^[[:space:]]+target:' <<<"${code}"; then
+    finding "${file}: must not pass 'target'"
+  fi
   grep -qE '^[[:space:]]+branches:[[:space:]]+\[main\][[:space:]]*$' <<<"${code}" || finding "${file}: must run on a push to main"
   grep -qE '^[[:space:]]+paths-ignore:[[:space:]]+\[deploy/chart/release\.yaml\][[:space:]]*$' <<<"${code}" ||
     finding "${file}: must ignore a change of deploy/chart/release.yaml alone (paths-ignore)"

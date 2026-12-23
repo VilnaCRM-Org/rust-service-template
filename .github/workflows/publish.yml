@@ -37,8 +37,8 @@ jobs:
     uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-publish.yml@39155cc08fe2907624a978597ceff3ed65ebf4a8 # v0.53.0
     with:
       context: .
+      # The last stage of the Dockerfile is `prod`. The input `target` names the registry, not a stage.
       dockerfile: Dockerfile
-      target: prod
       chart: deploy/chart
       build-args: |
         COMMIT_SHA=${{ github.sha }}

@@ -60,6 +60,11 @@ refused() {
   refused "chart: deploy/chart"
 }
 
+@test "a publish that names an image stage as the registry target is refused" {
+  edit 's/^      dockerfile: Dockerfile$/&\n      target: prod/' "${publish}"
+  refused "must not pass 'target'"
+}
+
 @test "a publish that a release record change starts is refused" {
   edit '/paths-ignore/d' "${publish}"
   refused "paths-ignore"

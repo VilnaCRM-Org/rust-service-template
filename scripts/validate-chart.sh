@@ -27,7 +27,7 @@ set -euo pipefail
 readonly HELM_IMAGE='helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e'
 readonly KUBECONFORM_IMAGE='ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e'
 readonly KUBERNETES_VERSION='1.34.0'
-readonly CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+readonly CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 readonly ENVIRONMENTS=(local test prod)
 # A render needs a digest; the release supplies the real one.
 ANY_DIGEST="sha256:$(printf '1%.0s' {1..64})"

@@ -51,3 +51,4 @@ jobs:
       - run: make check-base-images
       - run: make build-prod-image
       - run: make smoke-image
+      - run: make image-scan
