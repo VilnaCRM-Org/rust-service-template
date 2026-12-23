@@ -8,7 +8,9 @@ use shared_application::consumer::{
     MessageConsumer, MessageHandler, RedriveRequest, RetryPolicy, redrive,
 };
 use shared_domain::port::consumption::MessageSource;
-use shared_domain::port::messaging::{Heartbeat, MessagePublisher as _, NoTraceContext};
+use shared_domain::port::messaging::{
+    Heartbeat, MessagePublisher as _, NoTraceContext, OutgoingRecord,
+};
 use shared_domain::port::outbox::{OutboxMessage, OutboxStore as _};
 use shared_domain::{Clock, NoMetrics, Uuid};
 use shared_infrastructure::kafka::redrive::dead_letter_source;
@@ -247,6 +249,40 @@ async fn a_permanent_failure_and_a_record_that_is_no_envelope_are_parked_at_once
         .collect();
     assert_eq!(handler.calls(), 1);
     assert_eq!(classes, [b"permanent".to_vec(), b"invalid".to_vec()]);
+}
+
+/// The consumer parks a bad record again at once; the redrive must not take that copy too.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_redrive_beside_a_running_consumer_takes_a_bad_record_once(pool: PgPool) {
+    let topic = support::topics().await;
+    let broken = OutgoingRecord {
+        payload: b"not json".to_vec(),
+        ..message(&topic, 1).into_record()
+    };
+    let worker = consumer(&pool, &topic, Arc::new(LogExampleApiResourceCreated));
+    let running = tokio::spawn(async move { worker.run(std::future::pending()).await });
+    support::publisher().publish(broken).await.unwrap();
+    let dead = format!("{topic}.dlq");
+    support::read(&dead, 1).await;
+
+    let report = redrive(
+        &dead_letter_source(
+            support::kafka_settings(),
+            &format!("{topic}-redrive"),
+            &dead,
+        ),
+        support::publisher().as_ref(),
+        RedriveRequest {
+            limit: 100,
+            dry_run: false,
+            from_oldest: true,
+        },
+    )
+    .await
+    .unwrap();
+    running.abort();
+
+    assert_eq!((report.entries.len(), report.republished), (1, 1));
 }
 
 /// A handler that says when it started and returns when it is told to.

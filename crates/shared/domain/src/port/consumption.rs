@@ -65,6 +65,9 @@ pub trait DeadLetterSource: MessageSource {
     /// then starts at the oldest record, whether or not it was republished before.
     async fn never_committed(&self) -> Result<bool, MessagingError>;
 
+    /// For each partition of the topic, the offset that the next record will get.
+    async fn end_offsets(&self) -> Result<Vec<(i32, i64)>, MessagingError>;
+
     /// Whether the member holds a partition.
     async fn assigned(&self) -> bool;
 }

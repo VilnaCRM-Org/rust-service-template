@@ -136,7 +136,14 @@ async fn run(
         never_committed,
         ..RedriveReport::default()
     };
-    let outcome = take(source, publisher, request, &mut report).await;
+    let ends = source
+        .end_offsets()
+        .await
+        .map_err(|cause| RedriveError::Broker {
+            republished: 0,
+            cause,
+        })?;
+    let outcome = take(source, publisher, (request, &ends), &mut report).await;
     let republished = report.republished;
     outcome.map_err(|cause| RedriveError::Broker { republished, cause })?;
     if report.entries.is_empty() && !source.assigned().await {
@@ -145,18 +152,20 @@ async fn run(
     Ok(report)
 }
 
-/// Reads and republishes until the limit is reached or the topic has nothing more. Each batch is
-/// committed once the broker confirmed its publishes, so a run that is stopped later does not
-/// publish it again.
+/// Reads and republishes until the limit is reached or the topic has nothing more that it held at
+/// the start: a record that a running consumer parks again meanwhile is left for the next run,
+/// or a bad one would go round until the limit. Each batch is committed once the broker confirmed
+/// its publishes, so a run that is stopped later does not publish it again.
 async fn take(
     source: &dyn DeadLetterSource,
     publisher: &dyn MessagePublisher,
-    request: RedriveRequest,
+    (request, ends): (RedriveRequest, &[(i32, i64)]),
     report: &mut RedriveReport,
 ) -> Result<(), MessagingError> {
     let mut empty_polls = 0_usize;
     while report.entries.len() < request.limit && empty_polls < EMPTY_POLLS {
         let mut records = source.poll(POLL_WAIT).await?;
+        records.retain(|record| was_there(record, ends));
         if records.is_empty() {
             empty_polls = empty_polls.saturating_add(1);
             continue;
@@ -169,6 +178,12 @@ async fn take(
         }
     }
     Ok(())
+}
+
+/// Whether the record was in the topic when the redrive started.
+fn was_there(record: &IncomingRecord, ends: &[(i32, i64)]) -> bool {
+    ends.iter()
+        .any(|(partition, end)| *partition == record.partition && record.offset < *end)
 }
 
 /// Republishes `records` and commits those that the broker confirmed, also when a later one fails.

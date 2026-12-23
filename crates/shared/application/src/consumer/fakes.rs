@@ -55,6 +55,10 @@ pub(super) struct ScriptedSource {
     pub(super) never_committed: Mutex<bool>,
     /// The offsets of the group cannot be read.
     pub(super) fail_offsets: Mutex<bool>,
+    /// The end of the topic; `None` is a topic whose end nothing reaches.
+    pub(super) ends: Mutex<Option<Vec<(i32, i64)>>>,
+    /// The end of the topic cannot be read.
+    pub(super) fail_ends: Mutex<bool>,
     /// The member got no partition.
     pub(super) unassigned: Mutex<bool>,
     pub(super) closed: AtomicUsize,
@@ -104,6 +108,18 @@ impl DeadLetterSource for ScriptedSource {
             return Err(MessagingError::Unavailable);
         }
         Ok(*self.never_committed.lock().unwrap())
+    }
+
+    async fn end_offsets(&self) -> Result<Vec<(i32, i64)>, MessagingError> {
+        if *self.fail_ends.lock().unwrap() {
+            return Err(MessagingError::Unavailable);
+        }
+        Ok(self
+            .ends
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| vec![(0, i64::MAX)]))
     }
 
     async fn assigned(&self) -> bool {

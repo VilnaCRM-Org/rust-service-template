@@ -18,7 +18,7 @@ use shared_domain::port::consumption::{DeadLetterSource, IncomingRecord, Message
 use shared_domain::port::messaging::MessagingError;
 use tokio::sync::Mutex;
 
-use super::backlog::{BacklogTarget, uncommitted_records};
+use super::backlog::{BacklogTarget, end_offsets, uncommitted_records};
 use super::{Connector, Failure, KafkaSettings, timed_out};
 
 /// The most bytes one record batch may decompress to. The events are at most 64 KiB each, so only
@@ -137,6 +137,14 @@ impl KrafkaSource {
             .map_err(timed_out)?
     }
 
+    async fn ends(&self) -> Result<Vec<(i32, i64)>, Failure> {
+        let kafka = self.connector.connect().await?;
+        let timeout = self.connector.settings.request_timeout;
+        tokio::time::timeout(timeout, end_offsets(&kafka, &self.config.topics))
+            .await
+            .map_err(timed_out)?
+    }
+
     /// Leaves the group with the kept consumer.
     async fn leave(&self) -> Result<(), Failure> {
         let kept = self.consumer.lock().await.take();
@@ -251,6 +259,10 @@ impl DeadLetterSource for KrafkaSource {
         self.history_without_a_commit()
             .await
             .map_err(|failure| failure.log("offsets"))
+    }
+
+    async fn end_offsets(&self) -> Result<Vec<(i32, i64)>, MessagingError> {
+        self.ends().await.map_err(|failure| failure.log("offsets"))
     }
 
     async fn assigned(&self) -> bool {

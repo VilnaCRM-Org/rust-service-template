@@ -288,3 +288,15 @@ async fn a_forgotten_consumer_has_left_its_group() {
     assert!(bounded_test(kept.poll(WAIT)).await.is_err());
     drop((source, kept));
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_end_of_each_partition_is_the_offset_of_the_next_record() {
+    let broker = Broker::start(&[TOPIC]);
+    produce(&broker, &["one", "two"]).await;
+    let source = KrafkaSource::on(broker.connector(), config());
+
+    let ends = bounded_test(DeadLetterSource::end_offsets(&source)).await;
+
+    assert_eq!(ends, Ok(vec![(0, 2)]));
+    drop(source);
+}

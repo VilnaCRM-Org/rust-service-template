@@ -572,6 +572,8 @@ The consumer reads no record batch that decompresses to more than 8 MiB; the eve
 
 ### Redrive
 
+A run takes only the dead letters that were there when it started. One that a running consumer parks again stays for the next run.
+
 1. Fix the cause first; a redriven message goes through the same handler.
 2. List without changing anything: run the `redrive` command with `--dry-run`.
 3. Republish: run `redrive` without it. The redrive group commits what it republished, so the next run starts behind it.

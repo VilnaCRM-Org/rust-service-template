@@ -381,3 +381,58 @@ async fn a_dead_letter_without_its_payload_is_committed_and_not_republished() {
     assert_eq!(publisher.published.lock().unwrap().len(), 1);
     assert_eq!(source.commits.lock().unwrap()[0].len(), 2);
 }
+
+/// A consumer that runs beside the redrive parks a bad record again while the redrive reads on.
+#[tokio::test]
+async fn what_arrived_after_the_start_is_left_for_the_next_run() {
+    let source = ScriptedSource::with(vec![
+        Ok(vec![dead_letter(4)]),
+        Ok(vec![dead_letter(5)]),
+        Ok(vec![dead_letter(6)]),
+    ]);
+    *source.ends.lock().unwrap() = Some(vec![(0, 5)]);
+    let publisher = RecordingPublisher::default();
+
+    let report = redrive(
+        &source,
+        &publisher,
+        RedriveRequest {
+            limit: 100,
+            dry_run: false,
+            from_oldest: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!((report.entries.len(), report.republished), (1, 1));
+    assert_eq!(source.commits.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_redrive_that_cannot_read_the_end_of_the_topic_republishes_nothing() {
+    let source = ScriptedSource::with(vec![Ok(vec![dead_letter(4)])]);
+    *source.never_committed.lock().unwrap() = false;
+    *source.fail_ends.lock().unwrap() = true;
+    let publisher = RecordingPublisher::default();
+
+    let outcome = redrive(
+        &source,
+        &publisher,
+        RedriveRequest {
+            limit: 100,
+            dry_run: false,
+            from_oldest: false,
+        },
+    )
+    .await;
+
+    assert_eq!(
+        outcome,
+        Err(RedriveError::Broker {
+            republished: 0,
+            cause: MessagingError::Unavailable
+        })
+    );
+    assert_eq!(publisher.published.lock().unwrap().len(), 0);
+}
