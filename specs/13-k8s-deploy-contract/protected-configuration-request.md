@@ -1,5 +1,7 @@
 # Request: change of protected configuration (Story 12.0)
 
+**Status: approved by the owner and applied on 2026-12-24**, with the five permissions below. The text and the patch stay as the record of what was asked.
+
 The deploy contract needs changes to files that `protected-config.toml` guards. Only a maintainer may approve them, so this pull request does **not** contain them. The exact change is in [`protected-configuration.patch`](protected-configuration.patch). Until it is applied, the checks in the last table are red by design.
 
 ## What to approve

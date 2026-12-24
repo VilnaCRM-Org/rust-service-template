@@ -45,10 +45,11 @@ setup_file() {
   export BUSY_PROJECT="bats-busy-${suffix}"
   export SICK_PROJECT="bats-sick-${suffix}"
   DB_PORT="$(free_port)"
-  LOCALSTACK_PORT="$(free_port)"
+  KAFKA_PORT="$(free_port)"
+  KAFKA_TLS_PORT="$(free_port)"
   APP_PORT="$(free_port)"
   STRUCTURIZR_PORT="$(free_port)"
-  export DB_PORT LOCALSTACK_PORT APP_PORT STRUCTURIZR_PORT
+  export DB_PORT KAFKA_PORT KAFKA_TLS_PORT APP_PORT STRUCTURIZR_PORT
   ALT_DB_PORT="$(free_port)"
   ALT_LOCALSTACK_PORT="$(free_port)"
   BUSY_LOCALSTACK_PORT="$(free_port)"
@@ -165,10 +166,10 @@ listening_entries() {
 # bats test_tags=slow
 @test "make start-deps on a running environment recreates no container" {
   local before after
-  before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of localstack)")"
+  before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of kafka)")"
   run make --no-print-directory start-deps
   assert_success
-  after="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of localstack)")"
+  after="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of kafka)")"
   assert_equal "${after}" "${before}"
 }
 
@@ -205,13 +206,13 @@ listening_entries() {
 # --- a second project ------------------------------------------------------------------------------------------
 
 @test "a second project creates containers named after it and is removed with its volumes" {
-  PROJECT_NAME="${ALT_PROJECT}" DB_PORT="${ALT_DB_PORT}" LOCALSTACK_PORT="${ALT_LOCALSTACK_PORT}" \
+  PROJECT_NAME="${ALT_PROJECT}" DB_PORT="${ALT_DB_PORT}" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" \
     run make --no-print-directory start-deps
   assert_success
   run docker ps --all --filter "label=com.docker.compose.project=${ALT_PROJECT}" --format '{{.Names}}'
   assert_success
   assert_line --regexp '^bats-alt-.*database'
-  assert_line --regexp '^bats-alt-.*localstack'
+  assert_line --regexp '^bats-alt-.*kafka'
   refute_output --regexp "^${PROJECT_NAME}"
   run docker compose -p "${ALT_PROJECT}" down --volumes
   assert_success
@@ -257,7 +258,7 @@ services:
       start_interval: 1s
 OVERRIDE
   # Every published port is its own (the stack of the first test holds the others) and is drawn right before use.
-  PROJECT_NAME="${SICK_PROJECT}" DB_PORT="$(free_port)" LOCALSTACK_PORT="$(free_port)" APP_PORT="$(free_port)" \
+  PROJECT_NAME="${SICK_PROJECT}" DB_PORT="$(free_port)" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" APP_PORT="$(free_port)" \
     STRUCTURIZR_PORT="$(free_port)" \
     COMPOSE_FILE="docker-compose.yml:docker-compose.override.yml:${tmp}/unhealthy.yml" BUILD_IMAGE=0 \
     run make --no-print-directory start
@@ -271,7 +272,7 @@ OVERRIDE
 # bats test_tags=slow
 @test "make start-deps with DB_PORT set to an occupied port exits non-zero" {
   # The port of the running development database is occupied; the second project cannot publish it.
-  PROJECT_NAME="${BUSY_PROJECT}" DB_PORT="${DB_PORT}" LOCALSTACK_PORT="${BUSY_LOCALSTACK_PORT}" \
+  PROJECT_NAME="${BUSY_PROJECT}" DB_PORT="${DB_PORT}" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" \
     run make --no-print-directory start-deps
   assert_failure
   _remove_project "${BUSY_PROJECT}"

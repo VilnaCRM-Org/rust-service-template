@@ -209,27 +209,6 @@ STUB
   assert_output 'average=1m10s smoke=0s spike=3m42s stress=2m26s'
 }
 
-# --- aws-load-tests against LocalStack -------------------------------------------------------------------------
-
-# bats test_tags=slow
-@test "aws-load-tests with LOCAL_MODE_ENV=true prints the instance and bucket lines, and the cleanup succeeds" {
-  require_docker
-  run make --no-print-directory start-deps DEPS=localstack
-  assert_success
-  # The branch and the repository URL are given: a pull-request job checks out a detached HEAD, and a clone made
-  # from a local path has no HTTPS origin, which the script refuses on purpose.
-  run make --no-print-directory aws-load-tests LOCAL_MODE_ENV=true branch=load-dry-run repo_url=https://example.com/acme/service.git
-  assert_success
-  assert_output --partial 'Repository URL: https://example.com/acme/service.git'
-  assert_output --partial 'Repository branch: load-dry-run'
-  assert_output --partial 'Launched instance'
-  assert_output --partial 'You can access the S3 bucket here'
-  assert_file_exists tests/Load/aws-run.env
-  run make --no-print-directory aws-load-tests-cleanup LOCAL_MODE_ENV=true
-  assert_success
-  assert_file_not_exists tests/Load/aws-run.env
-}
-
 @test "aws-load-tests refuses a detached HEAD without a branch and exits 2 before any container or AWS call" {
   require_command git
   # A throw-away clone with a detached HEAD: the checkout of the developer is never touched.

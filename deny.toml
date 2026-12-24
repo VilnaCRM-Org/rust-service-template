@@ -14,6 +14,8 @@ yanked = "deny"
 unmaintained = "all"
 ignore = [
     # { id = "RUSTSEC-0000-0000", reason = "why this is acceptable, and until when" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, no patched version; the service parses durations and formats times with it, and cucumber requires it. Review by 2027-06-30" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, no patched version; open-feature-ofrep requires it. Review by 2027-06-30" },
 ]
 
 [licenses]
@@ -43,6 +45,27 @@ highlight = "all"
 deny = [
     { crate = "openssl-sys", reason = "TLS goes through rustls; no system OpenSSL in the image" },
     { crate = "native-tls", reason = "TLS goes through rustls" },
+    { crate = "aws-config", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-credential-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-runtime", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-sdk-sqs", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-sdk-sts", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-sigv4", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-async", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-http", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-http-client", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-json", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-mocks", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-observability", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-protocol-test", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-query", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-runtime", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-runtime-api", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-runtime-api-macros", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-schema", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-smithy-xml", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+    { crate = "aws-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
 ]
 
 [bans.workspace-dependencies]
