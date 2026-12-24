@@ -56,7 +56,7 @@ ENV CARGO_INCREMENTAL=1 \
 EXPOSE 8081
 CMD ["watchexec", "--restart", "--stop-signal", "SIGTERM", "--watch", "crates", "--watch", "migrations", "--watch", "Cargo.toml", "--watch", "Cargo.lock", "--", "cargo", "run", "--locked", "-p", "service", "--", "serve"]
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cc66d222f0a7ec996b78a99fe76a969bc80b539a5016ad866c14d1949bc6d0ab AS prod
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS prod
 # This must stay the last stage: the publish workflow builds the default target.
 COPY --from=builder /out/service /app/service
 # The publish workflow passes COMMIT_SHA; a caller may give the more specific names instead.

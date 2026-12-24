@@ -8,11 +8,12 @@ The deploy contract needs changes to files that `protected-config.toml` guards. 
 | --- | --- | --- |
 | `architecture.toml` | infrastructure may use `krafka`, `open-feature`, `open-feature-ofrep`, `serde_json`, `tokio`; application may use `serde_json` (tests: `jsonschema`); the AWS crates leave the lists; `krafka` is forbidden in domain and application | Kafka, outbox and feature flags; no AWS |
 | `deny.toml` | bans the 21 AWS crates by name (`aws-lc-*`, the TLS library, stays allowed); ignores RUSTSEC-2026-0542 (humantime) and RUSTSEC-2026-0543 (chrono) until 2027-06-30 | an AWS dependency cannot return; both crates are unmaintained with no patched version: `humantime` is a direct runtime dependency of the service since before this change (durations in `config.rs`, times in the event envelope and the audit log) and `cucumber` needs it too; `chrono` comes with `open-feature-ofrep`. Moreover, `deny.toml` as it is would fail on them on `main` too (read from the lock file; `cargo deny` was not run) |
+| `.trivyignore` | accepts CVE-2026-146838 (glibc in the base image) until 2027-01-22 | Debian 13 has no fix yet. The entry and its reason are those of user-service: the flaw needs the character set CP1255, and the service sets no locale |
 | `scripts/check-invariants.sh` | rule (a): a job that calls a workflow of bootstrap-infrastructure at a full commit SHA needs no `timeout-minutes` | GitHub refuses the key on such a job; every other job still needs it |
 | `protected-config.toml` | guards the six new gate scripts and `deploy/verify/layers.txt` | nobody can weaken the new gates without the label |
 | `tests/CLI/bats/make_{execution_mode,general,lifecycle,load_tests,security}.bats` | LocalStack and `AWS_REGION` expectations become Kafka ones or go | LocalStack is removed |
 
-No threshold, budget, lint level or existing ban changes. The two advisory exceptions are the only loosening.
+No threshold, budget, lint level or existing ban changes. The two advisory exceptions and the one image exception are the only loosening.
 
 ## How to apply it
 
@@ -45,6 +46,7 @@ Each row can be refused on its own. The effect of a refusal:
 - `architecture.toml`: the Kafka, outbox and flag adapters cannot be merged.
 - `check-invariants.sh`: `publish.yml` and `service-ci.yml` cannot call the organisation workflows.
 - `deny.toml`: `make check-no-aws` still refuses AWS crates by prefix, but `cargo deny` stays red on the two advisories.
+- `.trivyignore`: the image scan stays red until Debian publishes a fix.
 - `protected-config.toml`: the new gates work, but any pull request can change them.
 
 ## Red until it is applied
@@ -56,6 +58,7 @@ Each row can be refused on its own. The effect of a refusal:
 | the five Bats files above | they expect LocalStack |
 | the test "every target of make ci-list runs without a prompt" of `make_general.bats` | the five entries for `.claude/settings.json` are missing |
 | `cargo deny check advisories` | the two unmaintained crates |
+| the image scan, also inside both `Native image` jobs | CVE-2026-146838 has no fix |
 
 ## Not in the request
 
