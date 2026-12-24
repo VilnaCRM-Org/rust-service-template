@@ -16,6 +16,9 @@ setup() {
   stub="${BATS_TEST_TMPDIR}/docker"
   cat >"${stub}" <<'STUB'
 #!/bin/sh
+# The first run also pulls the image of Helm, and the engine reports the digest of that image.
+echo "Digest: sha256:$(printf '2%.0s' $(seq 1 64))"
+echo "Pulled: ghcr.io/vilnacrm-org/charts/vilna-service"
 echo "Digest: ${PULLED_DIGEST:?}"
 STUB
   chmod +x "${stub}"
@@ -98,6 +101,11 @@ validate() {
   PULLED_DIGEST="sha256:$(printf '0%.0s' {1..64})" validate
   assert_failure 1
   assert_output --partial "vilna-service.digest says"
+}
+
+@test "validate-chart reads the digest of the chart, not the one of the Helm image" {
+  PULLED_DIGEST="$(cat "${chart}/vilna-service.digest")" validate
+  refute_output --partial "vilna-service.digest says"
 }
 
 @test "validate-chart refuses a local library in CI" {

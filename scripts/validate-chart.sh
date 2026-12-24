@@ -136,7 +136,8 @@ else
     echo "validate-chart: could not pull the library chart" >&2
     exit 2
   }
-  found="$(sed -nE 's/^Digest:[[:space:]]+(sha256:[0-9a-f]{64})$/\1/p' <<<"${pulled}")"
+  # A first run also pulls the Helm image, and the engine prints a `Digest:` line too: Helm's follows its `Pulled:` line.
+  found="$(sed -nE '/^Pulled:/,$s/^Digest:[[:space:]]+(sha256:[0-9a-f]{64})$/\1/p' <<<"${pulled}")"
   [[ "${found}" == "${digest}" ]] ||
     fail "vilna-service ${version} has digest '${found}', vilna-service.digest says '${digest}'"
 fi
