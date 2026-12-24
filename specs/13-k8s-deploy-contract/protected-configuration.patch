@@ -1,5 +1,16 @@
+diff --git a/.trivyignore b/.trivyignore
+index 261aa63..a021a3d 100644
+--- a/.trivyignore
++++ b/.trivyignore
+@@ -3,3 +3,6 @@
+ #   # <date of acceptance>: <reason>. Review by <review date, at most three months later>.
+ #   <identifier, for example CVE-2026-00000>
+ # A fix is preferred; an entry is only for a finding that has no fix yet.
++# 2026-12-24: glibc (libc6 of the distroless base) has no fix in Debian 13, which rates it a minor issue; it needs the
++# CP1255 character set (locale yi_US), and the service sets no locale. Review by 2027-01-22.
++CVE-2026-146838 exp:2027-01-22
 diff --git a/architecture.toml b/architecture.toml
-index 8064a9f..73e5e2f 100644
+index 8064a9f..f8bd2c5 100644
 --- a/architecture.toml
 +++ b/architecture.toml
 @@ -17,7 +17,7 @@ depends_on = ["domain"]
@@ -38,7 +49,7 @@ index 8064a9f..73e5e2f 100644
  
  [[layer]]
  name = "infrastructure"
-@@ -51,15 +60,18 @@ depends_on = ["domain", "infrastructure"]
+@@ -51,15 +60,17 @@ depends_on = ["domain", "infrastructure"]
  dev_depends_on = ["test-support"]
  external = [
      "async-trait",
@@ -48,7 +59,6 @@ index 8064a9f..73e5e2f 100644
      "moka",
 +    "open-feature",
 +    "open-feature-ofrep",
-+    "serde_json",
      "sqlx",
      "thiserror",
 +    "tokio",
@@ -61,7 +71,7 @@ index 8064a9f..73e5e2f 100644
  
  [[layer]]
 diff --git a/deny.toml b/deny.toml
-index e8a9631..ad73927 100644
+index e8a9631..96cb28e 100644
 --- a/deny.toml
 +++ b/deny.toml
 @@ -14,6 +14,8 @@ yanked = "deny"
@@ -331,12 +341,3 @@ index 8a96d0f..85c5645 100644
 -  assert_failure
 -  assert_output --partial 'AWS_REGION is required'
  }
---- a/.trivyignore
-+++ b/.trivyignore
-@@ -3,3 +3,6 @@
- #   # <date of acceptance>: <reason>. Review by <review date, at most three months later>.
- #   <identifier, for example CVE-2026-00000>
- # A fix is preferred; an entry is only for a finding that has no fix yet.
-+# 2026-12-24: glibc (libc6 of the distroless base) has no fix in Debian 13, which rates it a minor issue; it needs the
-+# CP1255 character set (locale yi_US), and the service sets no locale. Review by 2027-01-22.
-+CVE-2026-146838 exp:2027-01-22

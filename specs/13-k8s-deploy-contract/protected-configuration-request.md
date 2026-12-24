@@ -6,7 +6,7 @@ The deploy contract needs changes to files that `protected-config.toml` guards. 
 
 | File | Change | Reason |
 | --- | --- | --- |
-| `architecture.toml` | infrastructure may use `krafka`, `open-feature`, `open-feature-ofrep`, `serde_json`, `tokio`; application may use `serde_json` (tests: `jsonschema`); the AWS crates leave the lists; `krafka` is forbidden in domain and application | Kafka, outbox and feature flags; no AWS |
+| `architecture.toml` | infrastructure may use `krafka`, `open-feature`, `open-feature-ofrep`, `tokio`; application may use `serde_json` (tests: `jsonschema`); the AWS crates leave the lists; `krafka` is forbidden in domain and application | Kafka, outbox and feature flags; no AWS |
 | `deny.toml` | bans the 21 AWS crates by name (`aws-lc-*`, the TLS library, stays allowed); ignores RUSTSEC-2026-0542 (humantime) and RUSTSEC-2026-0543 (chrono) until 2027-06-30 | an AWS dependency cannot return; both crates are unmaintained with no patched version: `humantime` is a direct runtime dependency of the service since before this change (durations in `config.rs`, times in the event envelope and the audit log) and `cucumber` needs it too; `chrono` comes with `open-feature-ofrep`. Moreover, `deny.toml` as it is would fail on them on `main` too (read from the lock file; `cargo deny` was not run) |
 | `.trivyignore` | accepts CVE-2026-146838 (glibc in the base image) until 2027-01-22 | Debian 13 has no fix yet. The entry and its reason are those of user-service: the flaw needs the character set CP1255, and the service sets no locale |
 | `scripts/check-invariants.sh` | rule (a): a job that calls a workflow of bootstrap-infrastructure at a full commit SHA needs no `timeout-minutes` | GitHub refuses the key on such a job; every other job still needs it |
@@ -54,6 +54,7 @@ Each row can be refused on its own. The effect of a refusal:
 | Check | Why |
 | --- | --- |
 | `make architecture`, the test of xtask that reads the real workspace, and the test "new-context creates three crates and the gates of the workspace still pass" of `make_scaffolding.bats` and "pre-commit passes" of `make_quality_gates.bats` | the new crates are not on the allow-lists |
+| coverage, and the tests G14 and G15 of `make_tests.bats` | their tools stop at that failing xtask test, so CI measures no coverage until then |
 | `make validate-invariants`, and `check_invariants_calls.bats` | the two reusable-workflow jobs have no timeout |
 | the five Bats files above | they expect LocalStack |
 | the test "every target of make ci-list runs without a prompt" of `make_general.bats` | the five entries for `.claude/settings.json` are missing |

@@ -24,7 +24,6 @@ shared-domain.workspace = true
 shared-infrastructure.workspace = true
 some-module-application.workspace = true
 some-module-domain.workspace = true
-some-module-infrastructure.workspace = true
 sqlx.workspace = true
 test-support.workspace = true
 tokio.workspace = true
