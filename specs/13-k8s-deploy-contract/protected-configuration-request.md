@@ -53,7 +53,7 @@ Each row can be refused on its own. The effect of a refusal:
 
 | Check | Why |
 | --- | --- |
-| `make architecture`, the test of xtask that reads the real workspace, and the test "new-context creates three crates and the gates of the workspace still pass" of `make_scaffolding.bats` | the new crates are not on the allow-lists |
+| `make architecture`, the test of xtask that reads the real workspace, and the test "new-context creates three crates and the gates of the workspace still pass" of `make_scaffolding.bats` and "pre-commit passes" of `make_quality_gates.bats` | the new crates are not on the allow-lists |
 | `make validate-invariants`, and `check_invariants_calls.bats` | the two reusable-workflow jobs have no timeout |
 | the five Bats files above | they expect LocalStack |
 | the test "every target of make ci-list runs without a prompt" of `make_general.bats` | the five entries for `.claude/settings.json` are missing |
