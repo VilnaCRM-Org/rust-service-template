@@ -170,7 +170,7 @@ pub(crate) struct Server {
 const LINE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How long the process may log other lines before the one a test waits for.
-const MESSAGE_TIMEOUT: Duration = Duration::from_secs(45);
+const MESSAGE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Reads the lines of `stdout` on a thread; the channel closes when the process closes it.
 fn lines_of(stdout: BufReader<std::process::ChildStdout>) -> Receiver<String> {
@@ -277,13 +277,10 @@ impl Server {
         let start = self.lines.len();
         let started = tokio::time::Instant::now();
         loop {
-            assert!(
-                started.elapsed() < MESSAGE_TIMEOUT,
-                "{message} was not logged in time"
-            );
+            let left = MESSAGE_TIMEOUT.saturating_sub(started.elapsed());
             let line = self
                 .stdout
-                .recv_timeout(LINE_TIMEOUT)
+                .recv_timeout(LINE_TIMEOUT.min(left))
                 .unwrap_or_else(|error| {
                     panic!("{message} was not logged ({error}): {:?}", self.lines)
                 });

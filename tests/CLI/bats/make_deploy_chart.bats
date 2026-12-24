@@ -105,7 +105,8 @@ validate() {
 
 @test "validate-chart reads the digest of the chart, not the one of the Helm image" {
   PULLED_DIGEST="$(cat "${chart}/vilna-service.digest")" validate
-  refute_output --partial "vilna-service.digest says"
+  assert_success
+  assert_output --partial "the chart is valid"
 }
 
 @test "validate-chart refuses a local library in CI" {
