@@ -169,6 +169,9 @@ pub(crate) struct Server {
 /// How long a test waits for the next line of a service before it fails.
 const LINE_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// How long the process may log other lines before the one a test waits for.
+const MESSAGE_TIMEOUT: Duration = Duration::from_secs(45);
+
 /// Reads the lines of `stdout` on a thread; the channel closes when the process closes it.
 fn lines_of(stdout: BufReader<std::process::ChildStdout>) -> Receiver<String> {
     let (sender, receiver) = mpsc::channel();
@@ -272,7 +275,12 @@ impl Server {
     /// Reads log lines up to and including the first one with this message.
     pub(crate) fn read_until(&mut self, message: &str) -> Vec<Value> {
         let start = self.lines.len();
+        let started = tokio::time::Instant::now();
         loop {
+            assert!(
+                started.elapsed() < MESSAGE_TIMEOUT,
+                "{message} was not logged in time"
+            );
             let line = self
                 .stdout
                 .recv_timeout(LINE_TIMEOUT)

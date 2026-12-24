@@ -2,6 +2,7 @@
 
 use krafka::error::ErrorCode;
 use krafka::testing::{ApiKey, Control};
+use shared_domain::port::messaging::BrokerHealth as _;
 
 use super::*;
 use crate::kafka::tests::{Broker, TOPIC, bounded_test, settings};
@@ -140,4 +141,20 @@ async fn the_producer_is_idempotent_acknowledged_by_all_and_bounded_by_the_reque
     ] {
         assert!(text.contains(setting), "{setting} is missing from {text}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_acknowledged_record_shows_that_the_broker_answers() {
+    let broker = Broker::start(&[TOPIC]);
+    let state = Arc::new(BrokerState::new(Duration::from_secs(60)));
+    let publisher = KrafkaPublisher::on(broker.connector()).noting(Arc::clone(&state));
+    let before = state.check();
+
+    bounded_test(publisher.publish(record(None, "{}")))
+        .await
+        .unwrap();
+    drop(publisher);
+
+    assert_eq!(before, Err(MessagingError::Unavailable));
+    assert_eq!(state.check(), Ok(()));
 }

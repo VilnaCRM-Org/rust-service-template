@@ -8,8 +8,6 @@ pub trait FlagEvaluator: std::fmt::Debug + Send + Sync {
 
     /// The same for one subject, such as a customer: a percentage rule places it by
     /// `targeting_key`, which therefore has to stay the same for the subject. [`Self::evaluate`]
-    /// asks for the service itself, and so does an evaluator that knows no subjects.
-    async fn evaluate_for(&self, key: &str, _targeting_key: &str, default: bool) -> bool {
-        self.evaluate(key, default).await
-    }
+    /// asks for the service itself.
+    async fn evaluate_for(&self, key: &str, targeting_key: &str, default: bool) -> bool;
 }

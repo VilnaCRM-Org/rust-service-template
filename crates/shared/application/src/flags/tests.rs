@@ -39,6 +39,10 @@ async fn a_flag_set_in_memory_is_returned_and_others_keep_their_default() {
 #[tokio::test]
 async fn an_evaluator_without_subjects_answers_a_subject_like_the_service() {
     let flags = InMemoryFeatureFlags::new();
+    flags.set("example", true);
 
-    assert!(flags.evaluate_for("unknown", "customer-7", true).await);
+    assert!(flags.evaluate_for("example", "customer-7", false).await);
+    assert!(!flags.evaluate_for("unknown", "customer-7", false).await);
+    assert!(DefaultFlags.evaluate_for("any", "customer-7", true).await);
+    assert!(!DefaultFlags.evaluate_for("any", "customer-7", false).await);
 }

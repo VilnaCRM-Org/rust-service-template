@@ -87,6 +87,13 @@ impl Gate {
         })
     }
 
+    /// Waits until the first publish starts; one that never does fails the test.
+    async fn entered(&self) {
+        tokio::time::timeout(Duration::from_secs(20), self.entered.notified())
+            .await
+            .expect("a row must be published");
+    }
+
     fn open(&self) {
         self.open.add_permits(1_000_000);
     }
@@ -305,7 +312,7 @@ async fn a_claimed_row_is_not_taken_by_another_relay_until_its_lease_runs_out(po
         let (store, gate) = (store(&pool), Arc::clone(&stalled));
         tokio::spawn(async move { store.relay_batch(10, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
     let second = Recorder::default();
 
     let during = store(&pool).relay_batch(10, &second).await.unwrap();
@@ -327,7 +334,7 @@ async fn a_relay_that_lost_its_lease_cannot_mark_the_rows_another_relay_claimed(
         let (store, gate) = (store(&pool), Arc::clone(&stalled));
         tokio::spawn(async move { store.relay_batch(10, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
     let_every_lease_run_out(&pool).await;
     let takeover = Recorder::default();
     let second = store(&pool).relay_batch(10, &takeover).await.unwrap();
@@ -364,7 +371,7 @@ async fn a_row_published_again_after_its_lease_ran_out_carries_the_identical_env
         let (store, gate) = (store(&pool), Arc::clone(&stalled));
         tokio::spawn(async move { store.relay_batch(10, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
     let_every_lease_run_out(&pool).await;
     let again = Recorder::default();
     store(&pool).relay_batch(10, &again).await.unwrap();
@@ -399,7 +406,7 @@ async fn a_relay_whose_lease_ran_out_but_whose_rows_nobody_took_still_marks_them
         let gate = Arc::clone(&stalled);
         tokio::spawn(async move { held.relay_batch(10, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
     let_every_lease_run_out(&pool).await;
     let expired: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM outbox_messages WHERE claimed_until < now() AND published_at IS NULL",
@@ -472,7 +479,7 @@ async fn a_row_is_not_claimed_while_an_earlier_row_of_its_key_is_claimed_and_unp
         let (store, gate) = (store(&pool), Arc::clone(&stalled));
         tokio::spawn(async move { store.relay_batch(1, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
     let other = Recorder::default();
 
     let while_leased = store(&pool).relay_batch(10, &other).await.unwrap();
@@ -548,7 +555,7 @@ async fn the_claim_leaves_no_transaction_open_while_the_broker_is_stalled(pool: 
         let (store, gate) = (store(&pool), Arc::clone(&stalled));
         tokio::spawn(async move { store.relay_batch(10, gate.as_ref()).await })
     };
-    stalled.entered.notified().await;
+    stalled.entered().await;
 
     let idle_in_transaction: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_stat_activity \

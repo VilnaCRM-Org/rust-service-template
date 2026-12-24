@@ -370,3 +370,11 @@ fn the_migrate_and_healthcheck_settings_are_bound_to_their_variables() {
     assert_eq!(host.get_env().unwrap(), "APP_HOST");
     assert!(host.is_hide_env_values_set());
 }
+
+#[test]
+fn a_secret_is_never_printed() {
+    let secret: Secret = "hunter2".parse().unwrap();
+
+    assert_eq!(format!("{secret:?}"), "Secret(***)");
+    assert_eq!(secret.expose(), "hunter2");
+}

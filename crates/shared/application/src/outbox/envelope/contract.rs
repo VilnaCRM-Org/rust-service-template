@@ -15,7 +15,7 @@ fn contract(file: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../contracts/event-envelope")
         .join(file);
-    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    std::fs::read_to_string(path).unwrap()
 }
 
 /// Read only to refuse a member that appears twice, which a `Value` silently accepts. What has to

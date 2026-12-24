@@ -481,13 +481,17 @@ impl MessageConsumer {
 
     /// Waits for `total`, beating the heartbeat at least every [`BEAT_EVERY`].
     async fn wait(&self, total: Duration) {
-        let mut left = total;
-        while !left.is_zero() {
-            let step = left.min(BEAT_EVERY);
-            tokio::time::sleep(step).await;
-            left = left.saturating_sub(step);
-            self.ports.heartbeat.beat();
+        if total.is_zero() {
+            return;
         }
+        let beating = async {
+            loop {
+                tokio::time::sleep(BEAT_EVERY).await;
+                self.ports.heartbeat.beat();
+            }
+        };
+        drop(tokio::time::timeout(total, beating).await);
+        self.ports.heartbeat.beat();
     }
 }
 

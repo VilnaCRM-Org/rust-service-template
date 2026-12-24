@@ -353,3 +353,8 @@ async fn a_close_that_the_broker_does_not_answer_is_given_up_and_logged() {
     }));
     drop(source);
 }
+
+#[test]
+fn a_batch_may_decompress_to_eight_mebibytes() {
+    assert_eq!(MAX_BATCH_BYTES, 8_388_608);
+}

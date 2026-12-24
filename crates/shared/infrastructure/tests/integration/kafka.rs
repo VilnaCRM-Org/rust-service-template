@@ -13,7 +13,6 @@ use shared_infrastructure::kafka::{
     BrokerMonitor, BrokerState, KafkaSecurity, KafkaSettings, KrafkaPublisher, KrafkaSource,
     SaslCredentials, SaslMechanism, SourceConfig,
 };
-use tokio::time::Instant;
 
 use crate::support::{self, unique};
 
@@ -39,17 +38,15 @@ fn source(group: &str, topic: &str) -> KrafkaSource {
 
 /// Polls until `count` records arrived; a new group first has to get its partitions.
 async fn read(source: &KrafkaSource, count: usize) -> Vec<IncomingRecord> {
-    let deadline = Instant::now().checked_add(Duration::from_secs(60)).unwrap();
     let mut read = Vec::new();
-    while read.len() < count {
-        assert!(
-            Instant::now() < deadline,
-            "only {} records arrived",
-            read.len()
-        );
+    // An empty poll takes half a second: the rounds bound the time as well.
+    for _ in 0..90 {
         read.extend(source.poll(Duration::from_millis(500)).await.unwrap());
+        if read.len() >= count {
+            return read;
+        }
     }
-    read
+    panic!("only {} records arrived", read.len());
 }
 
 #[tokio::test]

@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use shared_domain::port::messaging::RECORD_MAX_BYTES;
 use shared_domain::port::outbox::OutboxMessage;
 use shared_domain::value_object::uuid::Uuid;
+use test_support::log::LogRecorder;
 
-use super::{AppendError, column};
+use super::{AppendError, OutboxLease, column, log_lease_nearly_spent, settle_gave_up};
 
 fn message(payload: String) -> OutboxMessage {
     OutboxMessage {
@@ -33,4 +36,34 @@ fn a_size_refusal_and_a_database_failure_read_differently() {
         "the event is 65537 bytes, above the limit of 65536"
     );
     assert_eq!(database.to_string(), "the outbox rows could not be written");
+}
+
+#[test]
+fn a_publish_has_to_end_before_the_lease_and_not_with_it() {
+    let lease = OutboxLease::DEFAULT;
+
+    assert!(lease.covers(Duration::from_millis(24_999)));
+    assert!(!lease.covers(Duration::from_secs(25)));
+}
+
+#[test]
+fn a_spent_lease_and_a_failed_marking_are_logged() {
+    let (recorder, _guard) = LogRecorder::install();
+
+    log_lease_nearly_spent();
+    let outcome = settle_gave_up(&sqlx::Error::PoolTimedOut);
+
+    assert_eq!(outcome, (0, true));
+    let messages: Vec<String> = recorder
+        .lines()
+        .into_iter()
+        .map(|line| line.message)
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "the outbox lease is nearly spent; the rest of the batch is given back",
+            "the outbox relay could not mark its rows twice"
+        ]
+    );
 }

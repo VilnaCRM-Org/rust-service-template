@@ -57,6 +57,19 @@ async fn the_answer_of_the_relay_decides() {
 }
 
 #[tokio::test]
+async fn a_service_without_a_relay_gives_every_flag_its_default() {
+    let flags = OfrepFeatureFlags::new(&FlagsSettings {
+        ofrep_url: None,
+        timeout: Duration::from_millis(500),
+        targeting_key: "orders".to_owned(),
+    })
+    .await;
+
+    assert!(flags.evaluate("example", true).await);
+    assert!(!flags.evaluate("example", false).await);
+}
+
+#[tokio::test]
 async fn a_relay_that_fails_or_answers_late_leaves_the_default() {
     let failing = flags(relay("500 Internal Server Error", "{}", Duration::ZERO).await).await;
     let slow = flags(relay("200 OK", ON, Duration::from_secs(5)).await).await;
@@ -100,6 +113,14 @@ async fn capturing_relay() -> (String, mpsc::UnboundedReceiver<String>) {
     (url, requests)
 }
 
+/// The next request the relay read; one that never comes fails the test.
+async fn next(requests: &mut mpsc::UnboundedReceiver<String>) -> String {
+    tokio::time::timeout(Duration::from_secs(5), requests.recv())
+        .await
+        .expect("the relay must be asked")
+        .unwrap()
+}
+
 /// A percentage rule needs a key to place the caller, or the relay answers 400.
 #[tokio::test]
 async fn an_evaluation_names_who_it_is_for() {
@@ -107,9 +128,9 @@ async fn an_evaluation_names_who_it_is_for() {
     let flags = flags(url).await;
 
     assert!(flags.evaluate("example", false).await);
-    let by_default = requests.recv().await.unwrap();
+    let by_default = next(&mut requests).await;
     assert!(flags.evaluate_for("example", "customer-7", false).await);
-    let given = requests.recv().await.unwrap();
+    let given = next(&mut requests).await;
 
     assert!(
         by_default.contains(r#""targetingKey":"orders""#),

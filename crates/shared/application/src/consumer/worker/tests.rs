@@ -627,12 +627,15 @@ async fn a_record_above_the_size_limit_is_parked_without_its_payload() {
         vec![b'x'; RECORD_MAX_BYTES + 1],
         &[("x-event-id", EVENT_ID), ("x-foreign", "kept elsewhere")],
     );
+    let key = oversized.key.clone();
+    assert!(key.is_some());
     let fixture = fixture(vec![Ok(vec![oversized])], ScriptedHandler::default());
 
     fixture.consumer.run_once().await.unwrap();
 
     let parked = fixture.publisher.published.lock().unwrap()[0].clone();
     assert_eq!(parked.payload, Vec::<u8>::new());
+    assert_eq!(parked.key, key);
     assert_eq!(
         published_header(&fixture, 0, "x-payload-omitted").as_deref(),
         Some("65537")
@@ -758,9 +761,18 @@ async fn a_stop_between_two_records_ends_the_batch() {
 /// A member that only disappears keeps its partitions until its session times out.
 #[tokio::test(start_paused = true)]
 async fn the_loop_leaves_the_group_when_it_is_stopped() {
-    let fixture = fixture(vec![], ScriptedHandler::default());
+    // Each failed poll rests a second: the stop comes in the second round.
+    let down = vec![
+        Err(MessagingError::Unavailable),
+        Err(MessagingError::Unavailable),
+    ];
+    let fixture = fixture(down, ScriptedHandler::default());
 
-    fixture.consumer.run(std::future::ready(())).await.unwrap();
+    fixture
+        .consumer
+        .run(tokio::time::sleep(Duration::from_millis(1_500)))
+        .await
+        .unwrap();
 
     assert_eq!(fixture.source.closed.load(Ordering::SeqCst), 1);
 }

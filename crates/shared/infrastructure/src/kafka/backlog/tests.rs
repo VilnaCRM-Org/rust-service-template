@@ -214,10 +214,13 @@ async fn records_in_one_partition_and_a_commit_for_one_are_enough() {
         },
     );
     let mut records = Vec::new();
-    while records.is_empty() {
+    for _ in 0..20 {
         records = bounded_test(source.poll(Duration::from_secs(1)))
             .await
             .unwrap();
+        if !records.is_empty() {
+            break;
+        }
     }
     bounded_test(source.commit(&records)).await.unwrap();
     // One partition has a commit, the two others none.

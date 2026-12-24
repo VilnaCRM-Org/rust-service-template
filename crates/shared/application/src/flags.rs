@@ -44,6 +44,10 @@ impl FlagEvaluator for DefaultFlags {
     async fn evaluate(&self, _key: &str, default: bool) -> bool {
         default
     }
+
+    async fn evaluate_for(&self, _key: &str, _targeting_key: &str, default: bool) -> bool {
+        default
+    }
 }
 
 /// Flags held in memory: a flag that was not set takes its default. Tests of every layer use it.
@@ -77,6 +81,11 @@ impl FlagEvaluator for InMemoryFeatureFlags {
             .get(key)
             .copied()
             .unwrap_or(default)
+    }
+
+    /// The flags in memory know no subjects.
+    async fn evaluate_for(&self, key: &str, _targeting_key: &str, default: bool) -> bool {
+        self.evaluate(key, default).await
     }
 }
 

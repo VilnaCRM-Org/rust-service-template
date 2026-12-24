@@ -185,3 +185,21 @@ async fn an_unreadable_consumer_backlog_keeps_its_value_and_the_other_stays_fres
         Some("the offsets of the consumer or dead-letter topics could not be read")
     );
 }
+
+/// The time of the last success says that both numbers were read, not one of them.
+#[tokio::test]
+async fn a_half_read_consumer_backlog_is_no_success() {
+    let metrics = Arc::new(Gauges::default());
+    let sampler = sampler(&metrics).with_consumer_backlog(
+        Arc::new(OnceThenDown(AtomicUsize::new(1))),
+        Arc::new(FixedClock::at(UNIX_EPOCH)),
+    );
+
+    sampler.sample().await;
+
+    assert_eq!(metrics.get(Gauge::ConsumerLag), Some(13.0));
+    assert_eq!(
+        metrics.get(Gauge::ConsumerBacklogLastSuccessTimestampSeconds),
+        None
+    );
+}

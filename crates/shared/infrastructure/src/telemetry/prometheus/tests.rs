@@ -56,12 +56,12 @@ fn sets_and_adds_to_gauges() {
 
     metrics.set(Gauge::OutboxPending, 4.0);
     metrics.set(Gauge::OutboxPending, 3.0);
-    metrics.add(Gauge::HttpActiveRequests, &[(Label::Method, "GET")], 1.0);
+    metrics.add(Gauge::HttpActiveRequests, &[(Label::Method, "GET")], 3.0);
     metrics.add(Gauge::HttpActiveRequests, &[(Label::Method, "GET")], -1.0);
 
     let text = metrics.render();
     assert!(text.contains("\noutbox_pending 3\n"), "{text}");
-    assert!(text.contains(r#"http_server_active_requests{http_request_method="GET"} 0"#));
+    assert!(text.contains(r#"http_server_active_requests{http_request_method="GET"} 2"#));
 }
 
 #[test]

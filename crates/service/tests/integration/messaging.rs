@@ -174,6 +174,12 @@ async fn a_created_resource_travels_through_the_outbox_the_topic_and_the_consume
         .collect();
     let scratch = Scratch::new();
     let api = serve(&scratch, &variables);
+    // Only the broker monitor of `serve` can turn the broker healthy.
+    let deadline = Instant::now().checked_add(Duration::from_secs(30)).unwrap();
+    while api.request("GET", "/api/health", &[], "").status != 204 {
+        assert!(Instant::now() < deadline, "the broker never became healthy");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 
     let traceparent = format!("00-{TRACE_ID}-b7ad6b7169203331-01");
     let created = api.request(

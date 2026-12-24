@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rstest::rstest;
+use test_support::log::LogRecorder;
 
 use super::*;
 use crate::cli::ServeArgs;
@@ -65,4 +66,16 @@ async fn a_round_runs_at_once_and_then_once_per_interval() {
     task.abort();
 
     assert_eq!(calls.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
+async fn a_failed_removal_is_logged() {
+    let (recorder, _guard) = LogRecorder::install();
+
+    rounds(0, Err(())).await;
+
+    let lines = recorder.lines();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].level, tracing::Level::WARN);
+    assert_eq!(lines[0].message, "old rows could not be removed");
 }

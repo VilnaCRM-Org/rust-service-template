@@ -74,3 +74,12 @@ fn a_report_that_cannot_be_written_fails() {
 
     assert_eq!(code, ExitCode::FAILURE);
 }
+
+#[test]
+fn only_a_dry_run_of_a_first_redrive_warns() {
+    for (never_committed, dry_run) in [(false, true), (true, false)] {
+        let text = render(&report(never_committed), dry_run);
+
+        assert!(!text.contains("--from-oldest"), "{text}");
+    }
+}

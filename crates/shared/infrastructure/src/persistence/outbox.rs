@@ -169,6 +169,11 @@ impl OutboxLease {
         duration: Duration::from_secs(30),
         publish_timeout: Duration::from_secs(5),
     };
+
+    /// Whether a publish that starts `elapsed` into the lease ends before it, however long it takes.
+    fn covers(self, elapsed: Duration) -> bool {
+        elapsed.saturating_add(self.publish_timeout) < self.duration
+    }
 }
 
 /// The outbox over PostgreSQL.
@@ -327,11 +332,7 @@ impl PgOutboxStore {
 
     /// Whether a publish that takes the longest it may still ends before the lease does.
     fn lease_covers_a_publish(&self, claim: &Claim) -> bool {
-        claim
-            .sent_at
-            .elapsed()
-            .saturating_add(self.lease.publish_timeout)
-            < self.lease.duration
+        self.lease.covers(claim.sent_at.elapsed())
     }
 
     /// [`Self::settle`], and once more if it failed.
