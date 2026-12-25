@@ -29,6 +29,9 @@ pub enum EnvelopeError {
     /// The event is larger than the consumers read.
     #[error(transparent)]
     TooLarge(#[from] RecordTooLarge),
+    /// `data` is not a JSON object, which the envelope contract of the platform requires.
+    #[error("the data is not a JSON object")]
+    DataNotAnObject,
     /// `data` has a member that names an e-mail address, a token, a password or a secret.
     #[error("the data has a member that must never be published")]
     ForbiddenMember,
@@ -97,13 +100,21 @@ fn check_type(event_type: &str) -> Result<(), EnvelopeError> {
 }
 
 fn check_data(data: &Value) -> Result<(), EnvelopeError> {
+    if data.is_object() {
+        check_members(data)
+    } else {
+        Err(EnvelopeError::DataNotAnObject)
+    }
+}
+
+fn check_members(data: &Value) -> Result<(), EnvelopeError> {
     let forbidden = match data {
         Value::Object(members) => members.iter().any(|(name, value)| {
             let lowered = name.to_ascii_lowercase();
             FORBIDDEN_MEMBERS.iter().any(|part| lowered.contains(part))
-                || check_data(value).is_err()
+                || check_members(value).is_err()
         }),
-        Value::Array(items) => items.iter().any(|item| check_data(item).is_err()),
+        Value::Array(items) => items.iter().any(|item| check_members(item).is_err()),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
     };
     if forbidden {

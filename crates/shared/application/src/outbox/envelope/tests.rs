@@ -87,6 +87,16 @@ fn a_secret_member_is_refused(#[case] data: Value) {
     assert_eq!(result, Err(EnvelopeError::ForbiddenMember));
 }
 
+#[rstest]
+#[case::null(json!(null))]
+#[case::text(json!("s"))]
+#[case::array(json!([{"a": 1}]))]
+fn data_that_is_no_object_is_refused(#[case] data: Value) {
+    let result = event_message("t", &happened("thing.created"), &data, None);
+
+    assert_eq!(result, Err(EnvelopeError::DataNotAnObject));
+}
+
 #[test]
 fn scalars_and_arrays_of_scalars_are_fine() {
     let data = json!({"a": [1, true, null, "s"]});
