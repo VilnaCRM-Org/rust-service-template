@@ -1,7 +1,6 @@
 # Builds the production image and deploys deploy/chart with values-local.yaml to a local cluster:
 # `tilt up -f deploy/Tiltfile`. Needs the Rollout CRD (Argo Rollouts), the database, the PriorityClass
-# of values-local.yaml, and a Secret named `<chart name>-env` with DATABASE_URL in the namespace; the
-# platform provides all four.
+# of values-local.yaml, and a Secret named `<chart name>-env` with DATABASE_URL in the namespace.
 #
 # The target `stack-tilt` of bootstrap-infrastructure includes this file, but builds and deploys the service
 # itself, through Argo CD. A second definition would only compete with it, so nothing happens then.

@@ -33,6 +33,14 @@ commit_all() {
   git -C "$1" -c user.name=t -c user.email=t@example.invalid commit --quiet --message change
 }
 
+# Puts a git before the real one that runs the given lines first; $* holds the arguments.
+fake_git() {
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  # shellcheck disable=SC2016 # the fake git expands them
+  printf '#!/usr/bin/env bash\nreal=%q\n%s\nexec "${real}" "$@"\n' "$(command -v git)" "$1" >"${BATS_TEST_TMPDIR}/bin/git"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/git"
+}
+
 teardown() {
   restore_planted
 }
@@ -100,6 +108,77 @@ teardown() {
   run scripts/check-template-sync.sh "${service}" "${template}"
   assert_success
   assert_output --partial "the service ignores Dockerfile"
+}
+
+@test "a symbolic link never leads out of the copy" {
+  echo 'outside' >"${BATS_TEST_TMPDIR}/outside"
+  mkdir -p "${service}/deploy/chart"
+  ln -s "${BATS_TEST_TMPDIR}/outside" "${service}/deploy/chart/values-test.yaml"
+  commit_all "${service}"
+  run scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_line "deploy/chart/values-test.yaml"
+  assert_equal "$(cat "${BATS_TEST_TMPDIR}/outside")" "outside"
+}
+
+@test "a provisioning step that creates nothing is found" {
+  printf '#!/bin/sh\nexit 0\n' >"${template}/scripts/provision-service-files.sh"
+  commit_all "${template}"
+  run scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_line "deploy/chart/release.yaml"
+}
+
+@test "the settings of the user do not change the result" {
+  locale="$(locale -a | grep -iE '^en_US\.utf-?8$' | head -n 1 || true)"
+  printf '[pull]\n\tff = only\n\trebase = true\n' >"${BATS_TEST_TMPDIR}/gitconfig"
+  run env LC_ALL="${locale:-C.UTF-8}" GIT_CONFIG_GLOBAL="${BATS_TEST_TMPDIR}/gitconfig" \
+    scripts/check-template-sync.sh "${service}" "${template}"
+  assert_success
+}
+
+@test "the ignore list is read as the action reads it" {
+  printf '%s\n' 'template' >"${template}/one file.md"
+  commit_all "${template}"
+  printf '%s\n' '"one file.md"  # ours' 'Dockerfile  ' >>"${service}/.templatesyncignore"
+  echo 'service' >"${service}/one file.md"
+  commit_all "${service}"
+  run env KEEP_DIR="${BATS_TEST_TMPDIR}/kept" scripts/check-template-sync.sh "${service}" "${template}"
+  assert_success
+  assert_equal "$(cat "${BATS_TEST_TMPDIR}/kept/service/one file.md")" "service"
+  assert_equal "$(head -n 1 "${BATS_TEST_TMPDIR}/kept/service/Dockerfile")" "FROM alpine"
+}
+
+@test "a path that git cannot merge is found" {
+  echo 'file' >"${template}/thing"
+  commit_all "${template}"
+  mkdir "${service}/thing"
+  echo 'service' >"${service}/thing/part"
+  commit_all "${service}"
+  run scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_output --partial "did not bring these paths"
+  assert_line "thing"
+}
+
+@test "an ignored path that changes is found" {
+  # shellcheck disable=SC2016 # the fake git expands it
+  fake_git 'case "$*" in *" reset "*" -- deploy"* | *" reset "*README.md*) exit 0 ;; esac'
+  echo 'template' >"${template}/README.md"
+  commit_all "${template}"
+  run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_output --partial "changed ignored paths"
+  assert_line "README.md"
+}
+
+@test "a path of the template that does not arrive is found" {
+  # shellcheck disable=SC2016 # the fake git expands it
+  fake_git 'case "$*" in *" pull "*) "${real}" "$@"; echo "FROM other" >"$2/Dockerfile"; exit 0 ;; esac'
+  run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_output --partial "did not bring these paths"
+  assert_line "Dockerfile"
 }
 
 @test "a service without an ignore list is refused" {

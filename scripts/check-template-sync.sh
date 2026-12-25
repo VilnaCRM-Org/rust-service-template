@@ -14,6 +14,8 @@
 #
 # ADD_IGNORES=1 adds the missing `deploy/` lines in the copy and goes on, as the sync guides ask for.
 # KEEP_DIR=<new directory> keeps the two copies for a look at the result.
+# The script runs provision-service-files.sh of TEMPLATE_CHECKOUT, and git runs with your own settings
+# and hooks, so pass only checkouts that you trust.
 # Exit status: 0 the sync does what the guides say; 1 it does not; 2 usage error.
 set -euo pipefail
 
@@ -37,6 +39,8 @@ for checkout in "${service_source}" "${template_source}"; do
   }
 done
 
+# One order for `sort` and `comm`, whatever the language of the user is.
+export LC_ALL=C
 # A path of this computer is the only place that git may read from or write to.
 export GIT_ALLOW_PROTOCOL=file GIT_TERMINAL_PROMPT=0
 # A git hook sets these for its own repository.
@@ -61,21 +65,33 @@ copy() {
   git -C "$2" config commit.gpgsign false
   # As the entrypoint of the action does.
   git -C "$2" config pull.rebase false
+  # A `pull.ff = only` of the user would refuse the pull.
+  git -C "$2" config pull.ff true
 }
 commit() { git -C "$1" add --all && git -C "$1" commit --quiet --allow-empty --message "$2"; }
 
+# This script and the provisioning write to these paths; a link would lead them out of the copy.
+refuse_links() {
+  local links
+  links=$(git -C "$1" ls-files --stage -- .templatesyncignore Dockerfile deploy | awk '$1 == 120000' | cut -f 2-)
+  [ -z "${links}" ] || fail "these paths of the $2 are symbolic links; replace them by files:"$'\n'"${links}"
+}
+
 copy "${template_source}" "${template}"
 copy "${service_source}" "${service}"
+refuse_links "${template}" template
+refuse_links "${service}" service
 ignore="${service}/.templatesyncignore"
 [ -s "${ignore}" ] || fail "the service has no .templatesyncignore at its root; add it before the first sync"
 [ ! -e "${service}/.github/.templatesyncignore" ] ||
   fail ".github/.templatesyncignore of the service takes the place of the file at the root; remove it"
 
-# The same reading of the list as handle_templatesyncignore of the action.
-entries() { tr -d '\r' <"$1" | sed '/^[[:blank:]]*#/d;s/#.*//' | awk NF; }
+# The same reading of the list as handle_templatesyncignore of the action: xargs splits a line at its
+# blanks and takes off the quotes. One path per line.
+entries() { tr -d '\r' <"$1" | sed '/^[[:blank:]]*#/d;s/#.*//' | awk NF | xargs -r printf '%s\n'; }
 
-missing=$(comm -23 <(entries "${template}/.templatesyncignore" | LC_ALL=C sort -u) \
-  <(entries "${ignore}" | LC_ALL=C sort -u))
+missing=$(comm -23 <(entries "${template}/.templatesyncignore" | sort -u) \
+  <(entries "${ignore}" | sort -u))
 missing_deploy=$(grep '^deploy/' <<<"${missing}" || true)
 missing_other=$(grep -v '^deploy/' <<<"${missing}" || true)
 if [ -n "${missing_other}" ]; then
@@ -95,7 +111,7 @@ fi
 ignored=()
 # pull, restore_templatesyncignore_file, `git add .`, handle_templatesyncignore and the commit.
 sync() {
-  local before unmerged entry differ
+  local before entry differ
   local -a others=()
   ignored=()
   before=$(git -C "${service}" rev-parse HEAD)
@@ -106,31 +122,29 @@ sync() {
 
   git -C "${service}" pull --quiet "${template}" --tags --allow-unrelated-histories --squash \
     --strategy=recursive -X theirs HEAD >"${work}/pull.log" 2>&1 || true
-  unmerged=$(git -C "${service}" ls-files --unmerged | cut -f 2 | sort -u)
   # `reset` names the paths with a conflict; `add` then takes them as they are in the working tree.
   git -C "${service}" reset --quiet -- .templatesyncignore >>"${work}/pull.log"
   git -C "${service}" checkout --quiet -- .templatesyncignore
   git -C "${service}" add .
-  entries "${ignore}" | (cd "${service}" && xargs -r git reset --quiet --)
+  git -C "${service}" reset --quiet -- "${ignored[@]}"
   git -C "${service}" clean --quiet -df
   git -C "${service}" checkout --quiet -- .
   commit "${service}" "$1"
 
-  # A conflict in an ignored path is gone after the reset; any other one was committed with markers.
-  if [ -n "${unmerged}" ]; then
-    differ=$(grep -Fx -f <(git -C "${service}" diff --name-only "${before}" HEAD) <<<"${unmerged}" || true)
-    [ -z "${differ}" ] || fail "$1: git could not merge these paths:"$'\n'"${differ}"
-  fi
   differ=$(git -C "${service}" diff --no-renames --name-only "${before}" HEAD -- "${ignored[@]}")
   [ -z "${differ}" ] || fail "$1 changed ignored paths:"$'\n'"${differ}"
-  # The objects of the template came with the pull. The same content with another file
+  # The objects of the template came with the pull. A path that git could not merge, or merged with
+  # conflict markers, differs from the template and shows up here too. The same content with another file
   # mode is no difference: git keeps the mode of the service.
   differ=$(git -C "${service}" diff --no-renames --raw --abbrev=40 --diff-filter=DMT \
     "$(git -C "${template}" rev-parse HEAD)" HEAD -- . "${others[@]}" | awk '$3 != $4' | cut -f 2-) || {
     cat "${work}/pull.log" >&2
     fail "$1: the pull brought nothing"
   }
-  [ -z "${differ}" ] || fail "$1 did not bring these paths of the template:"$'\n'"${differ}"
+  [ -z "${differ}" ] || {
+    cat "${work}/pull.log" >&2
+    fail "$1 did not bring these paths of the template:"$'\n'"${differ}"
+  }
   say "$1: $(git -C "${service}" diff --no-renames --name-only --diff-filter=A "${before}" HEAD | wc -l | tr -d ' ') new and" \
     "$(git -C "${service}" diff --no-renames --name-only --diff-filter=MT "${before}" HEAD | wc -l | tr -d ' ') changed files, no ignored path"
 }
@@ -144,9 +158,9 @@ fi
 
 # The sync deletes nothing, so what the template deleted earlier stays in the service.
 stale=$(comm -12 \
-  <(git -C "${template}" log --no-renames --diff-filter=D --format= --name-only | LC_ALL=C sort -u) \
-  <(git -C "${service}" ls-files | LC_ALL=C sort) |
-  comm -23 - <(git -C "${template}" ls-files | LC_ALL=C sort))
+  <(git -C "${template}" log --no-renames --diff-filter=D --format= --name-only | sort -u) \
+  <(git -C "${service}" ls-files | sort) |
+  comm -23 - <(git -C "${template}" ls-files | sort))
 if [ -n "${stale}" ]; then
   say "the template deleted these files; the sync keeps them, so delete them by hand:"
   printf '%s\n' "${stale}"
@@ -158,6 +172,12 @@ SERVICE_REPOSITORY=${name:-$(basename "$(cd "${service_source}" && pwd)")} \
   cat "${work}/provision.log" >&2
   fail "provision-service-files.sh failed; set SERVICE_REPOSITORY"
 }
+absent=
+while IFS= read -r file; do
+  [ -f "${service}/${file}" ] || absent+=$'\n'"${file}"
+done < <(entries "${template}/.templatesyncignore" | grep '^deploy/' |
+  (cd "${template}" && tr '\n' '\0' | xargs -0 git ls-files --))
+[ -z "${absent}" ] || fail "provision-service-files.sh did not create:${absent}"
 say "provision-service-files: $(wc -l <"${work}/provision.log" | tr -d ' ') files created"
 commit "${service}" 'provision the service-owned files'
 

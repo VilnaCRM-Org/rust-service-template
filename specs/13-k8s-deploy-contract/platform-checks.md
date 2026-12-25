@@ -1,6 +1,6 @@
 # Rendered diff and install check: ready to add
 
-Stories 12.5 and S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. The reusable workflows exist only in open pull requests of bootstrap-infrastructure, and both run scripts from its `main`. A caller that is added today fails, so this file holds the callers until then.
+Story 12.5 and the stories S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. The reusable workflows exist only in open pull requests of bootstrap-infrastructure, and both run scripts from its `main`. A caller that is added today fails, so this file holds the callers until then.
 
 | Check | Reusable workflow | Pull request | State on 2026-12-25 |
 | --- | --- | --- | --- |
@@ -68,7 +68,9 @@ jobs:
       service: ${{ github.event.repository.name }}
 ```
 
-Before a service sets the variable, bootstrap-infrastructure needs its entry in `local/services.yaml` (with `needs: [databases]`), its tenant file, and a way to give it the Secret `<name>-env` with the `DATABASE_URL` of its database: the local cluster creates `<database>-login` Secrets only. The project of a service behind the edge admits no Job, so this check does not run the migration.
+Before a service sets the variable, bootstrap-infrastructure needs its entry in `local/services.yaml` (with `needs: [databases]`), its tenant file, and a way to give it the Secret `<name>-env` with the `DATABASE_URL` of its database: the local cluster creates `<database>-login` Secrets only. The name in `with: service:` must be the key in `local/services.yaml`, which for api-gateway-service is `api-gateway`. The project of a service behind the edge admits no Job, so this check does not run the migration.
+
+Two criteria of Story 12.5 differ from the workflow: its limit is 45 minutes, not 15, and the local repeat is `stack-install` in bootstrap-infrastructure, not `make validate-chart`.
 
 ## What was tried on 2026-12-25
 

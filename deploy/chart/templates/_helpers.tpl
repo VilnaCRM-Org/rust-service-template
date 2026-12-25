@@ -15,8 +15,8 @@ shutdown budget below can be compared.
 {{- end -}}
 
 {{/*
-Whether this is the second release of the chart, in the namespace of Kafka. There the library renders
-only the topics, users and rights (docs/deployment.md, "Kafka of the platform"), and this chart nothing.
+Whether this is the second release of the chart, in the namespace of Kafka. There the library
+renders, from version 0.9.0, only the topics, users and rights (docs/deployment.md, "Kafka of the platform"), and this chart nothing.
 */}}
 {{- define "service.inKafka" -}}
 {{- if has .Release.Namespace (list "kafka" "kafka-test") -}}true{{- end -}}

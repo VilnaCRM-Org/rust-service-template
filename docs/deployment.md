@@ -55,7 +55,7 @@ Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probe
 
 `tilt up -f deploy/Tiltfile` builds the production image, runs the migration Job and then the service, on 8080 and 9090. It needs Tilt, Helm, Docker and a local cluster with the Argo Rollouts controller, the PriorityClass `vilna-test`, a PostgreSQL database and the Secret `<name>-env` with its `DATABASE_URL`. Tilt refuses a cluster that does not look local.
 
-The local platform of bootstrap-infrastructure (its targets `stack-up` and `stack-tilt`) builds and deploys a service itself, through Argo CD, once `local/services.yaml` and the tenancy catalog there list it. It also includes `deploy/Tiltfile`, which then does nothing.
+The local platform of bootstrap-infrastructure (its targets `stack-up` and `stack-tilt`) builds and deploys a service itself, through Argo CD, once `local/services.yaml` and the tenancy catalog there list it. It creates only Secrets named `<database>-login`, and its project admits no migration Job, so create `<name>-env` and run the migration by hand there. It also includes `deploy/Tiltfile`, which then does nothing.
 
 ## Kafka of the platform
 
@@ -64,7 +64,7 @@ Kafka is still off in test and prod. This section follows [pull request 902](htt
 | Subject | Rule |
 | --- | --- |
 | Brokers | `KAFKA_BOOTSTRAP_SERVERS` is `kafka.kafka-test.svc:9093` in test and `kafka.kafka.svc:9093` in prod |
-| Login | `KAFKA_SECURITY_PROTOCOL: sasl_ssl` and `KAFKA_SASL_MECHANISM: SCRAM-SHA-512`; the user (`KAFKA_SASL_USERNAME`) is the service name; the password (`KAFKA_SASL_PASSWORD`) comes from the Secret `<name>-env` |
+| Login | `KAFKA_SECURITY_PROTOCOL: sasl_ssl` and `KAFKA_SASL_MECHANISM: SCRAM-SHA-512`; the user (`KAFKA_SASL_USERNAME`) is the service name; the password (`KAFKA_SASL_PASSWORD`) comes from the Secret `<name>-env`. It must be the password that is sealed in `sealedUsers.platform`, 24 to 128 letters and digits |
 | Certificate | the authority of the platform, as the ConfigMap `kafka-ca` in the namespace. The library cannot mount that ConfigMap, so copy the certificate into `KAFKA_CA_PEM` as described above |
 | Topic names | `<context>.<stream>.v<major>`, then `.retry` or `.dlq`. The context is the service name without `-service`: `user-service` owns `user.events.v1`, not `user-service.events.v1`. Change `KAFKA_EVENTS_TOPIC` and the topics together |
 | Consumer group | begins with the service name; `redrive` uses `<group>.redrive`, which the same rule covers |
