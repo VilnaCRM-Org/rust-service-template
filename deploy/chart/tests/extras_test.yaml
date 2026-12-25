@@ -16,6 +16,17 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: renders nothing in the namespace of Kafka, where only the library acts
+    release:
+      namespace: kafka-test
+    set:
+      migrate.enabled: true
+      workers.outboxRelay.enabled: true
+      workers.consume.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
   - it: migrates before the sync with only the database URL of the Secret
     set:
       migrate.enabled: true

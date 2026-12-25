@@ -39,7 +39,7 @@ volumes:
 
 {{/* PreSync migration. Only DATABASE_URL comes from the Secret, never the whole Secret. */}}
 {{- define "service.migrate" -}}
-{{- if .Values.migrate.enabled -}}
+{{- if and .Values.migrate.enabled (not (include "service.inKafka" .)) -}}
 {{- $v := index .Values "vilna-service" -}}
 {{- $name := printf "%s-migrate" $v.name -}}
 {{- $egress := dict "classes" (list "databases") "external" false -}}
@@ -92,7 +92,7 @@ spec:
 {{- $docs := list -}}
 {{- range $key, $command := dict "consume" "consume" "outboxRelay" "outbox-relay" -}}
 {{- $worker := get $root.Values.workers $key -}}
-{{- if $worker.enabled -}}
+{{- if and $worker.enabled (not (include "service.inKafka" $root)) -}}
 {{- $egress := $worker.egress | default (dict "classes" (list "databases" "kafka") "external" false) -}}
 {{- $args := dict "root" $root "name" (printf "%s-%s" $v.name $command) "command" $command "worker" $worker "egress" $egress -}}
 {{- $docs = append $docs (include "service.worker" $args) -}}

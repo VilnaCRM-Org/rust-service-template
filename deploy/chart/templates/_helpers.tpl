@@ -15,6 +15,14 @@ shutdown budget below can be compared.
 {{- end -}}
 
 {{/*
+Whether this is the second release of the chart, in the namespace of Kafka. There the library renders
+only the topics, users and rights (docs/deployment.md, "Kafka of the platform"), and this chart nothing.
+*/}}
+{{- define "service.inKafka" -}}
+{{- if has .Release.Namespace (list "kafka" "kafka-test") -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 Every object of the library. The library only mounts its ConfigMap, so the Rollout gets the
 reference to the Secret here; the render fails when the library no longer has the place for it.
 */}}
@@ -25,7 +33,7 @@ reference to the Secret here; the render fails when the library no longer has th
 {{- fail (printf "service: SHUTDOWN_GRACE_PERIOD %s is longer than drainSeconds %d" $grace (int $v.drainSeconds)) -}}
 {{- end -}}
 {{- $out := include "vilna-service.all" . -}}
-{{- if .Values.secretEnv.enabled -}}
+{{- if and .Values.secretEnv.enabled (not (include "service.inKafka" .)) -}}
 {{- $place := "\n( +)envFrom:\n" -}}
 {{- if ne (len (regexFindAll $place $out -1)) 1 -}}
 {{- fail "service: the library chart renders no single envFrom to add the Secret to; set config or adapt service.objects" -}}

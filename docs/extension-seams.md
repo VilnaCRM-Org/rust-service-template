@@ -78,10 +78,10 @@ Wire either the direct publisher or the outbox for an event, never both. The exa
 
 To add an event of your own:
 
-1. Map the domain event to a message with `shared_application::outbox::event_message`. Put ids into `data`, never an e-mail address, a token or a secret.
+1. Map the domain event to a message with `shared_application::outbox::event_message`. `data` is a JSON object: put ids into it, never an e-mail address, a token or a secret.
 2. Give the context a write port that saves the aggregate and its messages together, like `ExampleApiResourceOutbox`, and implement it with `shared_infrastructure::persistence::outbox::append` inside the transaction of the repository.
 3. Consume with a `MessageHandler` registered in the `HandlerRegistry` under the event type. It must accept a second delivery.
-4. Create the topic and its `.retry` and `.dlq` topics with the cluster; the service does not create topics.
+4. Create the topic and its `.retry` and `.dlq` topics with the cluster; the service does not create topics. The platform accepts only names that begin with the context of the service ([Kafka of the platform](deployment.md#kafka-of-the-platform)).
 
 Synchronised files this seam changes: none for an event of your own context. The handler registry in `crates/service/src/command/consume.rs` with its tests, and the wiring in the bootstrap module, are already on the template's ignore list; the message, the port and the handler are new files of your context.
 

@@ -10,8 +10,8 @@ The template ships the deploy contract of the VilnaCRM k3s platform: a thin Helm
 | `deploy/chart/templates` | one include of the library and the named extras (migration Job, workers) |
 | `deploy/routes/service.json` | the public routes, for the API gateway |
 | `deploy/flags` | feature flag files for test and prod |
-| `deploy/kafka/topics.yaml` | the topics the platform creates |
-| `deploy/Tiltfile` | the chart on a local cluster: `tilt up -f deploy/Tiltfile` |
+| `deploy/kafka/topics.yaml` | the topics the service needs, see [Kafka of the platform](#kafka-of-the-platform) |
+| `deploy/Tiltfile` | the chart on a local cluster, see [Local cluster](#local-cluster) |
 | `deploy/verify/layers.txt` | the layers of the delivery contract that are checked (only `1` exists) |
 
 ## Who owns what
@@ -31,6 +31,8 @@ make validate-chart
 
 **Push the rename directly to `main`, as the first push of the new repository, before you add rulesets and before any pull request.** The shape check of `service-ci.yml` accepts the placeholder `release.yaml` only as a new file, so a pull request that renames the service inside it fails.
 
+For a name that ends in `-service`, also drop that ending from the topic names (`KAFKA_EVENTS_TOPIC` and `deploy/kafka/topics.yaml`): `my.events.v1`, see [Kafka of the platform](#kafka-of-the-platform).
+
 Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `values-prod.yaml`, and set `vilna.io/owner` and `vilna.io/cost-center` in `values.yaml`. `make validate-chart` takes the repository name from `SERVICE_REPOSITORY`, then `GITHUB_REPOSITORY`, then the remote `origin`.
 
 ## The workload
@@ -48,6 +50,50 @@ Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `valu
 With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_PROTOCOL` `ssl` or `sasl_ssl`). Set `OUTBOX_ENABLED` to `true` only together with `workers.outboxRelay.enabled`: nothing else publishes the stored events. For a broker with a private authority, put its certificate (public, never a key) into `vilna-service.config`, for example as `KAFKA_CA_PEM`, mount it with `vilna-service.configFiles` at `/srv/kafka/ca.crt` and set `KAFKA_TLS_CA_FILE` to that path: the library mounts it into the app, the chart into the workers.
 
 Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probes and the API documentation out of them. Add `kafka` or `flags` to `vilna-service.egress.classes` when you set `KAFKA_BOOTSTRAP_SERVERS` or `FEATURE_FLAGS_OFREP_URL`, and keep the tenant's catalog entry in step.
+
+## Local cluster
+
+`tilt up -f deploy/Tiltfile` builds the production image, runs the migration Job and then the service, on 8080 and 9090. It needs Tilt, Helm, Docker and a local cluster with the Argo Rollouts controller, the PriorityClass `vilna-test`, a PostgreSQL database and the Secret `<name>-env` with its `DATABASE_URL`. Tilt refuses a cluster that does not look local.
+
+The local platform of bootstrap-infrastructure (its targets `stack-up` and `stack-tilt`) builds and deploys a service itself, through Argo CD, once `local/services.yaml` and the tenancy catalog there list it. It also includes `deploy/Tiltfile`, which then does nothing.
+
+## Kafka of the platform
+
+Kafka is still off in test and prod. This section follows [pull request 902](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/902) of bootstrap-infrastructure, which is not merged yet; its docs/kafka.md wins when they differ. Do nothing of this before the platform turns Kafka on.
+
+| Subject | Rule |
+| --- | --- |
+| Brokers | `KAFKA_BOOTSTRAP_SERVERS` is `kafka.kafka-test.svc:9093` in test and `kafka.kafka.svc:9093` in prod |
+| Login | `KAFKA_SECURITY_PROTOCOL: sasl_ssl` and `KAFKA_SASL_MECHANISM: SCRAM-SHA-512`; the user (`KAFKA_SASL_USERNAME`) is the service name; the password (`KAFKA_SASL_PASSWORD`) comes from the Secret `<name>-env` |
+| Certificate | the authority of the platform, as the ConfigMap `kafka-ca` in the namespace. The library cannot mount that ConfigMap, so copy the certificate into `KAFKA_CA_PEM` as described above |
+| Topic names | `<context>.<stream>.v<major>`, then `.retry` or `.dlq`. The context is the service name without `-service`: `user-service` owns `user.events.v1`, not `user-service.events.v1`. Change `KAFKA_EVENTS_TOPIC` and the topics together |
+| Consumer group | begins with the service name; `redrive` uses `<group>.redrive`, which the same rule covers |
+| Ownership | an entry of the service in `platform/addons/kafka/files/grants.yaml` of bootstrap-infrastructure, by a pull request there. The topic of another service also needs a grant there |
+
+From version 0.9.0 of the library chart, `vilna-service.kafka` declares the topics, users and rights, and a Job of the platform applies them. The values that replace `deploy/kafka/topics.yaml` are then:
+
+```yaml
+vilna-service:
+  egress:
+    classes: [databases, kafka]
+  kafka:
+    enabled: true
+    topics:
+      - {name: rust-service-template.events.v1, partitions: 3, config: {retention.ms: '1209600000'}}
+      - {name: rust-service-template.events.v1.retry, partitions: 3, config: {retention.ms: '1209600000'}}
+      - {name: rust-service-template.events.v1.dlq, partitions: 3, config: {retention.ms: '2592000000'}}
+    users:
+      - {name: rust-service-template, producerByteRate: 10485760, consumerByteRate: 10485760}
+    acls:
+      - {user: rust-service-template, type: topic, name: rust-service-template., pattern: prefixed, operations: [Read, Write, Describe]}
+      - {user: rust-service-template, type: group, name: rust-service-template, pattern: prefixed, operations: [Read]}
+    sealedUsers:
+      platform: {rust-service-template: <output of kubeseal>}
+```
+
+These two rights are all that `serve`, `outbox-relay`, `consume` and `redrive` need. The brokers end a session after one hour; the client logs in again by itself.
+
+The template uses no Valkey. A service that needs it reads docs/valkey.md of the same pull request first: only TLS, a private authority (ConfigMap `valkey-ca`), an own key prefix, and an expiry on every key.
 
 ## Platform prerequisites
 
