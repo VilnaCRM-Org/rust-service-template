@@ -161,6 +161,26 @@ teardown() {
   assert_line "thing"
 }
 
+@test "a file of the service that a directory of the template moves aside is found" {
+  mkdir "${template}/thing"
+  echo 'template' >"${template}/thing/part"
+  commit_all "${template}"
+  echo 'service' >"${service}/thing"
+  commit_all "${service}"
+  run scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_output --partial "removed or renamed these files of the service"
+  assert_line "thing"
+}
+
+@test "an ignore list with a lone quote is refused" {
+  echo "docs/it's" >>"${service}/.templatesyncignore"
+  commit_all "${service}"
+  run scripts/check-template-sync.sh "${service}" "${template}"
+  assert_failure 1
+  assert_output --partial "look for a lone quote"
+}
+
 @test "an ignored path that changes is found" {
   # shellcheck disable=SC2016 # the fake git expands it
   fake_git 'case "$*" in *" reset "*" -- deploy"* | *" reset "*README.md*) exit 0 ;; esac'

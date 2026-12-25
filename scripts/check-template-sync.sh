@@ -89,6 +89,7 @@ ignore="${service}/.templatesyncignore"
 # The same reading of the list as handle_templatesyncignore of the action: xargs splits a line at its
 # blanks and takes off the quotes. One path per line.
 entries() { tr -d '\r' <"$1" | sed '/^[[:blank:]]*#/d;s/#.*//' | awk NF | xargs -r printf '%s\n'; }
+entries "${ignore}" >/dev/null || fail "the action cannot read .templatesyncignore of the service; look for a lone quote"
 
 missing=$(comm -23 <(entries "${template}/.templatesyncignore" | sort -u) \
   <(entries "${ignore}" | sort -u))
@@ -133,6 +134,9 @@ sync() {
 
   differ=$(git -C "${service}" diff --no-renames --name-only "${before}" HEAD -- "${ignored[@]}")
   [ -z "${differ}" ] || fail "$1 changed ignored paths:"$'\n'"${differ}"
+  # The sync deletes nothing, but git moves a file of the service aside for a directory of the template.
+  differ=$(git -C "${service}" diff --no-renames --name-only --diff-filter=D "${before}" HEAD)
+  [ -z "${differ}" ] || fail "$1 removed or renamed these files of the service:"$'\n'"${differ}"
   # The objects of the template came with the pull. A path that git could not merge, or merged with
   # conflict markers, differs from the template and shows up here too. The same content with another file
   # mode is no difference: git keeps the mode of the service.
@@ -176,7 +180,7 @@ absent=
 while IFS= read -r file; do
   [ -f "${service}/${file}" ] || absent+=$'\n'"${file}"
 done < <(entries "${template}/.templatesyncignore" | grep '^deploy/' |
-  (cd "${template}" && tr '\n' '\0' | xargs -0 git ls-files --))
+  (cd "${template}" && tr '\n' '\0' | xargs -0 git -c core.quotePath=false ls-files --))
 [ -z "${absent}" ] || fail "provision-service-files.sh did not create:${absent}"
 say "provision-service-files: $(wc -l <"${work}/provision.log" | tr -d ' ') files created"
 commit "${service}" 'provision the service-owned files'
