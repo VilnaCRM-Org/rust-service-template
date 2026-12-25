@@ -583,7 +583,7 @@ ci-delivery: ## Stage 6 of make ci: production image, image scan, Schemathesis, 
 ci-cli: ## Stage 7 of make ci: the Makefile tests
 	$(call STAGE_RECIPE,$(CI_CLI_TARGETS))
 
-.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files
+.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files check-template-sync
 
 validate-chart: ## Validate the deploy chart: library digest, lint, renders, schemas and unit tests
 	scripts/validate-chart.sh
@@ -597,5 +597,8 @@ check-base-images: ## Check that every base and compose image exists for amd64 a
 
 provision-service-files: ## Create missing service-owned deploy files from a template checkout (SRC=DIR)
 	scripts/provision-service-files.sh "$(SRC)"
+
+check-template-sync: ## Try the template sync on a copy of a service checkout (SERVICE_DIR=DIR)
+	scripts/check-template-sync.sh "$(SERVICE_DIR)"
 
 -include make/service.mk

@@ -36,6 +36,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `check-no-aws` | TOOL | network | yes (G32) | Fail when an AWS crate or a reference to the removed queue returns |
 | `check-crate-isolation` | TOOL | none | yes (G29) | Check that every crate builds alone, with each feature |
 | `check-requirements` | TOOL | none | yes (G6) | Check that the service configuration is valid |
+| `check-template-sync` | HOST | a service checkout (`SERVICE_DIR`) | no | Try the template sync on a copy of a service checkout (SERVICE_DIR=DIR) |
 | `check-security` | TOOL | network | yes (G7) | Check advisories, licences, bans and sources of the locked dependencies |
 | `check-security-offline` | TOOL | none | no (hook) | Check licences, bans and sources without network access |
 | `ci` | TOOL + HOST | as the targets it runs (all services) | the aggregate itself | Run every gate in order and print the success line |
@@ -269,6 +270,9 @@ These inputs are not Make variables, so they are not in the environment referenc
 | `ALLOW_PROTECTED_CONFIG_EDIT` | the assistant hook | set to `1` to allow an assistant edit of a protected configuration file |
 | `SERVICE_REPOSITORY` | `validate-chart` | the repository name of the service, when `GITHUB_REPOSITORY` and the remote `origin` do not give it |
 | `SRC` | `provision-service-files` | the template checkout to copy the missing service-owned files from |
+| `SERVICE_DIR` | `check-template-sync` | the checkout of the service whose first and second sync are tried; it is only read |
+| `ADD_IGNORES` | `check-template-sync` | set to `1` to add the missing `deploy/` lines to the ignore list of the copy and go on |
+| `KEEP_DIR` | `check-template-sync` | a new directory that keeps the copies of the template and the service for a look at the result |
 | `HELM_DOCKER_ARGS` | `validate-chart` | extra `docker run` arguments of the Helm containers, for a host behind a TLS-inspecting proxy |
 | `VILNA_SERVICE_CHART_DIR`, `KUBECONFORM_BIN` | `validate-chart` | a local library chart and kubeconform for a host that cannot pull them; the library digest is then not verified, and CI refuses the first |
 | `PLATFORM_ADMISSION_CHECKER` | `validate-chart` | path of `platform_chart_admission.py` of bootstrap-infrastructure, to run the platform's admission rules on every render |
