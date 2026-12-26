@@ -12,7 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use async_trait::async_trait;
 use krafka::ConsumerRecord;
 use krafka::consumer::{
-    AutoOffsetReset, Consumer, IsolationLevel, OffsetAndMetadata, TopicPartition,
+    AutoOffsetReset, Consumer, GroupProtocol, IsolationLevel, OffsetAndMetadata, TopicPartition,
 };
 use shared_domain::port::consumption::{DeadLetterSource, IncomingRecord, MessageSource};
 use shared_domain::port::messaging::MessagingError;
@@ -82,10 +82,13 @@ impl KrafkaSource {
         let timeout = self.connector.settings.request_timeout;
         let consumer = kafka
             .consumer(self.config.group.as_str())
+            // The default of the client picks KIP-848 on Kafka 4.0 and newer. The group keeps
+            // the classic protocol until a change of its own moves it.
+            .group_protocol(GroupProtocol::Classic)
             .auto_offset_reset(AutoOffsetReset::Earliest)
             .enable_auto_commit(false)
             .isolation_level(IsolationLevel::ReadCommitted)
-            .max_poll_records(i32::from(self.config.max_records))
+            .max_poll_records(usize::from(self.config.max_records))
             .max_decompressed_size(MAX_BATCH_BYTES)
             .max_poll_interval(MAX_POLL_INTERVAL)
             .metrics_push(false)
@@ -205,7 +208,7 @@ fn incoming(record: ConsumerRecord) -> IncomingRecord {
         headers: record
             .headers
             .into_iter()
-            .filter_map(|(name, value)| value.map(|value| (name, value.to_vec())))
+            .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value.to_vec())))
             .collect(),
         published_at: u64::try_from(record.timestamp)
             .ok()
