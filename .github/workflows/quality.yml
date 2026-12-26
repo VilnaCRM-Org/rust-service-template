@@ -203,7 +203,7 @@ jobs:
         with:
           persist-credentials: false
       # NFR40: a key of its own, saved on main. --all-targets --all-features also builds the dev-dependencies,
-      # which the service build of check-requirements, the saver of service-debug, does not produce.
+      # which the service build of check-requirements, the saver of service-checks, does not produce.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           cache-shared-key: query-metadata

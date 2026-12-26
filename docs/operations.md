@@ -428,7 +428,7 @@ rust-cache saves nothing when the restore was an exact hit (`Cache up-to-date.`)
 
 The jobs `crate-isolation` (`Crate isolation`) and `query-metadata` (`Persistence query metadata`) of `quality.yml` restored `check` and `service-debug` until pull request #2 and saved nothing. Their commands select other packages, features and targets than the savers of those keys, so they recompiled hundreds of third-party compile units on every run, a rerun of an unchanged commit included (see [the package selection](#what-a-restored-cache-cannot-cover-the-package-selection)). Each now saves a key of its own on `main`, and no other job restores it. The gate step writes its output to `target/crate-isolation.log` or `target/query-metadata.log` (with `set -o pipefail`, so the step keeps the status of the gate), and the step after it, which runs even when the gate failed, prints `Third-party crates compiled: <count>`: the `Compiling` and `Checking` lines without a path, after the colour codes are removed. rust-cache removes the files at the top of `target/` before it saves, so a restored entry never brings an old log back.
 
-Cost against the repository's cache quota of 10 GB: two more entries on `main`, one per key, so the workflows now use 14 Rust cache keys instead of 12. A new entry exists only after a push to `main` has saved it, so its size is to be measured after the merge of pull request #2. The neighbouring entries, as the toolchain step of the two jobs printed when it restored them: `check` `Cache Size: ~422 MB (442408998 B)` and `service-debug` `Cache Size: ~372 MB (390088549 B)` (jobs 131262929871 and 131262929917). If the two new entries are of the same order, they add about 0.8 GB; that is an estimate, not a measurement.
+Cost against the repository's cache quota of 10 GB: two more entries on `main`, one per key, so the workflows then used 14 Rust cache keys instead of 12. A new entry exists only after a push to `main` has saved it, so its size is to be measured after the merge of pull request #2. The neighbouring entries, as the toolchain step of the two jobs printed when it restored them: `check` `Cache Size: ~422 MB (442408998 B)` and `service-debug` `Cache Size: ~372 MB (390088549 B)` (jobs 131262929871 and 131262929917). If the two new entries are of the same order, they add about 0.8 GB; that is an estimate, not a measurement.
 
 ### Mutation testing builds in the checkout
 
@@ -485,7 +485,7 @@ On `e9eef29` the restore was an exact hit, so these are the counts that a rerun 
 
 The proof comes only from hosted logs. In the logs, `<hash>` stands for the two hashes of the key.
 
-On the first push to `main` after a key was renamed or added:
+On the first run on `main` (nightly or started by hand) after a key was renamed or added:
 
 - `Crate isolation`: toolchain step `No cache found.`. The step after `make check-crate-isolation` prints `Third-party crates compiled: <count>`, with a high count on this cold run. The post step of the toolchain action prints `... Saving cache ...` for `v0-rust-crate-isolation-Linux-x64-<hash>` and the size of the entry.
 - `Persistence query metadata`: the same lines for `v0-rust-query-metadata-Linux-x64-<hash>`, after `make validate-sqlx-metadata`.
@@ -493,7 +493,7 @@ On the first push to `main` after a key was renamed or added:
 - `Bats: tests`: `No cache found.` for `v0-rust-bats-tests-in-place-Linux-x64-<hash>`, the TAP line `# G15: <count> third-party crates compiled by cargo-mutants (MUTANTS_IN_PLACE=1)`, and `... Saving cache ...` at the end.
 - A saver job that fails or is cancelled still saves, unless its restore was an exact hit. The toolchain action passes its default `cache-on-failure: true` to rust-cache, so the post step of rust-cache also runs after a failure, a cancellation or the job timeout (`post-if: success() || env.CACHE_ON_FAILURE == 'true'`). A missed mutant leaves the entry complete, because cargo-mutants tests every mutant before it exits 2. A job that was cancelled or timed out, or whose baseline failed, saves only what it built until then, and an exact hit never refreshes that entry. So check that the first saver run after a rename got to the end. Its mutation step prints the cargo-mutants summary `<count> mutants tested in <time>: ...`, which comes only after the last mutant, and `Bats: tests` prints the TAP line of G15. `Crate isolation` and `Persistence query metadata` got to the end when their gate step passed. If any of these is missing, rename the key again.
 
-On a rerun of an unchanged pull-request commit, started after that push:
+On a rerun of an unchanged pull-request commit, started after that run:
 
 - `Crate isolation`: `Restored from cache key "v0-rust-crate-isolation-Linux-x64-<hash>" full match: true.` and `Third-party crates compiled: 0`.
 - `Persistence query metadata`: `Restored from cache key "v0-rust-query-metadata-Linux-x64-<hash>" full match: true.` and `Third-party crates compiled: 0`.

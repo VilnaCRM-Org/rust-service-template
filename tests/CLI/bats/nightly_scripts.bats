@@ -19,12 +19,19 @@ setup() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${CALLS}"
 case "$*" in
-  *'/runs?'*) [ "${RUNS_STATUS:-0}" -eq 0 ] || exit "${RUNS_STATUS}"; printf '%s\n' ${RUNS-} ;;
-  *'/jobs?'*) printf '%s\n' "${PASSED-}" ;;
-  'issue list'*) printf '%s\n' "${ISSUE-}" ;;
+  *'/runs?'*) [ "${RUNS_STATUS:-0}" -eq 0 ] || exit "${RUNS_STATUS}"; answer=${RUNS:-'{"workflow_runs":[]}'} ;;
+  *'/jobs?'*) answer=${JOBS-} ;;
+  'issue list'*) answer=${ISSUES:-[]} ;;
+  *) exit 0 ;;
 esac
+# The filter of the script runs for real.
+while [ "$1" != --jq ]; do shift; done
+jq -r "$2" <<<"${answer}"
 EOF
   chmod +x "${bin}/gh"
+  runs='{"workflow_runs":[{"id":7}]}'
+  passed="$(jobs_of success)"
+  issues='[{"number":3,"title":"Scheduled run failed: Weekly verification"},{"number":12,"title":"Scheduled run failed: Nightly verification"}]'
   export CALLS="${calls}" PATH="${bin}:${PATH}"
   export GITHUB_REPOSITORY=o/r GITHUB_SHA=abc GITHUB_EVENT_NAME=schedule
   export RUN_NAME='Nightly verification' RUN_CONCLUSION=failure RUN_URL=https://example.org/run/1
@@ -32,6 +39,12 @@ EOF
 
 teardown() {
   restore_planted
+}
+
+# The jobs of a run whose two suites ended with the given conclusion, under the names that scheduled.yml gives them.
+jobs_of() {
+  sed -nE '/^  (mutation-tests|bats):$/,/^    name: /s/^    name: (.*)$/\1/p' "${REPO_ROOT}/.github/workflows/scheduled.yml" |
+    jq -Rn --arg conclusion "$1" '{jobs: [inputs | {name: ., conclusion: $conclusion}]}'
 }
 
 plan() {
@@ -44,12 +57,12 @@ alert() {
 }
 
 @test "nightly-plan: a commit whose suites passed is not tested again" {
-  plan RUNS='7 8' PASSED=true
+  plan RUNS="${runs}" JOBS="${passed}"
   assert_output 'needed=false'
 }
 
 @test "nightly-plan: a green run without the suites, no run and an unreadable answer give needed=true" {
-  plan RUNS=7 PASSED=false
+  plan RUNS="${runs}" JOBS="$(jobs_of skipped)"
   assert_output 'needed=true'
   plan RUNS=
   assert_output 'needed=true'
@@ -58,17 +71,17 @@ alert() {
 }
 
 @test "nightly-plan: a run started by hand always runs the suites" {
-  plan GITHUB_EVENT_NAME=workflow_dispatch RUNS=7 PASSED=true
+  plan GITHUB_EVENT_NAME=workflow_dispatch RUNS="${runs}" JOBS="${passed}"
   assert_output 'needed=true'
 }
 
 @test "nightly-alert: a failure opens an issue, and the next one comments on it" {
-  alert ISSUE=
+  alert ISSUES='[]'
   assert_success
   run cat "${calls}"
   assert_output --partial 'issue create --title Scheduled run failed: Nightly verification'
   : >"${calls}"
-  alert ISSUE=12 RUN_CONCLUSION=cancelled
+  alert ISSUES="${issues}" RUN_CONCLUSION=cancelled
   assert_success
   run cat "${calls}"
   assert_output --partial 'issue comment 12 --body The run ended as cancelled'
@@ -76,12 +89,12 @@ alert() {
 }
 
 @test "nightly-alert: a success closes the open issue and does nothing without one" {
-  alert ISSUE=12 RUN_CONCLUSION=success
+  alert ISSUES="${issues}" RUN_CONCLUSION=success
   assert_success
   run cat "${calls}"
   assert_output --partial 'issue close 12'
   : >"${calls}"
-  alert ISSUE= RUN_CONCLUSION=success
+  alert ISSUES='[]' RUN_CONCLUSION=success
   assert_success
   run cat "${calls}"
   refute_output --regexp 'issue (create|close|comment)'

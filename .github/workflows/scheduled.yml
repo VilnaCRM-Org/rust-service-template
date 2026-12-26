@@ -1,7 +1,7 @@
 name: Scheduled verification
 
-# The nightly and the weekly run report failures separately (nightly-alert.yml reads this name).
-run-name: ${{ github.event.schedule == '0 20 * * *' && 'Nightly verification' || 'Weekly verification' }}
+# The nightly and the weekly run report failures separately (nightly-alert.yml reads this title).
+run-name: ${{ github.event.schedule == '0 20 * * *' && 'Nightly verification' || github.event.schedule && 'Weekly verification' || 'Manual verification' }}
 
 on:
   schedule:

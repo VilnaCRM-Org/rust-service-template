@@ -99,7 +99,7 @@ The jobs that are not required have a reason:
 - `native-image` is one architecture; its aggregator `multi-arch` fails when either fails.
 - `clippy-sarif-upload` and `codeql` publish findings to code scanning. They are not gates, and they are skipped where code scanning is not available (see [Code scanning](#code-scanning)).
 
-The workflows `release.yml`, `template-sync-app.yml`, `template-sync-pat.yml`, `scheduled.yml` and `nightly-alert.yml` do not run on pull requests, so they have no status check. `scheduled.yml` runs the mutation and Bats suites every night at 20:00 UTC when `main` changed since they last passed, and the clean clone, the security gates, code scanning and the development container every Monday. When a scheduled run on `main` fails, `nightly-alert.yml` opens one issue for it, or comments on the open one, and closes it after the next green run.
+The workflows `release.yml`, `template-sync-app.yml`, `template-sync-pat.yml`, `scheduled.yml` and `nightly-alert.yml` do not run on pull requests, so they have no status check. `scheduled.yml` runs the mutation and Bats suites every night at 20:00 UTC when `main` changed since they last passed, and the clean clone, the security gates, code scanning and the development container every Monday. When a scheduled run on `main` fails, `nightly-alert.yml` opens one issue for it, or comments on the open one, and closes it after the next green run. A run of `scheduled.yml` started by hand runs everything and touches no issue.
 
 ## Merging
 
@@ -146,8 +146,8 @@ Create these five labels. The workflows read the first three by name.
 
 | Label | Purpose |
 | --- | --- |
-| `approved-config-change` | a maintainer approves a change to protected configuration; without it the job `validate-configuration` fails |
-| `approved-breaking-change` | a maintainer approves a breaking change of the REST or GraphQL contract; without it the jobs `openapi-diff` and `graphql-diff` fail |
+| `approved-config-change` | a maintainer approves a change to protected configuration; without it the job `change-control` fails |
+| `approved-breaking-change` | a maintainer approves a breaking change of the REST or GraphQL contract; without it the job `change-control` fails |
 | `template_sync` | marks the pull requests opened by template sync and exempts them from the title check; the sync action creates it when it is missing |
 | `bug` | applied by the bug-report issue template |
 | `enhancement` | applied by the feature-request issue template |
