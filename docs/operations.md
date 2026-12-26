@@ -407,7 +407,7 @@ This is the hosted proof of FR118: in the container the toolchain targets work a
 
 ## Build caches in CI
 
-Every job that compiles Rust code or builds an image restores a cache that a run on `main` saved; pull requests restore and never save (NFR40). NFR40 names four exceptions, numbered as in open item 5 of the delivery document of the planning bundle: (1) the `surface` Bats group, which compiles inside the development container; (2) the weekly `devcontainer-build` job, which builds without a layer cache on purpose; (3) the weekly job `Clean bootstrap and make ci` (`clean-bootstrap-ci`) of `scheduled.yml`, which restores no cache because FR95 and NFR34 require its `make bootstrap` and `make ci` to start from a clean checkout with no restored cache; (4) for the rerun clause, on a rerun of a pull-request commit, the third-party crates that a mutation shard still compiles because its packages need them and the saver on `main` did not build them (see [the package selection](#what-a-restored-cache-cannot-cover-the-package-selection)). Images use the BuildKit layer cache of GitHub (`type=gha`, scopes `prod-image` and `dev-image`, written with `mode=max` on `main` only).
+Every job that compiles Rust code or builds an image restores a cache that a run on `main` saved; pull requests restore and never save (NFR40). Since the pull-request workflows no longer run on a push to `main`, their nightly run saves the caches: a changed lock file is cached the night after its merge. The run records further down are older and name the jobs and keys of their time. NFR40 names four exceptions, numbered as in open item 5 of the delivery document of the planning bundle: (1) the `surface` Bats group, which compiles inside the development container; (2) the weekly `devcontainer-build` job, which builds without a layer cache on purpose; (3) the weekly job `Clean bootstrap and make ci` (`clean-bootstrap-ci`) of `scheduled.yml`, which restores no cache because FR95 and NFR34 require its `make bootstrap` and `make ci` to start from a clean checkout with no restored cache; (4) for the rerun clause, on a rerun of a pull-request commit, the third-party crates that a mutation shard still compiles because its packages need them and the saver on `main` did not build them (see [the package selection](#what-a-restored-cache-cannot-cover-the-package-selection)). Images use the BuildKit layer cache of GitHub (`type=gha`, scopes `prod-image` and `dev-image`, written with `mode=max` on `main` only).
 
 ### Rust caches
 
@@ -417,25 +417,24 @@ rust-cache saves nothing when the restore was an exact hit (`Cache up-to-date.`)
 
 | Shared key | Saver (on `main`) | Other jobs that restore it |
 | --- | --- | --- |
-| `check` | `static-analysis` | `complexity`, `code-scanning` (scheduled) |
-| `service-debug` | `check-requirements` | `contract-snapshots`, `docs-check` |
+| `check` | `static-analysis` | `code-scanning` (scheduled) |
+| `service-checks` | `service-checks` | `repository-checks`, `change-control` |
 | `crate-isolation` | `crate-isolation` | none |
 | `query-metadata` | `query-metadata` | none |
-| `xtask` | `architecture` | `validate-configuration`, `architecture-model` |
 | `tests` | `tests` | none |
 | `e2e` | `e2e-tests` | none |
-| `mutation-in-place` | `mutation-shard` with index 1, in `tests.yml` and `scheduled.yml` | `mutation-plan`, the other shards |
+| `mutation-in-place` | `mutation-shard` with index 1, in `scheduled.yml` | `mutation-plan`, the other shards |
 | `bats-<group>`, for the group `tests` `bats-tests-in-place` | `bats-group`, one key per group | none |
 
 The jobs `crate-isolation` (`Crate isolation`) and `query-metadata` (`Persistence query metadata`) of `quality.yml` restored `check` and `service-debug` until pull request #2 and saved nothing. Their commands select other packages, features and targets than the savers of those keys, so they recompiled hundreds of third-party compile units on every run, a rerun of an unchanged commit included (see [the package selection](#what-a-restored-cache-cannot-cover-the-package-selection)). Each now saves a key of its own on `main`, and no other job restores it. The gate step writes its output to `target/crate-isolation.log` or `target/query-metadata.log` (with `set -o pipefail`, so the step keeps the status of the gate), and the step after it, which runs even when the gate failed, prints `Third-party crates compiled: <count>`: the `Compiling` and `Checking` lines without a path, after the colour codes are removed. rust-cache removes the files at the top of `target/` before it saves, so a restored entry never brings an old log back.
 
-Cost against the repository's cache quota of 10 GB: two more entries on `main`, one per key, so the workflows now use 14 Rust cache keys instead of 12. A new entry exists only after a push to `main` has saved it, so its size is to be measured after the merge of pull request #2. The neighbouring entries, as the toolchain step of the two jobs printed when it restored them: `check` `Cache Size: ~422 MB (442408998 B)` and `service-debug` `Cache Size: ~372 MB (390088549 B)` (jobs 131262929871 and 131262929917). If the two new entries are of the same order, they add about 0.8 GB; that is an estimate, not a measurement.
+Cost against the repository's cache quota of 10 GB: two more entries on `main`, one per key, so the workflows then used 14 Rust cache keys instead of 12. A new entry exists only after a push to `main` has saved it, so its size is to be measured after the merge of pull request #2. The neighbouring entries, as the toolchain step of the two jobs printed when it restored them: `check` `Cache Size: ~422 MB (442408998 B)` and `service-debug` `Cache Size: ~372 MB (390088549 B)` (jobs 131262929871 and 131262929917). If the two new entries are of the same order, they add about 0.8 GB; that is an estimate, not a measurement.
 
 ### Mutation testing builds in the checkout
 
 By default cargo-mutants copies the source tree to a scratch directory in the system temporary directory, without `target/` (its option `copy_target` is off by default), and builds there. The restored cache then cannot help: the hosted rerun of an unchanged commit compiled 321 third-party crates in `Mutation shard 0/1`, and the entry it restored, saved by a run on `main` that had also built in a scratch copy, held no dependency build output.
 
-The CI jobs therefore set `MUTANTS_IN_PLACE: '1'`: the `mutation-shard` jobs of `tests.yml` and `scheduled.yml`, and the `bats-group` job of `tests.yml`. There, the Bats file `make_tests.bats` passes the value on to its G15 test, because every Bats test unsets the Make variables of the caller. Exactly the value `1` adds `--in-place` to the command of `mutation-tests` and `mutation-tests-diff`, and any other value adds nothing. It is not an argument hook: no other flag can reach cargo-mutants this way, and `make_tests.bats` checks this. cargo-mutants then builds in the checkout and reuses the `target/` that the cache restored. The timeouts do not change, because cargo-mutants derives the test timeout from the baseline test time and sets no build timeout here.
+The CI jobs therefore set `MUTANTS_IN_PLACE: '1'`: the `mutation-shard` and `bats-group` jobs of `scheduled.yml`. There, the Bats file `make_tests.bats` passes the value on to its G15 test, because every Bats test unsets the Make variables of the caller. Exactly the value `1` adds `--in-place` to the command of `mutation-tests` and `mutation-tests-diff`, and any other value adds nothing. It is not an argument hook: no other flag can reach cargo-mutants this way, and `make_tests.bats` checks this. cargo-mutants then builds in the checkout and reuses the `target/` that the cache restored. The timeouts do not change, because cargo-mutants derives the test timeout from the baseline test time and sets no build timeout here.
 
 Keep the switch unset locally. In place, cargo-mutants writes each mutant into the source file and writes the original text back after the mutant, also when the build tool fails. The tree is the same at the end, but it is rewritten while the run lasts, and a run killed in between leaves a mutant behind. A property test that a mutant makes fail can also leave a `proptest-regressions/` file next to its source. A scratch copy collects the same file, which every mutant of the run then reads, so the outcomes do not depend on the mode. In place, the file stays in the working tree; the hosted checkout is discarded after the job.
 
@@ -486,7 +485,7 @@ On `e9eef29` the restore was an exact hit, so these are the counts that a rerun 
 
 The proof comes only from hosted logs. In the logs, `<hash>` stands for the two hashes of the key.
 
-On the first push to `main` after a key was renamed or added:
+On the first run on `main` (nightly or started by hand) after a key was renamed or added:
 
 - `Crate isolation`: toolchain step `No cache found.`. The step after `make check-crate-isolation` prints `Third-party crates compiled: <count>`, with a high count on this cold run. The post step of the toolchain action prints `... Saving cache ...` for `v0-rust-crate-isolation-Linux-x64-<hash>` and the size of the entry.
 - `Persistence query metadata`: the same lines for `v0-rust-query-metadata-Linux-x64-<hash>`, after `make validate-sqlx-metadata`.
@@ -494,14 +493,14 @@ On the first push to `main` after a key was renamed or added:
 - `Bats: tests`: `No cache found.` for `v0-rust-bats-tests-in-place-Linux-x64-<hash>`, the TAP line `# G15: <count> third-party crates compiled by cargo-mutants (MUTANTS_IN_PLACE=1)`, and `... Saving cache ...` at the end.
 - A saver job that fails or is cancelled still saves, unless its restore was an exact hit. The toolchain action passes its default `cache-on-failure: true` to rust-cache, so the post step of rust-cache also runs after a failure, a cancellation or the job timeout (`post-if: success() || env.CACHE_ON_FAILURE == 'true'`). A missed mutant leaves the entry complete, because cargo-mutants tests every mutant before it exits 2. A job that was cancelled or timed out, or whose baseline failed, saves only what it built until then, and an exact hit never refreshes that entry. So check that the first saver run after a rename got to the end. Its mutation step prints the cargo-mutants summary `<count> mutants tested in <time>: ...`, which comes only after the last mutant, and `Bats: tests` prints the TAP line of G15. `Crate isolation` and `Persistence query metadata` got to the end when their gate step passed. If any of these is missing, rename the key again.
 
-On a rerun of an unchanged pull-request commit, started after that push:
+On a rerun of an unchanged pull-request commit, started after that run (for the mutation and Bats lines: on a second run of `scheduled.yml` on `main`, started by hand):
 
 - `Crate isolation`: `Restored from cache key "v0-rust-crate-isolation-Linux-x64-<hash>" full match: true.` and `Third-party crates compiled: 0`.
 - `Persistence query metadata`: `Restored from cache key "v0-rust-query-metadata-Linux-x64-<hash>" full match: true.` and `Third-party crates compiled: 0`.
 - `Mutation plan` and every `Mutation shard k/n`: `Restored from cache key "v0-rust-mutation-in-place-Linux-x64-<hash>" full match: true.`. Each shard prints `Third-party crates compiled by cargo-mutants in this shard: 0` when its packages are among the saver's selections. Otherwise it prints the count of the table above for its selection, the same on the first attempt and on the rerun, because pull-request runs save nothing.
 - `Bats: tests`: `Restored from cache key "v0-rust-bats-tests-in-place-Linux-x64-<hash>" full match: true.` and `# G15: 0 third-party crates compiled by cargo-mutants (MUTANTS_IN_PLACE=1)`. The G15 selection is the same on every run.
 
-Some of this can be proven on the pull request that introduces the switch, before it is merged:
+Some of this could be proven on the pull request that introduced the switch, before it was merged, because pull requests ran both suites then. Today, start `scheduled.yml` by hand on the branch instead:
 
 - The mutation shards run in place: the command ends in `--in-place`, `debug.log` has no `Copied source tree` line, and the paths of `log/baseline.log` lie in the checkout.
 - The outcome counts match the earlier run of the same diff.

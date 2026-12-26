@@ -157,4 +157,4 @@ make validate-chart
 make validate-delivery-contract
 ```
 
-`validate-chart` checks the chart name, that no secret is in a values file, that the chart is thin, the digest of the pulled library, lint, two identical renders per environment, the schemas and the unit tests. The job `deploy-chart` also checks each render against the admission rules of the platform, from a pinned commit of bootstrap-infrastructure; locally, set `PLATFORM_ADMISSION_CHECKER` to the path of its admission script.
+`validate-chart` checks the chart name, that no secret is in a values file, that the chart is thin, the digest of the pulled library, lint, two identical renders per environment, the schemas and the unit tests. The job `repository-checks` also checks each render against the admission rules of the platform, from a pinned commit of bootstrap-infrastructure; locally, set `PLATFORM_ADMISSION_CHECKER` to the path of its admission script.
