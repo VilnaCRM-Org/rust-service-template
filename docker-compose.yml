@@ -14,18 +14,11 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-      localstack:
-        condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-prod}
       APP_PORT: '8081'
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://${DB_USER:-app}:${DB_PASSWORD:-local-dev-only}@database:5432/${DB_NAME:-app}
-      AWS_REGION: ${AWS_REGION:-us-east-1}
-      # Literal emulator placeholders: credentials of the host shell never reach a local container.
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_ENDPOINT_URL_SQS: http://localstack:4566
     ports:
       - '${APP_PORT:-8081}:8081'
     healthcheck:
@@ -52,7 +45,7 @@ services:
 
   database:
     # The one image without a digest: its tag is DB_VERSION, and a digest would override the tag.
-    image: postgres:${DB_VERSION:-16}-alpine
+    image: postgres:${DB_VERSION:-19}-alpine
     environment:
       POSTGRES_DB: ${DB_NAME:-app}
       POSTGRES_USER: ${DB_USER:-app}
@@ -74,24 +67,53 @@ services:
       start_interval: 1s
     restart: unless-stopped
 
-  localstack:
-    image: localstack/localstack:3.4.0@sha256:54fcf172f6ff70909e1e26652c3bb4587282890aff0d02c20aa7695469476ac0
+  # Broker and controller in one KRaft node, for development and tests only. PLAINTEXT serves the
+  # compose network and HOST the host; SECURE and DOCKER are the SASL over TLS listeners of the
+  # integration tests (host and compose network). The certificates are made at every start.
+  kafka:
+    image: apache/kafka:4.3.1@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+    entrypoint: ['/bin/sh', '/scripts/kafka-broker.sh']
     environment:
-      SERVICES: sqs
-      DEBUG: '0'
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:9095,SECURE://:9096,DOCKER://:9097
+      KAFKA_ADVERTISED_LISTENERS: >-
+        PLAINTEXT://kafka:9092,HOST://localhost:${KAFKA_PORT:-9095},SECURE://localhost:${KAFKA_TLS_PORT:-9096},DOCKER://kafka:9097
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT,SECURE:SASL_SSL,DOCKER:SASL_SSL
+      KAFKA_SASL_ENABLED_MECHANISMS: SCRAM-SHA-512
+      KAFKA_LISTENER_NAME_SECURE_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_LISTENER_NAME_DOCKER_SCRAM___SHA___512_SASL_JAAS_CONFIG: org.apache.kafka.common.security.scram.ScramLoginModule required;
+      KAFKA_SSL_KEYSTORE_TYPE: PEM
+      KAFKA_SSL_KEYSTORE_LOCATION: /etc/kafka/secrets/server.pem
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_EVENTS_TOPIC: ${KAFKA_EVENTS_TOPIC:-service.events.v1}
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-app}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-local-dev-only}
     ports:
-      - '127.0.0.1:${LOCALSTACK_PORT:-4566}:4566'
+      - '127.0.0.1:${KAFKA_PORT:-9095}:9095'
+      - '127.0.0.1:${KAFKA_TLS_PORT:-9096}:9096'
     volumes:
-      - localstack_data:/var/lib/localstack
+      - ./scripts/kafka-broker.sh:/scripts/kafka-broker.sh:ro
+      - kafka_data:/var/lib/kafka/data
+      - kafka_certs:/etc/kafka/secrets
     healthcheck:
-      # Also warms SQS.
-      test: ['CMD-SHELL', 'awslocal sqs list-queues > /dev/null']
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 10s
+      test: ['CMD', 'test', '-f', '/tmp/ready']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+      start_interval: 1s
     restart: unless-stopped
 
 volumes:
   db_data:
-  localstack_data:
+  kafka_data:
+  kafka_certs:

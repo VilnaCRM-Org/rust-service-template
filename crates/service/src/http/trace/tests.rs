@@ -155,6 +155,8 @@ async fn logs_one_access_line_for_a_matched_route() {
     assert_eq!(value(&entry.span_fields, "http.route"), "/items/{id}");
     assert_eq!(value(&entry.span_fields, "url.path"), "/items/7");
     assert_eq!(value(&entry.span_fields, "request_id"), "req-1");
+    assert_eq!(value(&entry.span_fields, "trace_id").len(), 32);
+    assert_eq!(value(&entry.span_fields, "span_id").len(), 16);
 }
 
 #[tokio::test]

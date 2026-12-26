@@ -8,9 +8,9 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 
 - **TOOL** targets run cargo, `sqlx`, `xtask`, the `service` binary, `taplo`, `typos` or `zizmor`. They run natively in the current environment by default. With `RUN_IN_CONTAINER=1` (or `true`) they run as `docker compose exec` in the development container, so no toolchain is needed on the host; the environment must be up (`make start`). The opt-in is ignored, and the command runs natively, when `CI` is non-empty or when `IN_DEV_CONTAINER=1` (set in the `app` container, so also in a `make sh` shell).
 - **HOST** targets drive Docker themselves (lifecycle, image-based tools, load tests, Bats) or are plain host commands. They always run where Make runs and print nothing special in container mode. A HOST target that calls the container engine exits with status 2 and `This target needs a reachable container engine (docker).` when `docker info` fails.
-- **Needs** names the compose services that must be healthy: `database` is PostgreSQL, `localstack` is the SQS emulator, `app` is the development container. Targets that need services start them through their prerequisites (`ensure-deps`, `ensure-database`, `setup-test-db`) with `docker compose up --no-recreate`, so a service that already runs is never stopped or altered. "The isolated environment" means the target starts and removes the production-image environment of the load tests itself.
+- **Needs** names the compose services that must be healthy: `database` is PostgreSQL, `kafka` is the local broker (the test targets need it: they reach it through `setup-test-kafka`), `app` is the development container. Targets that need services start them through their prerequisites (`ensure-deps`, `ensure-database`, `setup-test-db`) with `docker compose up --no-recreate`, so a service that already runs is never stopped or altered. "The isolated environment" means the target starts and removes the production-image environment of the load tests itself.
 - **The test database.** The targets that use it (`setup-test-db`, `validate-sqlx-metadata`, `integration-tests`, `e2e-tests`, the coverage and mutation targets, `sqlx-prepare`) run behind `scripts/with-env.sh .env .env.test --` with `DATABASE_URL` removed first, so they always use the database `<DB_NAME>_test` of `.env.test`, even when the shell exports a `DATABASE_URL` for the development database (a habit of `sqlx-cli` users). Every other variable of the caller still wins over the two files; set `DB_PORT` or `DB_NAME` to move the test database. `scripts/setup-test-db.sh` itself refuses, with status 2, a database whose name does not end in `_test`, because it drops the database it is given.
-- **In `make ci`** says whether the aggregate runs the target; the gate in brackets is the gate it passes (G1 to G31).
+- **In `make ci`** says whether the aggregate runs the target; the gate in brackets is the gate it passes (G1 to G36).
 
 ## All targets
 
@@ -20,7 +20,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `all-tests` | TOOL | none | no | Run unit, integration and end-to-end tests |
 | `architecture` | TOOL | none | yes (G4) | Check layer and bounded-context boundaries |
 | `average-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the average profile |
-| `aws-load-tests` | HOST | AWS credentials in the environment, or localstack in local mode | no | Run the load tests on a temporary AWS instance |
+| `aws-load-tests` | HOST | AWS credentials in the environment (legacy) | no | Run the load tests on a temporary AWS instance |
 | `aws-load-tests-cleanup` | HOST | none | no | Remove everything aws-load-tests created |
 | `bats` | HOST | Docker | yes (G16) | Run the Makefile tests |
 | `bmalph-claude` | HOST | none | no | Install and verify bmalph for Claude Code |
@@ -31,9 +31,12 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `bootstrap` | HOST | all services | no | Prepare a fresh clone: check, install tools, hooks, build, start, migrate |
 | `build` | HOST | none | no | Rebuild the development images from scratch |
 | `build-prod-image` | HOST | none | yes | Build the production image |
+| `check-base-images` | HOST | Docker, network | yes (G35) | Check that every base and compose image exists for amd64 and arm64 |
 | `check-commit-message` | HOST | none | no | Check the commit message in COMMIT_MSG_FILE or the title in COMMIT_TITLE |
+| `check-no-aws` | TOOL | network | yes (G32) | Fail when an AWS crate or a reference to the removed queue returns |
 | `check-crate-isolation` | TOOL | none | yes (G29) | Check that every crate builds alone, with each feature |
 | `check-requirements` | TOOL | none | yes (G6) | Check that the service configuration is valid |
+| `check-template-sync` | HOST | a service checkout (`SERVICE_DIR`) | no | Try the template sync on a copy of a service checkout (SERVICE_DIR=DIR) |
 | `check-security` | TOOL | network | yes (G7) | Check advisories, licences, bans and sources of the locked dependencies |
 | `check-security-offline` | TOOL | none | no (hook) | Check licences, bans and sources without network access |
 | `ci` | TOOL + HOST | as the targets it runs (all services) | the aggregate itself | Run every gate in order and print the success line |
@@ -48,16 +51,16 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `ci-tests` | TOOL + HOST | as the targets it runs | yes | Stage 3 of make ci: test database, query metadata, coverage, doc tests, end-to-end tests |
 | `clean` | HOST | none | no | Alias of purge |
 | `complexity` | TOOL | none | yes (G3) | Check the complexity limits of production code |
-| `coverage-html` | TOOL | database and localstack, test database | no | Write the HTML coverage report to target/coverage/html |
-| `coverage-xml` | TOOL | database and localstack, test database | no | Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor |
+| `coverage-html` | TOOL | database, kafka, test database | no | Write the HTML coverage report to target/coverage/html |
+| `coverage-xml` | TOOL | database, kafka, test database | no | Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor |
 | `create-migration` | TOOL | none | no | Create a reversible migration pair: name=\<snake_case_description> |
 | `doc-tests` | TOOL | none | yes (G11) | Run the documentation tests |
 | `docs-check` | TOOL + HOST | none | yes (G26) | Check that commands, paths and lists cited in the documentation exist |
 | `doctor` | HOST | none | yes, first step | Check host prerequisites and pinned tool versions |
 | `down` | HOST | none | no | Remove the development containers and network (volumes are kept) |
-| `e2e-tests` | TOOL | database and localstack, test database | yes (G13) | Run the Gherkin end-to-end tests |
+| `e2e-tests` | TOOL | database, kafka, test database | yes (G13) | Run the Gherkin end-to-end tests |
 | `ensure-database` | HOST | none | via prerequisites | Start PostgreSQL unless this shell is the development container |
-| `ensure-deps` | HOST | none | via prerequisites | Start PostgreSQL and LocalStack unless this shell is the development container |
+| `ensure-deps` | HOST | none | via prerequisites | Start the backing services unless this shell is the development container |
 | `execute-load-tests-script` | HOST | the isolated environment (the target starts and removes it) | no | Run one load scenario, all four profiles unless switched off: scenario=\<name> runSmoke=false runAverage=false runStress=false runSpike=false |
 | `format` | TOOL | none | no | Format the Rust code |
 | `format-check` | TOOL | none | yes (G1) | Check the Rust formatting (changes nothing) |
@@ -69,7 +72,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `image-scan` | HOST | network | yes (G10) | Scan the production image for HIGH and CRITICAL vulnerabilities |
 | `install` | HOST | none | no | Install the pinned tools and Bats on this machine and fetch dependencies from the lock file |
 | `install-hooks` | HOST | none | no | Activate the git hooks of .githooks |
-| `integration-tests` | TOOL | database and localstack, test database | via coverage (G12) | Run the integration tests against PostgreSQL and LocalStack |
+| `integration-tests` | TOOL | database, kafka, test database | via coverage (G12) | Run the integration tests against PostgreSQL and Kafka |
 | `lint-actions` | HOST + TOOL | none | via `lint-repo` | Lint the workflows (syntax and security) |
 | `lint-code` | TOOL | none | via `static-analysis` | Lint production code, then all targets with tests relaxed |
 | `lint-docker` | HOST | none | via `lint-repo` | Lint the Dockerfile |
@@ -86,19 +89,22 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `logs` | HOST | none | no | Follow all logs |
 | `migrate` | TOOL | database | no | Apply all pending migrations to the development database |
 | `migrate-rollback` | TOOL | database | no | Revert the most recently applied migration |
-| `mutation-tests` | TOOL | database and localstack, test database | no (main, schedule) | Run mutation testing over all production code (fails on a surviving or timed-out mutant) |
-| `mutation-tests-diff` | TOOL | database and localstack, test database | yes (G15) | Run mutation testing over the code changed against base_ref |
+| `mutation-tests` | TOOL | database, kafka, test database | no (main, schedule) | Run mutation testing over all production code (fails on a surviving or timed-out mutant) |
+| `mutation-tests-diff` | TOOL | database, kafka, test database | yes (G15) | Run mutation testing over the code changed against base_ref |
 | `new-context` | TOOL | none | no | Create a bounded context: group=\<group> context=\<context> |
 | `new-logs` | HOST | none | no | Follow only new log lines |
 | `openapi-diff` | HOST | none | yes (G19) | Fail on a breaking OpenAPI change against base_ref |
 | `pre-commit` | TOOL | none | no | Fast gates run by the pre-commit hook |
 | `pre-push` | TOOL | none | no | Gates run by the pre-push hook |
+| `provision-service-files` | HOST | a template checkout (`SRC`) | no | Create missing service-owned deploy files from a template checkout (SRC=DIR) |
 | `purge` | HOST | none | no | Remove generated reports and load-test results |
 | `schemathesis-validate` | HOST | the isolated environment (the target starts and removes it) | yes (G21) | Test the production image against the OpenAPI snapshot with Schemathesis |
 | `secrets-scan` | HOST | none | yes (G9) | Scan the history and the working files for secrets |
 | `setup-load-test-db` | HOST | the isolated environment already running (the target neither starts nor removes it) | via the wrapper | Drop, create and migrate the database of the isolated load-test environment |
 | `setup-test-db` | TOOL | database | yes | Drop, create and migrate the test database |
+| `setup-test-kafka` | HOST | database, kafka | via the test targets | Copy the certificate authorities of the test broker to `target/kafka-tls` |
 | `sh` | HOST | app | no | Open a shell in the development container |
+| `smoke-image` | HOST | none | yes (G36) | Start the image IMAGE hardened next to a throw-away database and check its probes |
 | `smoke-load-tests` | HOST | the isolated environment (the target starts and removes it) | yes (G22) | Run every load scenario with the smoke profile |
 | `spike-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the spike profile |
 | `sqlx-prepare` | TOOL | database, test database | no | Regenerate the offline query metadata in .sqlx from the freshly migrated test database |
@@ -110,15 +116,17 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `stop` | HOST | none | no | Stop the development environment |
 | `stress-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the stress profile |
 | `test` | TOOL | none | no | Alias of all-tests |
-| `tests-with-coverage` | TOOL | database and localstack, test database | yes (G11, G12, G14) | Run the unit and integration tests with coverage and enforce 100% lines and functions |
+| `tests-with-coverage` | TOOL | database, kafka, test database | yes (G11, G12, G14) | Run the unit and integration tests with coverage and enforce 100% lines and functions |
 | `unit-tests` | TOOL | none | via coverage and `doc-tests` (G11) | Run the unit tests and the documentation tests |
 | `unused-dependencies` | TOOL | none | yes (G8) | Fail on unused or misplaced dependencies |
 | `unused-dependencies-fix` | TOOL | none | no | Remove unused dependencies from the manifests |
 | `up` | HOST | none | no | Alias of start |
 | `update` | TOOL | none | no | Update Cargo.lock within the version requirements of the manifests |
 | `validate-architecture-model` | TOOL + HOST | none | yes (G27) | Validate workspace.dsl, its three views, its components and a relationship for every dependency between them |
+| `validate-chart` | HOST | Docker, network | yes (G34) | Validate the deploy chart: library digest, lint, renders, schemas and unit tests |
 | `validate-configuration` | TOOL | none | yes (G25) | Check protected configuration files and required directories against base_ref |
 | `validate-contract-snapshots` | TOOL + HOST | none | yes (G17) | Fail when a committed contract snapshot differs from the generated one |
+| `validate-delivery-contract` | HOST | none | yes (G33) | Check that releases stay published, signed and judged by the canary |
 | `validate-invariants` | HOST | none | yes (G31) | Check the repository invariants: pins, versions, gate set, repository name, licence, suppressions, execution switch |
 | `validate-manifest` | TOOL | none | yes (G5) | Check that Cargo.lock matches the manifests |
 | `validate-openapi-spec` | HOST | none | yes (G18) | Lint the OpenAPI snapshot with Spectral |
@@ -167,7 +175,7 @@ All 68 targets of the PHP template are accounted for. "Kept" means the same name
 | `ci-deptrac` | merged into `ci-static-analysis` | |
 | `ci-tests-and-openapi` | split into `ci-tests` and `ci-contracts` | |
 
-New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `ci-list`, `ci-delivery` and `ci-cli`.
+New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `smoke-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `check-no-aws`, `validate-delivery-contract`, `validate-chart`, `check-base-images`, `ci-list`, `ci-delivery` and `ci-cli`.
 
 Removed since the first version because no requirement asks for them: `run` (it ran cargo on the host outside the execution switch; `cargo run -p service -- serve` works without a wrapper) and `migrate-status`.
 
@@ -222,12 +230,17 @@ A gate target has its negative test in the Bats suite and no second passing run 
 | G29 | `check-crate-isolation` | stage 2 | `make_quality_gates.bats` (a function that breaks the build of one crate alone) |
 | G30 | `validate-sqlx-metadata` | stage 3 | `make_tests.bats` (one file of `.sqlx/` removed; a file of `.sqlx/` that no query generates, which `scripts/check-sqlx-metadata.sh` turns from a warning of `sqlx-cli` into a failure) |
 | G31 | `validate-invariants` | stage 1 | `make_repository.bats` and `check_invariants.bats` (one test per rule) |
+| G32 | `check-no-aws` | stage 1 | `check_no_aws.bats` (one fixture per removed name, a prefixed AWS crate in the metadata; `aws-lc-rs` passes) |
+| G33 | `validate-delivery-contract` | stage 1 | `make_delivery_contract.bats` (one test per broken rule) |
+| G34 | `validate-chart` | stage 2 | `make_deploy_chart.bats` (a wrong chart name, a secret in a values file, a forbidden kind, a wrong library digest) |
+| G35 | `check-base-images` | stage 6 | `make_base_images.bats` (a single-platform image) |
+| G36 | `smoke-image` | stage 6 | `make_delivery.bats` (an image that runs as root) |
 
 ## Targets without a Bats test
 
 The suite tests the targets that are not gates and the surface behaviour; the passing run of a gate is not repeated (see above). These targets have no Bats test, each with its reason. A test of `make_execution_mode.bats` fails when a target of `make help` is neither invoked by a Bats test nor named in the gate table above or in this section.
 
-- `aws-load-tests` without local mode and `aws-load-tests-cleanup` against AWS: no credentials in CI. The LocalStack dry run is tested.
+- `aws-load-tests` and `aws-load-tests-cleanup`: the legacy runner needs cloud credentials, which CI has not, and the template ships no emulator for it.
 - `average-load-tests`, `stress-load-tests`, `spike-load-tests` and `load-tests`: minutes of load. The shared runner path is tested through `smoke-load-tests` and `execute-load-tests-script`.
 - `mutation-tests`: up to an hour. It is the mutation command without the diff, and the same command line is tested through `mutation-tests-diff`.
 - `coverage-xml` and `coverage-html`: a second and a third instrumented run of the suites. Their report commands are part of the tested `tests-with-coverage` sequence or differ from it in the output format only.
@@ -241,7 +254,7 @@ The suite tests the targets that are not gates and the surface behaviour; the pa
 The aliases and helper targets have no test of their own either; the target they point at, or the target that calls them, carries the test:
 
 - Aliases: `up` (alias of `start`), `clean` (alias of `purge`), `test` (alias of `all-tests`), `all` and `ci-sequential` (aliases of `ci`). The five are PHP target names of FR62, so the test "FR62: the 42 PHP target names are targets of make help" of `make_general.bats` checks that they exist: it fails and prints every name of FR62 that is no longer a target of `make help`.
-- Helper targets: `ensure-deps` and `ensure-database` (prerequisites of the tested targets that need services), `setup-load-test-db` (called by the isolated-environment wrapper), `check-security-offline` (a prerequisite of `pre-commit`; the offline subset of the tested `check-security`), `bmalph-claude` and `bmalph-codex` (call `bmalph-install` with a fixed platform), the stage targets `ci-preflight`, `ci-static-analysis`, `ci-tests`, `ci-contracts`, `ci-mutation`, `ci-delivery` and `ci-cli` (each recipe is generated from its `CI_*_TARGETS` variable, one line per gate, so a failing gate stops its stage; a Bats test checks that a dry run of `make ci` runs exactly the sequence that `make ci-list` prints), `static-analysis-sarif` (writes the lint findings in a publication format; the gate is `static-analysis`), `lint-code` and `lint-rustdoc` (the two halves of `static-analysis`), `all-tests`, `unit-tests` and `integration-tests` (compositions of the suites that the gates G11 to G13 run), `install` (downloads tools; run by `bootstrap`), `pre-push` (runs `unit-tests`) and `sh` (opens an interactive shell).
+- Helper targets: `ensure-deps`, `ensure-database` and `setup-test-kafka` (prerequisites of the tested targets that need services), `setup-load-test-db` (called by the isolated-environment wrapper), `check-security-offline` (a prerequisite of `pre-commit`; the offline subset of the tested `check-security`), `bmalph-claude` and `bmalph-codex` (call `bmalph-install` with a fixed platform), the stage targets `ci-preflight`, `ci-static-analysis`, `ci-tests`, `ci-contracts`, `ci-mutation`, `ci-delivery` and `ci-cli` (each recipe is generated from its `CI_*_TARGETS` variable, one line per gate, so a failing gate stops its stage; a Bats test checks that a dry run of `make ci` runs exactly the sequence that `make ci-list` prints), `static-analysis-sarif` (writes the lint findings in a publication format; the gate is `static-analysis`), `lint-code` and `lint-rustdoc` (the two halves of `static-analysis`), `all-tests`, `unit-tests` and `integration-tests` (compositions of the suites that the gates G11 to G13 run), `install` (downloads tools; run by `bootstrap`), `pre-push` (runs `unit-tests`) and `sh` (opens an interactive shell).
 
 ## Inputs that only a script reads
 
@@ -255,6 +268,14 @@ These inputs are not Make variables, so they are not in the environment referenc
 | `MAKE_COMMAND` | `doctor` | the GNU Make that runs the Makefile, set by the `doctor` and `bootstrap` recipes; without it the doctor checks the `make` on `PATH` (on macOS, with Homebrew, run `gmake` or put its `gnubin` directory first on `PATH`) |
 | `MAKE` | the git hooks | the make the hooks run; without it they use `gmake` when it exists, else `make` |
 | `ALLOW_PROTECTED_CONFIG_EDIT` | the assistant hook | set to `1` to allow an assistant edit of a protected configuration file |
+| `SERVICE_REPOSITORY` | `validate-chart` | the repository name of the service, when `GITHUB_REPOSITORY` and the remote `origin` do not give it |
+| `SRC` | `provision-service-files` | the template checkout to copy the missing service-owned files from |
+| `SERVICE_DIR` | `check-template-sync` | the checkout of the service whose first and second sync are tried; it is only read |
+| `ADD_IGNORES` | `check-template-sync` | set to `1` to add the missing `deploy/` lines to the ignore list of the copy and go on |
+| `KEEP_DIR` | `check-template-sync` | a new directory that keeps the copies of the template and the service for a look at the result |
+| `HELM_DOCKER_ARGS` | `validate-chart` | extra `docker run` arguments of the Helm containers, for a host behind a TLS-inspecting proxy |
+| `VILNA_SERVICE_CHART_DIR`, `KUBECONFORM_BIN` | `validate-chart` | a local library chart and kubeconform for a host that cannot pull them; the library digest is then not verified, and CI refuses the first |
+| `PLATFORM_ADMISSION_CHECKER` | `validate-chart` | path of `platform_chart_admission.py` of bootstrap-infrastructure, to run the platform's admission rules on every render |
 
 ## Service targets
 

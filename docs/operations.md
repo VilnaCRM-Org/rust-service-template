@@ -4,15 +4,24 @@ Runbooks for operating the service and for maintaining the repository that hosts
 
 ## Contents
 
+- [Releases on the platform](#releases-on-the-platform)
 - [Migrations and rollback](#migrations-and-rollback)
+- [Image contract](#image-contract)
+- [Database](#database)
 - [Health-probe runbook](#health-probe-runbook)
+- [Events: relay, dead letters and redrive](#events-relay-dead-letters-and-redrive)
 - [Logs and request ids](#logs-and-request-ids)
+- [Metrics](#metrics)
 - [Shutdown sequence](#shutdown-sequence)
 - [Toolchain update procedure](#toolchain-update-procedure)
 - [Tool-version review](#tool-version-review)
 - [First measurements](#first-measurements)
 - [Build caches in CI](#build-caches-in-ci)
 - [Accepted findings: `.trivyignore` and `.gitleaksignore`](#accepted-findings-trivyignore-and-gitleaksignore)
+
+## Releases on the platform
+
+Publishing, the release pull request, the canary, promotion and rollback are described in [deployment](deployment.md#release-canary-and-rollback). Verify a published image by hand with `cosign verify`, using the flags of the job `smoke` in `.github/workflows/publish.yml`. Only the organisation's release App writes `deploy/chart/release.yaml`.
 
 ## Migrations and rollback
 
@@ -47,13 +56,34 @@ Rollback of a deployment:
 
 A `.down.sql` file that drops a column or table destroys data. Take a backup before a rollback in production and decide whether to restore it.
 
+## Image contract
+
+The `prod` stage is the last stage of the `Dockerfile`, because the publish workflow of the platform builds the default target for `linux/amd64` and `linux/arm64`. The image runs as uid and gid `65532`, holds no shell and works with a read-only root and no capability.
+
+| Build argument | Given by | What it sets |
+| --- | --- | --- |
+| `COMMIT_SHA` | the publish workflow (`COMMIT_SHA=${{ github.sha }}`) | the default of `SOURCE_REVISION` |
+| `SOURCE_REVISION` | a caller that has a better name for the commit | the label `org.opencontainers.image.revision` and `SERVICE_REVISION` |
+| `SOURCE_REPOSITORY` | the publish workflow or a local build | the label `org.opencontainers.image.source` |
+| `VERSION` | the publish workflow (the commit SHA) or a release build | the label `org.opencontainers.image.version` and `SERVICE_VERSION` |
+
+What is not given reads `unknown` (the source label stays empty). The publish workflow also sets the labels `source` and `revision` itself.
+
+`make smoke-image IMAGE=<ref>` starts an image the way the platform does, next to a throw-away PostgreSQL, checks the user, prints the architecture and requires `pong` from `/ping`, `204` from `/api/health` and `200` from `GET /metrics` on the management port `9090`.
+
+## Database
+
+The template runs on PostgreSQL 19, locally, in CI and on the platform. A deployed service, its migration Job included, connects directly, with no connection pooler, to the read-write service of the shared CloudNativePG cluster `pg`: `pg-rw.<databases namespace>.svc`. Nothing in the code depends on PgBouncer, so do not put one in front of the service.
+
+A change of the major version needs a fresh volume or `pg_upgrade`: the server refuses a data directory of another major version. Locally, `docker compose down --volumes` removes the development data; the next `make start` creates a new cluster.
+
 ## Health-probe runbook
 
-`GET /api/health` answers `204` with an empty body when every probe succeeds. Otherwise it answers `500` with a problem document of type `/problems/dependency-unavailable`. Its `failures` member holds one entry per failing dependency, and `detail` joins the messages with a semicolon and a space. The messages are fixed and identical in every environment. The underlying cause is never returned: it is a log line `health probe failed` at `WARN` with the fields `dependency` and `cause` (the whole error chain, outermost first, joined by a colon and a space, for example `probe failed: dispatch failure: <reason>`), and it carries the request id of the probe request.
+`GET /api/health` answers `204` with an empty body when every probe succeeds. Otherwise it answers `500` with a problem document of type `/problems/dependency-unavailable`. Its `failures` member holds one entry per failing dependency, and `detail` joins the messages with a semicolon and a space. The messages are fixed and identical in every environment. The underlying cause is never returned: it is a log line `health probe failed` at `WARN` with the fields `dependency` and `cause` (the whole error chain, outermost first, joined by a colon and a space, for example `error returned from database: <reason>`), and it carries the request id of the probe request.
 
 `GET /ping` is the liveness check. It touches no dependency, so a dependency outage never restarts a healthy process. Use `/ping` for container and process liveness and `/api/health` for readiness behind a load balancer.
 
-All probes run concurrently and each has a deadline of `HEALTH_PROBE_TIMEOUT` (default 3 seconds). A probe that hangs counts as failed, and its `cause` is `timed out after 3s`. The adapters have shorter limits of their own (database pool acquisition 2 seconds, SQS operation 2 seconds), so a refused connection reports its real cause and the outer deadline only catches a dependency that hangs.
+All probes run concurrently and each has a deadline of `HEALTH_PROBE_TIMEOUT` (default 3 seconds). A probe that hangs counts as failed, and its `cause` is `timed out after 3s`. The adapters have shorter limits of their own (database pool acquisition 2 seconds), so a refused connection reports its real cause and the outer deadline only catches a dependency that hangs.
 
 To see the cause, filter the log for the probe line:
 
@@ -99,33 +129,21 @@ No response of the service depends on cache content, so this failure reports a d
 
 ### `Message broker is not available`
 
-Wire identifier: `dependency` is `message_broker`. The probe calls `ListQueues` with a result limit of one on the SQS endpoint. The call reads account state and creates nothing; it needs only the permission `sqs:ListQueues`.
+Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set; see [the broker probe](#the-broker-probe).
 
-Likely causes:
-
-- `AWS_ENDPOINT_URL_SQS` points to an endpoint that is down (in development: the `localstack` container is still starting or stopped) or is blank where the regional endpoint is meant;
-- `AWS_REGION` is wrong;
-- the credentials are missing, expired or lack `sqs:ListQueues` (in AWS the default credential chain supplies role credentials; locally `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` come from the environment, both set or both unset);
-- the network blocks the endpoint, or the call exceeds `SQS_OPERATION_TIMEOUT` (default 2 seconds) or `SQS_CONNECT_TIMEOUT` (default 500 milliseconds).
-
-Checks:
-
-1. Read the `cause` of the `health probe failed` line with `dependency` equal to `message_broker`; it holds the SDK error chain.
-2. In development run `docker compose ps` and check that `localstack` is healthy; LocalStack needs 3 to 6 seconds after a cold start.
-3. From the service's network run the AWS CLI against the same endpoint, for example `aws sqs list-queues --max-items 1 --endpoint-url "$AWS_ENDPOINT_URL_SQS"`.
-4. In AWS check the role policy for `sqs:ListQueues`.
+Readiness turns `500` when Kafka has been silent for longer than `KAFKA_BROKER_STATE_WINDOW`, also with `OUTBOX_ENABLED=true`, although the API then still accepts writes: the events wait in the outbox. A load balancer that follows `/api/health` takes such an instance out of service.
 
 ### Several failures at once
 
-When more than one probe fails, `detail` lists all messages in registration order (database, cache, message broker) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
+When more than one probe fails, `detail` lists all messages in registration order (database, cache, then the message broker when it is configured) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
 
 ### Starting without dependencies
 
-`serve` does not wait for dependencies. With the database and the SQS endpoint down, `/ping` answers at once and `/api/health` answers with the problem document within about 2 seconds, naming both. This is the intended behaviour, not a failure of the service.
+`serve` does not wait for dependencies. With the database down, `/ping` answers at once and `/api/health` answers with the problem document within about 2 seconds, naming it. This is the intended behaviour, not a failure of the service.
 
 ## Logs and request ids
 
-`serve` writes one JSON object per line on stdout and nothing else on stdout or stderr. The other commands write plain text. Keys:
+`serve`, `outbox-relay` and `consume` write one JSON object per line on stdout; `serve` writes nothing else on stdout or stderr. `redrive` writes its log as JSON on stderr and its report as plain text on stdout. The other commands write plain text. Keys:
 
 | Key | Present | Content |
 | --- | --- | --- |
@@ -134,15 +152,15 @@ When more than one probe fails, `detail` lists all messages in registration orde
 | `message` | always | fixed text from the list below |
 | `target` | always | Rust module path, or `audit` for audit entries |
 | event fields | per message | flattened into the top level |
-| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"url.path":…,"request_id":…}`, or a span opened inside the request (an SQS call opens its own) |
-| `spans` | inside a request | every open span, outermost first; the first element is always the `http.request` span with the `request_id` |
+| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"url.path":…,"request_id":…,"trace_id":…,"span_id":…}`, or a span opened inside the request |
+| `spans` | inside a request | every open span, outermost first; the first element is always the `http.request` span with the `request_id`, `trace_id` and `span_id` |
 
 Fixed messages:
 
 | Message | Level | Fields | Meaning |
 | --- | --- | --- | --- |
 | `invalid configuration` | ERROR | `variable`, `reason` | one entry per problem; `serve` then exits with status 2 |
-| `listening` | INFO | `addr`, `env`, `version` | start-up marker |
+| `listening` | INFO | `addr`, `management_addr`, `env`, `version` | start-up marker |
 | `request completed` | INFO | `http.response.status_code`, `duration_ms` | the access log, exactly one per request, `/ping`, 404 and 405 included |
 | `request failed` | ERROR | `error` | the error chain behind a 5xx problem |
 | `panic` | ERROR | `panic` | message and location; the request gets a 500 problem and the process keeps running |
@@ -153,20 +171,49 @@ Fixed messages:
 | `grace period elapsed, forcing shutdown` | WARN | `grace_period` | `serve` then exits with status 1 |
 | `stopped` | INFO | none | `serve` then exits with status 0 |
 | `serve failed` | ERROR | `error` | bind or runtime failure; `serve` then exits with status 1 |
+| `metrics listening` | INFO | `addr` | a worker answers `GET /metrics` |
+| `worker failed` | ERROR | `command`, `error` | `outbox-relay` or `consume` stopped on a failure and exits with status 1 |
+| `kafka call failed` | WARN | `operation`, `reason` | a call to the brokers failed |
 
-Lines written outside a request (start-up, shutdown) carry no request span; the AWS SDK writes a few start-up entries at `debug` level inside spans of its own.
+Lines written outside a request (start-up, shutdown) carry no request span.
 
 The level filter is `LOG_LEVEL`. It takes `tracing_subscriber::EnvFilter` directives: a level such as `debug`, or per-target levels such as `info,sqlx=warn,audit=info`. An invalid directive is a configuration error. Request and response bodies, request headers other than the request id, and `DATABASE_URL` are never logged.
 
 ### Request ids
 
-The header is `x-request-id`. An inbound value is accepted when it matches `^[A-Za-z0-9._-]{1,128}$`; any other value is dropped and a UUID is generated. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of the first element of `spans` of every log line of the request, also of the lines written inside a span the request opened (at `debug` level the SQS client writes such lines). To follow one request:
+The header is `x-request-id`. An inbound value is accepted when it matches `^[A-Za-z0-9._-]{1,128}$`; any other value is dropped and a UUID is generated. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of the first element of `spans` of every log line of the request, also of the lines written inside a span the request opened. To follow one request:
 
 ```sh
 docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .request_id == "<id>"))'
 ```
 
 A client that reports a problem should quote the `x-request-id` of the response; the bug-report template asks for it.
+
+### Trace context
+
+The `trace_id` of a request is the one of a valid W3C `traceparent` header (`<version>-<32 hex>-<16 hex>-<2 hex>`, lower case, ids not all zero, version not `ff`). Without one the service starts a new trace. The `span_id` is always new. No response header is added.
+
+```sh
+docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id == "<trace id>"))'
+```
+
+## Metrics
+
+`serve`, `outbox-relay` and `consume` answer `GET /metrics` in the Prometheus text format on `MANAGEMENT_PORT` (default `9090`), and nowhere else: the public port has no such route, so the gateway cannot reach it. Scrape the management port from inside the cluster; do not route it. On the platform, `vilna-service.metrics.serviceMonitor.enabled` scrapes the app and each enabled worker ([deployment.md](deployment.md#worker-metrics-and-network)).
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `service_build_info` | gauge, always `1` | `version`, `revision` |
+| `http_server_request_duration_seconds` | histogram, buckets 5 ms to 10 s | `http_request_method`, `http_route`, `http_response_status_code` |
+| `http_server_active_requests` | gauge | `http_request_method` |
+| `outbox_pending`, `outbox_oldest_age_seconds` | gauge | none |
+| `outbox_publish_failures_total` | counter | `reason` |
+| `consumer_messages_consumed_total`, `consumer_messages_failed_total`, `consumer_messages_dropped_total` | counter | `topic` |
+| `consumer_last_poll_timestamp_seconds`, `consumer_last_processed_timestamp_seconds`, `consumer_lag`, `consumer_dead_letter_messages`, `consumer_backlog_last_success_timestamp_seconds` | gauge | none |
+
+`http_route` is the route template (`/api/example_api_resources/{id}`), never the path; a request that matched no route counts as `unmatched`, a method outside the HTTP standard as `_OTHER`, and a metric holds at most 256 series. `/ping` and `/api/health` are not measured. A gauge has no sample until the component that records it runs: `outbox-relay` records the `outbox_*` series and `consume` the `consumer_*` series (`serve` samples the outbox backlog when `OUTBOX_ENABLED` is `true`).
+
+The metric and label names are a contract with the dashboards and alerts of the platform repositories: rename one only together with them.
 
 ## Shutdown sequence
 
@@ -262,7 +309,7 @@ The six Bats groups run one after the other inside stage 7, files in alphabetica
 
 The sum is two seconds above the stage because the first Bats line is counted from the start of the command.
 
-Mutation run of Story 9.3 on commit `3650cd4`, on the same machine with its own PostgreSQL and LocalStack, the shards run one after the other with the mutation slot of the machine: 665 mutants in 8 shards of 84 (the last one 77), all of them tested, none missed, none timed out. The duration of a shard from its start to its exit, which includes waiting for a free slot and the unmutated baseline build of the shard itself (339 s for the first shard, falling to 11 s for the last as the build directory warmed):
+Mutation run of Story 9.3 on commit `3650cd4`, on the same machine with its own PostgreSQL and queue emulator, the shards run one after the other with the mutation slot of the machine: 665 mutants in 8 shards of 84 (the last one 77), all of them tested, none missed, none timed out. The duration of a shard from its start to its exit, which includes waiting for a free slot and the unmutated baseline build of the shard itself (339 s for the first shard, falling to 11 s for the last as the build directory warmed):
 
 | Shard | Mutants | Caught | Unviable | Duration |
 | --- | --- | --- | --- | --- |
@@ -343,7 +390,7 @@ Since that run the job `devcontainer-build` also starts the container and checks
 1. `npx --yes @devcontainers/cli@0.90.0 up --workspace-folder .` starts the container with the docker-in-docker entry point and runs its `postCreateCommand`, `make install-hooks && make doctor`; the doctor requires `docker info` to answer.
 2. `npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder . docker info` reaches the inner container engine.
 3. `npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder . make format-check` runs a toolchain target with the pinned toolchain.
-4. `npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder . make start-deps` starts PostgreSQL and LocalStack through compose on the inner engine.
+4. `npx --yes @devcontainers/cli@0.90.0 exec --workspace-folder . make start-deps` starts PostgreSQL through compose on the inner engine.
 
 The CLI version of every step equals `DEVCONTAINER_CLI_VERSION` of `make/tool-versions.mk` (G31 rule (b)). Run 43119953189 had only the build step. Run 43151995703 (dispatch on commit `da5ea9c`, 2026-11-12, runner label `ubuntu-24.04`), job `Development container build` (job 130963101979), passed every step:
 
@@ -497,3 +544,40 @@ Rules for both files:
 2. Every entry carries the date of acceptance, the reason and the review date. The review date is at most three months away.
 3. When the review date has passed, either remove the entry (the finding is fixed) or renew it with a new date and reason.
 4. Both files belong to the service after a repository is created from the template, and template sync ignores them.
+
+## Events: relay, dead letters and redrive
+
+These steps apply to a service that sets `KAFKA_BOOTSTRAP_SERVERS`. `outbox-relay`, `consume` and `redrive` are commands of the service binary and exit with status 2 without it; the relay and the consumer run as processes of their own. With `APP_ENV=prod` the security protocol must be `ssl` or `sasl_ssl`. `service check-config` names every missing or wrong value and prints none.
+
+On SIGTERM both workers finish what they are doing and exit with status 0. A consumer waits only for what is left of the delay since the retried record was written, commits each record it waited for, and waits at most one delay per poll, which stays below the 10 minutes a group member may go without polling. A message that another consumer holds goes back to the retry topic without using an attempt. `x-attempts` counts only on the retry topic. A consumer that is waiting for the delay of a retry stops waiting: it commits the records it handled, and the waiting one is delivered again. Each worker writes a heartbeat file once per round; `service healthcheck --worker` exits 1 when it is older than `WORKER_HEARTBEAT_MAX_AGE_SECONDS`.
+
+### The broker probe
+
+`message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record`, `batch` or `broker`); the client's own message is never logged.
+
+### The outbox does not drain
+
+1. `outbox_pending` and `outbox_oldest_age_seconds` grow when no relay runs, the broker is down or a row is refused.
+2. `outbox_publish_failures_total` names the reason: `broker` (unreachable), `rejected` (the broker refuses the record), `lease_lost` and `settle_failed` (published but not marked, so it is published again).
+3. Find refused rows: `SELECT position, record_key, event_type, attempts FROM outbox_messages WHERE published_at IS NULL AND attempts > 0 ORDER BY position;`
+4. A refused row is retried forever and holds back the later rows of its key. Fix the cause (usually a topic limit). To give up on the event, delete the row: `DELETE FROM outbox_messages WHERE position = <position>;`. The event is then lost, so record it first.
+5. `the outbox could not be read or written` with a statement time-out, while `outbox_pending` is very large: many pending rows of one `record_key` sit ahead of other keys, and a claim reads all of them. Its time grows with their number, not with stale statistics, so `ANALYZE` only makes it somewhat faster: measured on a development container, 200 000 such rows took 2.5 to 3.7 s and 400 000 took 6.4 to 8 s, against the 5 s default. Start the relay with a larger `DATABASE_STATEMENT_TIMEOUT` until the backlog of that key is gone; it drains one record of a key per claim.
+
+Old rows are removed by the workers, when they start and every five minutes, at most 10 000 rows a time: the relay deletes rows published more than `OUTBOX_PUBLISHED_RETENTION_DAYS` (14) ago and the consumer deletes expired rows of `processed_messages`. A failed removal is logged as `old rows could not be removed` and tried again. A table therefore grows while its worker is not running.
+
+### Dead letters
+
+A message goes to `<topic>.dlq` when its handler fails permanently, when it failed `CONSUMER_MAX_ATTEMPTS` times, or when its value is not an envelope. The headers `x-error-class`, `x-error-message` (scrubbed), `x-attempts`, `x-original-topic`, `x-source-partition` and `x-source-offset` say why and where from. `consumer_dead_letter_messages` counts what waits.
+
+A record above 64 KiB, or one whose dead letter the broker refuses, is parked without its value and without the headers of the producer: `x-payload-omitted` holds the size, and the value is read at `x-source-topic`, `x-source-partition` and `x-source-offset` while the topic still has it. `redrive` lists such a dead letter and commits past it without publishing anything. When the broker refuses even that, the consumer logs an error with the topic, partition and offset, counts `consumer_messages_dropped_total` and goes on: alert on any increase.
+
+The consumer reads no record batch that decompresses to more than 8 MiB; the events are at most 64 KiB each. Such a batch, or a corrupt one, stops its partition: the log repeats `kafka call failed` with `reason: batch`, the client names the topic, partition and offset, and the lag of the group grows while the other partitions go on. The consumer keeps beating its heartbeat, so `service healthcheck --worker` stays green and the pod is not restarted; a restart would not get past the batch. `consumer_last_poll_timestamp_seconds` does not move on a failed poll, so it goes stale when no other partition has records. Alert on a `consumer_lag` that keeps growing, then look for `reason: batch` in the log. Nothing is skipped on its own, because the events of the batch cannot be told apart. After you have checked the producer, stop the consumers and move the offset of the group past the batch (`kafka-consumer-groups.sh --reset-offsets`).
+
+### Redrive
+
+A run takes only the dead letters that were there when it started. One that a running consumer parks again stays for the next run.
+
+1. Fix the cause first; a redriven message goes through the same handler.
+2. List without changing anything: run the `redrive` command with `--dry-run`.
+3. Republish: run `redrive` without it. The redrive group commits what it republished, so the next run starts behind it.
+4. A first run, or a run after the broker dropped the group's offsets, refuses to guess. List with `--dry-run`, then pass `--from-oldest`.

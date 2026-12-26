@@ -9,6 +9,7 @@ services:
   database:
     ports: !reset []
     restart: 'no'
-  localstack:
+  # The load tests exercise the HTTP API only.
+  kafka:
+    profiles: [events]
     ports: !reset []
-    restart: 'no'

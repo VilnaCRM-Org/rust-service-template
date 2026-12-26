@@ -25,8 +25,6 @@ fn config() -> Config {
     };
     let mut config = Config::from_args(args).unwrap();
     config.database.acquire_timeout = Duration::from_secs(30);
-    config.sqs.connect_timeout = Duration::from_secs(10);
-    config.sqs.operation_timeout = Duration::from_secs(30);
     config.health_probe_timeout = Duration::from_secs(40);
     config.request_timeout = Duration::from_secs(60);
     config
@@ -35,6 +33,10 @@ fn config() -> Config {
 /// Builds a new application instance from the production wiring and sends one request to it.
 async fn send(config: &Config, request: Request<Body>) -> (StatusCode, Value) {
     let adapters = Adapters::connect(config).await.unwrap();
+    // `serve` runs the monitor beside the listeners; one answer is enough for one request.
+    if let Some(monitor) = &adapters.background.monitor {
+        monitor.refresh().await;
+    }
     let response = router(adapters, config)
         .unwrap()
         .oneshot(request)
@@ -86,7 +88,8 @@ async fn connect_makes_no_network_access_and_orders_the_probes() {
     let port = listener.local_addr().unwrap().port();
     let mut config = config();
     config.database.url = format!("postgres://app:unused@127.0.0.1:{port}/app");
-    config.sqs.endpoint_url = Some(format!("http://127.0.0.1:{port}"));
+
+    config.messaging.kafka.as_mut().unwrap().bootstrap_servers = format!("127.0.0.1:{port}");
 
     let adapters = Adapters::connect(&config).await.unwrap();
 
@@ -100,7 +103,7 @@ async fn connect_makes_no_network_access_and_orders_the_probes() {
         [
             Dependency::Database,
             Dependency::Cache,
-            Dependency::MessageBroker
+            Dependency::MessageBroker,
         ]
     );
     let accepted = listener.accept();

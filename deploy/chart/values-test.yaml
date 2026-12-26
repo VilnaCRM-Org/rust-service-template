@@ -1,0 +1,17 @@
+# TEST environment of the platform. The image digest comes from the release (Argo CD sets it).
+vilna-service:
+  replicas: 1
+  priorityClassName: vilna-test
+  # The last step before promotion has all three analyses. At most 80 % and under 40 minutes in total.
+  canary:
+    steps:
+      - setWeight: 50
+      - analysis:
+          templates:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+  httpRoute:
+    # Placeholder that no listener serves. Replace it to publish the API.
+    hostnames:
+      - rust-service-template.test.invalid

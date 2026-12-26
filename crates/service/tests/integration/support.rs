@@ -12,14 +12,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-/// Every variable of a valid configuration that has no default: the database and the region.
-pub(crate) const VALID_ENVIRONMENT: [(&str, &str); 2] = [
-    (
-        "DATABASE_URL",
-        "postgres://app:local-dev-only@127.0.0.1:5432/app",
-    ),
-    ("AWS_REGION", "us-east-1"),
-];
+/// Every variable of a valid configuration that has no default: the database.
+pub(crate) const VALID_ENVIRONMENT: [(&str, &str); 1] = [(
+    "DATABASE_URL",
+    "postgres://app:local-dev-only@127.0.0.1:5432/app",
+)];
 
 /// URL that nothing listens on: the "unreachable database" case. No container is stopped.
 pub(crate) const DEAD_DATABASE_URL: &str = "postgres://app:unused@127.0.0.1:1/app";
@@ -120,35 +117,13 @@ pub(crate) fn silent_listener() -> std::net::TcpListener {
     std::net::TcpListener::bind("127.0.0.1:0").unwrap()
 }
 
-/// A variable of the test stack (`AWS_ENDPOINT_URL_SQS` and the like), taken from the environment
-/// of the test process.
-pub(crate) fn stack_variable(name: &str) -> String {
-    from_environment(name)
-        .unwrap_or_else(|| panic!("{name} is not set; run the tests through `make`"))
-        .into_string()
-        .unwrap()
-}
-
-/// The variables that let `serve` start against the compose services: the AWS ones of the test
-/// stack and the given database URL, with long budgets so that a request that must succeed does
+/// The variables that let `serve` start against the given database, with long budgets so that a request that must succeed does
 /// not depend on how fast a loaded machine opens its first connection (request > probe >=
-/// acquire and operation, as the configuration requires).
+/// acquire, as the configuration requires).
 pub(crate) fn stack_with(database_url: &str) -> Vec<(&'static str, String)> {
     vec![
         ("DATABASE_URL", database_url.to_owned()),
-        ("AWS_REGION", stack_variable("AWS_REGION")),
-        (
-            "AWS_ENDPOINT_URL_SQS",
-            stack_variable("AWS_ENDPOINT_URL_SQS"),
-        ),
-        ("AWS_ACCESS_KEY_ID", stack_variable("AWS_ACCESS_KEY_ID")),
-        (
-            "AWS_SECRET_ACCESS_KEY",
-            stack_variable("AWS_SECRET_ACCESS_KEY"),
-        ),
         ("DATABASE_ACQUIRE_TIMEOUT", "30s".to_owned()),
-        ("SQS_CONNECT_TIMEOUT", "10s".to_owned()),
-        ("SQS_OPERATION_TIMEOUT", "30s".to_owned()),
         ("HEALTH_PROBE_TIMEOUT", "40s".to_owned()),
         ("HTTP_REQUEST_TIMEOUT", "60s".to_owned()),
     ]
@@ -186,12 +161,16 @@ pub(crate) struct Server {
     stderr: ChildStderr,
     /// The bound port.
     pub(crate) port: u16,
+    pub(crate) management_port: u16,
     /// Every log line read so far.
     pub(crate) lines: Vec<Value>,
 }
 
 /// How long a test waits for the next line of a service before it fails.
 const LINE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How long the process may log other lines before the one a test waits for.
+const MESSAGE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Reads the lines of `stdout` on a thread; the channel closes when the process closes it.
 fn lines_of(stdout: BufReader<std::process::ChildStdout>) -> Receiver<String> {
@@ -226,45 +205,82 @@ impl Finished {
 }
 
 /// Starts `service serve` on `127.0.0.1` with an ephemeral port and waits for its `listening`
-/// entry. `variables` complete the configuration (`DATABASE_URL`, `AWS_REGION`, ..).
+/// entry. `variables` complete the configuration (`DATABASE_URL`, ..).
 pub(crate) fn serve(scratch: &Scratch, variables: &[(&str, &str)]) -> Server {
-    let mut all = vec![("APP_PORT", "0"), ("APP_HOST", "127.0.0.1")];
+    let mut all = vec![
+        ("APP_PORT", "0"),
+        ("MANAGEMENT_PORT", "0"),
+        ("APP_HOST", "127.0.0.1"),
+    ];
     all.extend_from_slice(variables);
-    let mut child = scratch
-        .service(&["serve"], &all)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let stdout = lines_of(BufReader::new(child.stdout.take().unwrap()));
-    let stderr = child.stderr.take().unwrap();
-    let mut server = Server {
-        child,
-        stdout,
-        stderr,
-        port: 0,
-        lines: Vec::new(),
-    };
+    let mut server = Server::spawn(scratch, "serve", &all);
     let listening = server.read_until("listening").pop().unwrap();
-    server.port = listening["addr"]
+    server.port = port_of(&listening["addr"]);
+    server.management_port = port_of(&listening["management_addr"]);
+    server
+}
+
+/// Starts `service <command>` (a worker) with a metrics listener on a free port and waits until it
+/// listens. `variables` complete the configuration.
+pub(crate) fn worker(scratch: &Scratch, command: &str, variables: &[(&str, &str)]) -> Server {
+    let mut all = vec![("MANAGEMENT_PORT", "0"), ("APP_HOST", "127.0.0.1")];
+    all.extend_from_slice(variables);
+    let mut server = Server::spawn(scratch, command, &all);
+    let listening = server.read_until("metrics listening").pop().unwrap();
+    server.management_port = port_of(&listening["addr"]);
+    server
+}
+
+/// The `host:port` list of the test broker.
+pub(crate) fn kafka_servers() -> String {
+    from_environment("KAFKA_BOOTSTRAP_SERVERS")
+        .expect("KAFKA_BOOTSTRAP_SERVERS is not set; run the tests through `make`")
+        .into_string()
+        .unwrap()
+}
+
+/// The port of an address as the `listening` entry writes it.
+fn port_of(address: &Value) -> u16 {
+    address
         .as_str()
         .unwrap()
         .rsplit(':')
         .next()
         .unwrap()
         .parse()
-        .unwrap();
-    server
+        .unwrap()
 }
 
 impl Server {
+    /// Starts `service <command>` and captures its output.
+    fn spawn(scratch: &Scratch, command: &str, variables: &[(&str, &str)]) -> Self {
+        let mut child = scratch
+            .service(&[command], variables)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = lines_of(BufReader::new(child.stdout.take().unwrap()));
+        let stderr = child.stderr.take().unwrap();
+        Self {
+            child,
+            stdout,
+            stderr,
+            port: 0,
+            management_port: 0,
+            lines: Vec::new(),
+        }
+    }
+
     /// Reads log lines up to and including the first one with this message.
     pub(crate) fn read_until(&mut self, message: &str) -> Vec<Value> {
         let start = self.lines.len();
+        let started = tokio::time::Instant::now();
         loop {
+            let left = MESSAGE_TIMEOUT.saturating_sub(started.elapsed());
             let line = self
                 .stdout
-                .recv_timeout(LINE_TIMEOUT)
+                .recv_timeout(LINE_TIMEOUT.min(left))
                 .unwrap_or_else(|error| {
                     panic!("{message} was not logged ({error}): {:?}", self.lines)
                 });
@@ -278,10 +294,6 @@ impl Server {
     }
 
     /// Sends one request and reads the whole answer (the connection is closed after it).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "integration tests open the sockets their subject talks to"
-    )]
     pub(crate) fn request(
         &self,
         method: &str,
@@ -289,7 +301,26 @@ impl Server {
         headers: &[(&str, &str)],
         body: &str,
     ) -> Answer {
-        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        Self::request_on(self.port, method, path, headers, body)
+    }
+
+    /// Sends a `GET` to the management listener.
+    pub(crate) fn management_get(&self, path: &str) -> Answer {
+        Self::request_on(self.management_port, "GET", path, &[], "")
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "integration tests open the sockets their subject talks to"
+    )]
+    fn request_on(
+        port: u16,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Answer {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let extra = headers
             .iter()
             .map(|(name, value)| format!("{name}: {value}"))

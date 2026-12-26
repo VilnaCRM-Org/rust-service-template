@@ -45,7 +45,7 @@ TEST_ENV = env -u DATABASE_URL scripts/with-env.sh .env .env.test --
 RUN_IN_CONTAINER ?=
 CI ?=
 IN_DEV_CONTAINER ?=
-DEPS ?= database localstack
+DEPS ?= database kafka
 base_ref ?= origin/main
 SCHEMATHESIS_URL ?= http://localhost:$(LOAD_TEST_APP_PORT)
 scenario ?=
@@ -76,8 +76,15 @@ DOCKERFILES ?= Dockerfile
 IMAGE_TO_SCAN ?=
 BMALPH_PLATFORM ?= claude-code
 BMALPH_DRY_RUN ?= false
+# The production image: what smoke-image starts, and what build-prod-image stamps and builds for.
+IMAGE ?= $(APP_IMAGE)
+SOURCE_REPOSITORY ?=
+SOURCE_REVISION ?=
+VERSION ?=
+PLATFORM ?=
 
 # Helpers of the recipes.
+IMAGE_BUILD_ARGS = $(if $(SOURCE_REPOSITORY),--build-arg "SOURCE_REPOSITORY=$(SOURCE_REPOSITORY)") $(if $(SOURCE_REVISION),--build-arg "SOURCE_REVISION=$(SOURCE_REVISION)") $(if $(VERSION),--build-arg "VERSION=$(VERSION)") $(if $(PLATFORM),--platform "$(PLATFORM)")
 REQUIRE_DOCKER = @$(DOCKER) info >/dev/null 2>&1 || { echo 'This target needs a reachable container engine (docker).' >&2; exit 2; }
 NODE_RUN = $(DOCKER_RUN) -e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -v "$(CURDIR):/repo" -w /repo/tests/Load $(NODE_IMAGE)
 BATS = $(if $(wildcard .tools/bats/core/bin/bats),.tools/bats/core/bin/bats,bats)
@@ -87,12 +94,12 @@ PRETTIER_REPO_ARGS = --config /repo/.prettierrc.yml --ignore-path /repo/.gitigno
 PNPM_INSTALL = corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /tmp/pnpm-store
 
 # The seven stages of `make ci` (DD-02), in order; `ci-list` prints the targets of all of them.
-CI_PREFLIGHT_TARGETS := validate-configuration validate-invariants secrets-scan lint-repo lint-load-tests validate-architecture-model
-CI_STATIC_ANALYSIS_TARGETS := format-check validate-manifest check-crate-isolation static-analysis complexity architecture check-security unused-dependencies check-requirements docs-check
+CI_PREFLIGHT_TARGETS := validate-configuration validate-invariants check-no-aws validate-delivery-contract secrets-scan lint-repo lint-load-tests validate-architecture-model
+CI_STATIC_ANALYSIS_TARGETS := format-check validate-manifest check-crate-isolation static-analysis complexity architecture check-security unused-dependencies check-requirements validate-chart docs-check
 CI_TESTS_TARGETS := setup-test-db validate-sqlx-metadata tests-with-coverage doc-tests e2e-tests
 CI_CONTRACTS_TARGETS := validate-contract-snapshots validate-openapi-spec openapi-diff graphql-diff
 CI_MUTATION_TARGETS := mutation-tests-diff
-CI_DELIVERY_TARGETS := build-prod-image image-scan schemathesis-validate smoke-load-tests
+CI_DELIVERY_TARGETS := check-base-images build-prod-image smoke-image image-scan schemathesis-validate smoke-load-tests
 CI_CLI_TARGETS := bats
 CI_GATES = $(CI_PREFLIGHT_TARGETS) $(CI_STATIC_ANALYSIS_TARGETS) $(CI_TESTS_TARGETS) $(CI_CONTRACTS_TARGETS) $(CI_MUTATION_TARGETS) $(CI_DELIVERY_TARGETS) $(CI_CLI_TARGETS)
 
@@ -110,7 +117,7 @@ STAGE_RECIPE = $(foreach gate,$(1),@$(MAKE) --no-print-directory $(gate)$(NEWLIN
 # ---------------------------------------------------------------------------------------------------------------
 # Lifecycle
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: help doctor bootstrap start up start-deps ensure-deps ensure-database build stop down sh logs new-logs purge clean
+.PHONY: help doctor bootstrap start up start-deps ensure-deps ensure-database setup-test-kafka build stop down sh logs new-logs purge clean
 
 help: ## Show this help
 	@printf '%s\n' 'Usage:' '  make [target] [arg="val"...]' 'Targets:'
@@ -141,11 +148,17 @@ start-deps: ## Start the backing services named in DEPS if they are not running 
 	$(REQUIRE_DOCKER)
 	$(DOCKER_COMPOSE) up --detach --wait --no-recreate $(DEPS)
 
-ensure-deps: ## Start PostgreSQL and LocalStack unless this shell is the development container
+ensure-deps: ## Start the backing services unless this shell is the development container
 	@[ "$(IN_DEV_CONTAINER)" = 1 ] || $(MAKE) --no-print-directory start-deps
 
 ensure-database: ## Start PostgreSQL unless this shell is the development container
 	@[ "$(IN_DEV_CONTAINER)" = 1 ] || $(MAKE) --no-print-directory start-deps DEPS=database
+
+setup-test-kafka: ensure-deps ## Copy the certificate authorities of the test broker to target/kafka-tls
+	@[ "$(IN_DEV_CONTAINER)" = 1 ] || { mkdir -p target/kafka-tls && \
+		for file in ca.crt other-ca.crt; do \
+			$(DOCKER_COMPOSE) cp kafka:/etc/kafka/secrets/$$file target/kafka-tls/$$file || exit 1; \
+		done; }
 
 build: ## Rebuild the development images from scratch
 	$(REQUIRE_DOCKER)
@@ -179,7 +192,7 @@ clean: purge ## Alias of purge
 # ---------------------------------------------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: install update build-prod-image
+.PHONY: install update build-prod-image smoke-image
 
 install: ## Install the pinned tools and Bats on this machine and fetch dependencies from the lock file
 	scripts/install-tools.sh
@@ -191,12 +204,16 @@ update: ## Update Cargo.lock within the version requirements of the manifests
 
 build-prod-image: ## Build the production image
 	$(REQUIRE_DOCKER)
-	@[ "$(BUILD_IMAGE)" = 0 ] || $(DOCKER) build --target prod --tag $(APP_IMAGE) .
+	@[ "$(BUILD_IMAGE)" = 0 ] || $(DOCKER) build --target prod $(IMAGE_BUILD_ARGS) --tag $(APP_IMAGE) .
+
+smoke-image: ## Start the image IMAGE hardened next to a throw-away database and check its probes
+	$(REQUIRE_DOCKER)
+	scripts/smoke-image.sh "$(IMAGE)"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Formatting, lint and analysis
 # ---------------------------------------------------------------------------------------------------------------
-.PHONY: format format-check format-repo lint-code lint-rustdoc static-analysis static-analysis-fix static-analysis-sarif complexity architecture validate-configuration validate-manifest check-crate-isolation validate-sqlx-metadata check-requirements unused-dependencies unused-dependencies-fix
+.PHONY: format format-check format-repo lint-code lint-rustdoc static-analysis static-analysis-fix static-analysis-sarif complexity architecture validate-configuration validate-manifest check-crate-isolation validate-sqlx-metadata check-requirements unused-dependencies unused-dependencies-fix check-no-aws
 
 format: ## Format the Rust code
 	$(EXEC) cargo fmt --all
@@ -236,6 +253,9 @@ architecture: ## Check layer and bounded-context boundaries
 validate-configuration: ## Check protected configuration files and required directories against base_ref
 	$(EXEC) $(CONFIG_GUARD_CMD)
 
+check-no-aws: ## Fail when an AWS crate or a reference to the removed queue returns
+	$(EXEC) scripts/check-no-aws.sh
+
 validate-manifest: ## Check that Cargo.lock matches the manifests
 	$(EXEC) $(MANIFEST_CMD)
 
@@ -266,10 +286,10 @@ unit-tests: ## Run the unit tests and the documentation tests
 doc-tests: ## Run the documentation tests
 	$(EXEC) $(DOCTEST_CMD)
 
-integration-tests: ensure-deps setup-test-db ## Run the integration tests against PostgreSQL and LocalStack
+integration-tests: ensure-deps setup-test-db setup-test-kafka ## Run the integration tests against PostgreSQL and Kafka
 	$(EXEC) $(TEST_ENV) $(INTEGRATION_CMD)
 
-e2e-tests: ensure-deps setup-test-db ## Run the Gherkin end-to-end tests
+e2e-tests: ensure-deps setup-test-db setup-test-kafka ## Run the Gherkin end-to-end tests
 	$(EXEC) $(TEST_ENV) $(E2E_CMD)
 
 all-tests: unit-tests integration-tests e2e-tests ## Run unit, integration and end-to-end tests
@@ -285,7 +305,7 @@ bats: ## Run the Makefile tests
 # ---------------------------------------------------------------------------------------------------------------
 .PHONY: tests-with-coverage coverage-xml coverage-html mutation-tests mutation-tests-diff
 
-tests-with-coverage: ensure-deps setup-test-db ## Run the unit and integration tests with coverage and enforce 100% lines and functions
+tests-with-coverage: ensure-deps setup-test-db setup-test-kafka ## Run the unit and integration tests with coverage and enforce 100% lines and functions
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
@@ -293,23 +313,23 @@ tests-with-coverage: ensure-deps setup-test-db ## Run the unit and integration t
 	$(EXEC) $(COVERAGE_HTML_CMD)
 	$(EXEC) $(COVERAGE_GATE_CMD)
 
-coverage-xml: ensure-deps setup-test-db ## Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor
+coverage-xml: ensure-deps setup-test-db setup-test-kafka ## Write target/coverage/coverage.xml (Cobertura) and lcov.info without enforcing the floor
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
 	$(EXEC) $(COVERAGE_XML_CMD)
 	$(EXEC) $(COVERAGE_LCOV_CMD)
 
-coverage-html: ensure-deps setup-test-db ## Write the HTML coverage report to target/coverage/html
+coverage-html: ensure-deps setup-test-db setup-test-kafka ## Write the HTML coverage report to target/coverage/html
 	mkdir -p target/coverage
 	$(EXEC) $(COVERAGE_CLEAN_CMD)
 	$(EXEC) $(TEST_ENV) $(COVERAGE_RUN_CMD)
 	$(EXEC) $(COVERAGE_HTML_CMD)
 
-mutation-tests: ensure-deps setup-test-db ## Run mutation testing over all production code (fails on a surviving or timed-out mutant)
+mutation-tests: ensure-deps setup-test-db setup-test-kafka ## Run mutation testing over all production code (fails on a surviving or timed-out mutant)
 	$(EXEC) $(TEST_ENV) $(MUTANTS_CMD)
 
-mutation-tests-diff: ensure-deps setup-test-db ## Run mutation testing over the code changed against base_ref
+mutation-tests-diff: ensure-deps setup-test-db setup-test-kafka ## Run mutation testing over the code changed against base_ref
 	$(EXEC) $(TEST_ENV) scripts/mutation-diff.sh $(base_ref) -- $(MUTANTS_CMD)
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -562,5 +582,23 @@ ci-delivery: ## Stage 6 of make ci: production image, image scan, Schemathesis, 
 
 ci-cli: ## Stage 7 of make ci: the Makefile tests
 	$(call STAGE_RECIPE,$(CI_CLI_TARGETS))
+
+.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files check-template-sync
+
+validate-chart: ## Validate the deploy chart: library digest, lint, renders, schemas and unit tests
+	scripts/validate-chart.sh
+
+validate-delivery-contract: ## Check that releases stay published, signed and judged by the canary
+	scripts/validate-delivery-contract.sh
+
+check-base-images: ## Check that every base and compose image exists for amd64 and arm64
+	$(REQUIRE_DOCKER)
+	scripts/check-base-images.sh
+
+provision-service-files: ## Create missing service-owned deploy files from a template checkout (SRC=DIR)
+	scripts/provision-service-files.sh "$(SRC)"
+
+check-template-sync: ## Try the template sync on a copy of a service checkout (SERVICE_DIR=DIR)
+	scripts/check-template-sync.sh "$(SERVICE_DIR)"
 
 -include make/service.mk

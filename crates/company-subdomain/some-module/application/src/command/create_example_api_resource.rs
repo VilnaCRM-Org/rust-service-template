@@ -1,17 +1,26 @@
 //! Creates an `ExampleApiResource`.
 
+use std::any::Any;
 use std::sync::Arc;
 
+use shared_application::flags::{DefaultFlags, Flag, FlagEvaluator};
+use shared_domain::port::outbox::OutboxMessage;
 use shared_domain::{
-    AggregateRoot as _, Clock, Command, CommandHandler, EventBus, SubscriberFailure, Uuid,
-    UuidGenerator, error_chain,
+    AggregateRoot as _, Clock, Command, CommandHandler, DomainEvent, EventBus, SubscriberFailure,
+    Uuid, UuidGenerator, error_chain,
 };
 use some_module_domain::{
-    ExampleApiResource, ExampleApiResourceDescription, ExampleApiResourceId,
-    ExampleApiResourceName, ExampleApiResourceRepository, RepositoryError,
+    ExampleApiResource, ExampleApiResourceCreated, ExampleApiResourceDescription,
+    ExampleApiResourceId, ExampleApiResourceName, ExampleApiResourceOutbox,
+    ExampleApiResourceRepository, RepositoryError,
 };
 
 use crate::error::ExampleApiResourceError;
+use crate::event_message::EventRoute;
+
+/// The example flag, off by default: while it is on, white space around the name is removed
+/// before the name is checked. It shows how new behaviour ships dark.
+pub const TRIM_NAME_FLAG: Flag = Flag::off("example-api-resource.trim-name");
 
 /// Creates a resource with an identifier chosen by the caller.
 #[derive(Debug, Clone)]
@@ -36,12 +45,14 @@ pub struct CreateExampleApiResourceHandler {
     event_bus: Arc<dyn EventBus>,
     clock: Arc<dyn Clock>,
     uuid_generator: Arc<dyn UuidGenerator>,
+    outbox: Option<(Arc<dyn ExampleApiResourceOutbox>, EventRoute)>,
+    flags: Arc<dyn FlagEvaluator>,
 }
 
 impl CreateExampleApiResourceHandler {
-    /// A handler over its four ports.
+    /// A handler over its four ports, with the outbox off and every flag at its default.
     #[must_use]
-    pub const fn new(
+    pub fn new(
         repository: Arc<dyn ExampleApiResourceRepository>,
         event_bus: Arc<dyn EventBus>,
         clock: Arc<dyn Clock>,
@@ -52,17 +63,50 @@ impl CreateExampleApiResourceHandler {
             event_bus,
             clock,
             uuid_generator,
+            outbox: None,
+            flags: Arc::new(DefaultFlags),
         }
+    }
+
+    /// The same handler storing each event in the outbox with its resource. The composition root
+    /// then must not wire the direct publisher.
+    #[must_use]
+    pub fn with_outbox(
+        mut self,
+        outbox: Arc<dyn ExampleApiResourceOutbox>,
+        route: EventRoute,
+    ) -> Self {
+        self.outbox = Some((outbox, route));
+        self
+    }
+
+    /// The same handler asking `flags`.
+    #[must_use]
+    pub fn with_flags(mut self, flags: Arc<dyn FlagEvaluator>) -> Self {
+        self.flags = flags;
+        self
     }
 
     async fn create(
         &self,
         command: CreateExampleApiResource,
     ) -> Result<(), ExampleApiResourceError> {
+        let command = self.normalize(command).await;
         let mut resource = self.build(command)?;
-        self.store(&resource).await?;
-        self.publish(&mut resource).await;
+        let events = resource.pull_domain_events();
+        self.store(&resource, &events).await?;
+        self.publish(events).await;
         Ok(())
+    }
+
+    async fn normalize(&self, command: CreateExampleApiResource) -> CreateExampleApiResource {
+        if !TRIM_NAME_FLAG.is_on(self.flags.as_ref()).await {
+            return command;
+        }
+        CreateExampleApiResource {
+            name: command.name.trim().to_owned(),
+            ..command
+        }
     }
 
     fn build(
@@ -80,8 +124,19 @@ impl CreateExampleApiResourceHandler {
         ))
     }
 
-    async fn store(&self, resource: &ExampleApiResource) -> Result<(), ExampleApiResourceError> {
-        match self.repository.save(resource).await {
+    async fn store(
+        &self,
+        resource: &ExampleApiResource,
+        events: &[Box<dyn DomainEvent>],
+    ) -> Result<(), ExampleApiResourceError> {
+        let saved = match &self.outbox {
+            Some((outbox, route)) => {
+                let messages = messages(route, events)?;
+                outbox.save_with_messages(resource, &messages).await
+            }
+            None => self.repository.save(resource).await,
+        };
+        match saved {
             Ok(()) => Ok(()),
             Err(RepositoryError::AlreadyExists) => {
                 Err(ExampleApiResourceError::AlreadyExists(resource.id()))
@@ -92,13 +147,32 @@ impl CreateExampleApiResourceHandler {
 
     /// Publishes the recorded events; a failure is logged per subscriber and never fails the
     /// command, because the resource is already stored.
-    async fn publish(&self, resource: &mut ExampleApiResource) {
-        if let Err(error) = self.event_bus.publish(resource.pull_domain_events()).await {
+    async fn publish(&self, events: Vec<Box<dyn DomainEvent>>) {
+        if let Err(error) = self.event_bus.publish(events).await {
             for failure in &error.failures {
                 log_publication_failure(failure, &error_chain(&*failure.source));
             }
         }
     }
+}
+
+/// The outbox messages of the events that leave the service.
+fn messages(
+    route: &EventRoute,
+    events: &[Box<dyn DomainEvent>],
+) -> Result<Vec<OutboxMessage>, ExampleApiResourceError> {
+    events
+        .iter()
+        .filter_map(|event| {
+            let any: &dyn Any = event.as_ref();
+            any.downcast_ref::<ExampleApiResourceCreated>()
+        })
+        .map(|event| {
+            route
+                .created(event)
+                .map_err(ExampleApiResourceError::unpublishable)
+        })
+        .collect()
 }
 
 #[async_trait::async_trait]

@@ -11,15 +11,19 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use axum::http::Uri;
-use axum::http::uri::Authority;
-use shared_infrastructure::messaging::SqsSettings;
+use shared_infrastructure::flags::FlagsSettings;
 use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
 };
+use shared_infrastructure::telemetry::prometheus::BuildInfo;
 use sqlx::postgres::PgConnectOptions;
 use tracing_subscriber::EnvFilter;
 
-use crate::cli::{DatabaseArgs, MigrateArgs, ServeArgs};
+use crate::cli::{DatabaseArgs, FlagsArgs, MigrateArgs, ServeArgs};
+
+pub mod messaging;
+
+pub use messaging::Messaging;
 
 /// Deployment environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +51,15 @@ pub struct ConfigProblem {
 pub struct ConfigErrors(Vec<ConfigProblem>);
 
 impl ConfigErrors {
+    /// The problem of a worker command without brokers.
+    #[must_use]
+    pub fn kafka_required() -> Self {
+        Self(vec![ConfigProblem {
+            variable: "KAFKA_BOOTSTRAP_SERVERS",
+            reason: "is required by this command".to_owned(),
+        }])
+    }
+
     /// The problems in the order of the variables of the configuration table; the rules that
     /// relate two variables come last.
     #[must_use]
@@ -64,12 +77,14 @@ pub struct Config {
     pub host: IpAddr,
     /// Port to listen on; 0 selects any free port.
     pub port: u16,
+    /// Port of the management listener (`/metrics`), on the same address; 0 selects any free port.
+    pub management_port: u16,
+    /// Version and revision of the build, as `service_build_info` shows them.
+    pub build: BuildInfo,
     /// `tracing` filter directives.
     pub log_level: String,
     /// PostgreSQL pool settings.
     pub database: PostgresSettings,
-    /// SQS client settings.
-    pub sqs: SqsSettings,
     /// Timeout of one health probe.
     pub health_probe_timeout: Duration,
     /// Budget of one HTTP request.
@@ -78,6 +93,10 @@ pub struct Config {
     pub max_body_bytes: usize,
     /// Time the in-flight requests get to finish after a termination signal.
     pub shutdown_grace_period: Duration,
+    /// Kafka, the outbox and the workers.
+    pub messaging: Messaging,
+    /// The feature-flag relay.
+    pub flags: FlagsSettings,
 }
 
 impl Config {
@@ -94,29 +113,42 @@ impl Config {
         let mut collector = Collector::default();
         let server = server(&mut collector, &args);
         let database = database(&mut collector, &args.database);
-        let sqs = sqs(&mut collector, &args);
         let limits = limits(&mut collector, &args);
+        let messaging = messaging::messaging(
+            &mut collector,
+            server.as_ref().map(|server| server.app_env),
+            &args.kafka,
+            &args.worker,
+        );
+        let flags = flags(&mut collector, &args.flags);
         collector.cross_field_rules(
             database.as_ref().map(|settings| settings.acquire_timeout),
-            sqs.as_ref().map(|settings| settings.operation_timeout),
             limits.as_ref().map(|limits| limits.health_probe_timeout),
             limits.as_ref().map(|limits| limits.request_timeout),
         );
-        match (server, database, sqs, limits) {
-            (Some(server), Some(database), Some(sqs), Some(limits))
+        collector.request_waits(
+            limits.as_ref().map(|limits| limits.request_timeout),
+            messaging.as_ref(),
+            flags.as_ref().map(|flags| flags.timeout),
+        );
+        match (server, database, limits, messaging, flags) {
+            (Some(server), Some(database), Some(limits), Some(messaging), Some(flags))
                 if collector.problems.is_empty() =>
             {
                 Ok(Self {
                     app_env: server.app_env,
                     host: server.host,
                     port: server.port,
+                    management_port: server.management_port,
+                    build: server.build,
                     log_level: server.log_level,
                     database,
-                    sqs,
                     health_probe_timeout: limits.health_probe_timeout,
                     request_timeout: limits.request_timeout,
                     max_body_bytes: limits.max_body_bytes,
                     shutdown_grace_period: limits.shutdown_grace_period,
+                    messaging,
+                    flags,
                 })
             }
             _ => Err(ConfigErrors(collector.problems)),
@@ -160,6 +192,8 @@ struct Server {
     app_env: AppEnv,
     host: IpAddr,
     port: u16,
+    management_port: u16,
+    build: BuildInfo,
     log_level: String,
 }
 
@@ -185,24 +219,9 @@ impl Collector {
             .ok()
     }
 
-    fn credentials(&mut self, key_id: Option<&str>, secret: Option<&str>) {
-        let problem = match (key_id.is_some(), secret.is_some()) {
-            (true, false) => Some(("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID")),
-            (false, true) => Some(("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")),
-            (true, true) | (false, false) => None,
-        };
-        if let Some((missing, present)) = problem {
-            self.problems.push(ConfigProblem {
-                variable: missing,
-                reason: format!("is required when {present} is set"),
-            });
-        }
-    }
-
     fn cross_field_rules(
         &mut self,
         acquire: Option<Duration>,
-        operation: Option<Duration>,
         probe: Option<Duration>,
         request: Option<Duration>,
     ) {
@@ -212,18 +231,55 @@ impl Collector {
             "DATABASE_ACQUIRE_TIMEOUT",
             acquire,
         );
-        self.at_least(
-            "HEALTH_PROBE_TIMEOUT",
-            probe,
-            "SQS_OPERATION_TIMEOUT",
-            operation,
-        );
         self.longer_than(
             "HTTP_REQUEST_TIMEOUT",
             request,
             "HEALTH_PROBE_TIMEOUT",
             probe,
         );
+    }
+
+    /// What a request waits for must give up before the request does: a flag lookup, and the
+    /// publish of an event when no outbox takes it.
+    fn request_waits(
+        &mut self,
+        request: Option<Duration>,
+        messaging: Option<&Messaging>,
+        flags: Option<Duration>,
+    ) {
+        let delivery = messaging
+            .filter(|messaging| !messaging.outbox_enabled)
+            .and_then(|messaging| messaging.kafka.as_ref())
+            .map(|kafka| kafka.request_timeout);
+        self.longer_than(
+            "HTTP_REQUEST_TIMEOUT",
+            request,
+            "KAFKA_DELIVERY_TIMEOUT_MS",
+            delivery,
+        );
+        self.longer_than(
+            "HTTP_REQUEST_TIMEOUT",
+            request,
+            "FEATURE_FLAGS_TIMEOUT",
+            flags,
+        );
+    }
+
+    fn problem(&mut self, variable: &'static str, reason: &str) {
+        self.problems.push(ConfigProblem {
+            variable,
+            reason: reason.to_owned(),
+        });
+    }
+
+    /// Two listeners cannot share a port; 0 lets the system pick two different ones.
+    fn separate_ports(&mut self, public: u16, management: u16) {
+        if management != 0 && public == management {
+            self.problems.push(ConfigProblem {
+                variable: "MANAGEMENT_PORT",
+                reason: "must differ from APP_PORT".to_owned(),
+            });
+        }
     }
 
     fn at_least(
@@ -265,11 +321,31 @@ fn server(collector: &mut Collector, args: &ServeArgs) -> Option<Server> {
     let app_env = collector.collect("APP_ENV", app_env(args.app_env.as_deref()));
     let host = collector.collect("APP_HOST", host(args.app_host.as_deref()));
     let port = collector.collect("APP_PORT", port(args.app_port.as_deref()));
+    let management_port = collector.collect(
+        "MANAGEMENT_PORT",
+        management_port(args.management_port.as_deref()),
+    );
+    if let (Some(public), Some(management)) = (port, management_port) {
+        collector.separate_ports(public, management);
+    }
+    let version = collector.collect(
+        "SERVICE_VERSION",
+        build_label(args.service_version.as_deref()),
+    );
+    let revision = collector.collect(
+        "SERVICE_REVISION",
+        build_label(args.service_revision.as_deref()),
+    );
     let log_level = collector.collect("LOG_LEVEL", log_level(args.log_level.as_deref()));
     Some(Server {
         app_env: app_env?,
         host: host?,
         port: port?,
+        management_port: management_port?,
+        build: BuildInfo {
+            version: version?,
+            revision: revision?,
+        },
         log_level: log_level?,
     })
 }
@@ -293,43 +369,6 @@ fn database(collector: &mut Collector, args: &DatabaseArgs) -> Option<PostgresSe
         max_connections: max_connections?,
         acquire_timeout: acquire?,
         statement_timeout: statement?,
-    })
-}
-
-fn sqs(collector: &mut Collector, args: &ServeArgs) -> Option<SqsSettings> {
-    let region = collector.collect("AWS_REGION", required(args.aws_region.as_deref()));
-    let endpoint = collector.collect(
-        "AWS_ENDPOINT_URL_SQS",
-        endpoint(args.aws_endpoint_url_sqs.as_deref()),
-    );
-    collector.credentials(
-        args.aws_access_key_id.as_deref(),
-        args.aws_secret_access_key.as_deref(),
-    );
-    let connect = collector.collect(
-        "SQS_CONNECT_TIMEOUT",
-        duration(
-            args.sqs_connect_timeout.as_deref(),
-            Duration::from_millis(500),
-        ),
-    );
-    let operation = collector.collect(
-        "SQS_OPERATION_TIMEOUT",
-        duration(
-            args.sqs_operation_timeout.as_deref(),
-            Duration::from_secs(2),
-        ),
-    );
-    let attempts = collector.collect(
-        "SQS_MAX_ATTEMPTS",
-        bounded(args.sqs_max_attempts.as_deref(), 1, 1..=5),
-    );
-    Some(SqsSettings {
-        region: region?,
-        endpoint_url: endpoint?,
-        connect_timeout: connect?,
-        operation_timeout: operation?,
-        max_attempts: attempts?,
     })
 }
 
@@ -368,6 +407,48 @@ fn limits(collector: &mut Collector, args: &ServeArgs) -> Option<Limits> {
     })
 }
 
+/// Unset and empty both switch the relay off.
+fn flags(collector: &mut Collector, args: &FlagsArgs) -> Option<FlagsSettings> {
+    let url = collector.collect(
+        "FEATURE_FLAGS_OFREP_URL",
+        ofrep_url(args.ofrep_url.as_deref()),
+    );
+    let timeout = collector.collect(
+        "FEATURE_FLAGS_TIMEOUT",
+        duration(args.timeout.as_deref(), Duration::from_millis(200)),
+    );
+    Some(FlagsSettings {
+        ofrep_url: url?,
+        timeout: timeout?,
+        targeting_key: env!("CARGO_PKG_NAME").to_owned(),
+    })
+}
+
+/// The value can name an internal host, so no problem repeats it. A user or password in it would
+/// travel into logs and error texts of the client.
+fn ofrep_url(raw: Option<&str>) -> Parsed<Option<String>> {
+    let Some(url) = raw.filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+    if url.parse::<Uri>().is_ok_and(|parsed| is_relay(&parsed)) {
+        Ok(Some(url.to_owned()))
+    } else {
+        Err("must be an http:// or https:// URL with a host, a valid port and no user".to_owned())
+    }
+}
+
+/// An HTTP URL whose authority is a host, or a host and a usable port.
+fn is_relay(url: &Uri) -> bool {
+    let http = matches!(url.scheme_str(), Some("http" | "https"));
+    let addressed = url.authority().is_some_and(|authority| {
+        let port = authority.port_u16().is_some_and(|port| port > 0);
+        !authority.as_str().contains('@')
+            && !authority.host().is_empty()
+            && (port || authority.as_str() == authority.host())
+    });
+    http && addressed
+}
+
 fn app_env(raw: Option<&str>) -> Parsed<AppEnv> {
     match raw {
         None | Some("prod") => Ok(AppEnv::Prod),
@@ -389,6 +470,22 @@ fn port(raw: Option<&str>) -> Parsed<u16> {
     parsed(raw, 8081, "must be an integer from 0 to 65535")
 }
 
+fn management_port(raw: Option<&str>) -> Parsed<u16> {
+    parsed(raw, 9090, "must be an integer from 0 to 65535")
+}
+
+/// A version or revision: the characters a build argument of the publish workflow may have.
+/// Unset and empty read as `unknown`.
+fn build_label(raw: Option<&str>) -> Parsed<String> {
+    let value = raw.filter(|value| !value.is_empty()).unwrap_or("unknown");
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"._:/@+-".contains(&byte);
+    if value.len() <= 128 && value.bytes().all(allowed) {
+        Ok(value.to_owned())
+    } else {
+        Err("must be at most 128 letters, digits or ._:/@+- characters".to_owned())
+    }
+}
+
 fn log_level(raw: Option<&str>) -> Parsed<String> {
     let directives = raw.unwrap_or("info");
     EnvFilter::try_new(directives)
@@ -404,39 +501,6 @@ fn database_url(raw: Option<&str>) -> Parsed<String> {
     } else {
         Err("must be a postgres:// or postgresql:// URL".to_owned())
     }
-}
-
-fn endpoint(raw: Option<&str>) -> Parsed<Option<String>> {
-    let Some(url) = raw else {
-        return Ok(None);
-    };
-    let is_http_url = Uri::from_str(url).is_ok_and(|uri| {
-        matches!(uri.scheme_str(), Some("http" | "https"))
-            && uri.authority().is_some_and(has_host_and_valid_port)
-    });
-    if is_http_url {
-        Ok(Some(url.to_owned()))
-    } else {
-        Err("must be an http:// or https:// URL".to_owned())
-    }
-}
-
-/// `http::Uri` checks the port only when it is read, so the authority (after the optional user
-/// information) must be the host alone, or the host followed by `:` and a port from 0 to 65535.
-fn has_host_and_valid_port(authority: &Authority) -> bool {
-    let text = authority.as_str();
-    let address = text.rsplit_once('@').map_or(text, |(_, after)| after);
-    let host = authority.host();
-    !host.is_empty() && address.strip_prefix(host).is_some_and(is_empty_or_port)
-}
-
-/// The text after the host: nothing, or `:` followed by ASCII digits only (no sign) that fit a
-/// `u16`.
-fn is_empty_or_port(rest: &str) -> bool {
-    rest.is_empty()
-        || rest.strip_prefix(':').is_some_and(|digits| {
-            digits.bytes().all(|byte| byte.is_ascii_digit()) && digits.parse::<u16>().is_ok()
-        })
 }
 
 fn required(raw: Option<&str>) -> Parsed<String> {

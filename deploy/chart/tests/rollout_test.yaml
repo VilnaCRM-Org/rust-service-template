@@ -1,0 +1,186 @@
+# The suites set their own name and image, so that renaming the chart changes no test.
+suite: the service, its settings and its Secret
+templates:
+  - templates/all.yaml
+release:
+  namespace: sample
+set:
+  vilna-service.name: sample
+  vilna-service.image.repository: ghcr.io/sample/sample
+  vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+tests:
+  - it: serves the API on 8080 and the metrics on 9090
+    values: [../values-prod.yaml]
+    documentSelector: &rollout
+      path: kind
+      value: Rollout
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - equal:
+          path: spec.template.spec.containers[0].ports[1].containerPort
+          value: 9090
+
+  - it: reads every setting from the ConfigMap and every secret from the Secret made outside the chart
+    values: [../values-prod.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - secretRef:
+                name: sample-env
+            - configMapRef:
+                name: sample
+
+  - it: never renders a Secret
+    values: [../values-prod.yaml]
+    asserts:
+      - notEqual:
+          path: kind
+          value: Secret
+
+  - it: runs without a root user, a writable root file system, capabilities or a token
+    values: [../values-prod.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+
+  - it: probes liveness without the database and readiness with it
+    values: [../values-prod.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /ping
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /ping
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /api/health
+
+  - it: stops after preStop and the shutdown grace period
+    values: [../values-prod.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 45
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds
+          value: 10
+
+  - it: routes the public API paths only
+    values: [../values-prod.yaml]
+    documentSelector:
+      path: kind
+      value: HTTPRoute
+    asserts:
+      - equal:
+          path: spec.rules[0].matches
+          value:
+            - path:
+                type: PathPrefix
+                value: /api/example_api_resources
+            - path:
+                type: Exact
+                value: /api/graphql
+
+  - it: analyses errors, latency and restarts before the last step in test
+    values: [../values-test.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.strategy.canary.steps[1].analysis.templates
+          value:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+
+  - it: analyses errors, latency and restarts after each step in prod
+    values: [../values-prod.yaml]
+    documentSelector: *rollout
+    asserts:
+      - equal:
+          path: spec.strategy.canary.steps[1].analysis.templates
+          value:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+      - equal:
+          path: spec.strategy.canary.steps[3].analysis.templates
+          value:
+            - templateName: error-rate
+            - templateName: latency-p95
+            - templateName: restarts
+
+  - it: refuses a shutdown grace period that does not fit the drain time
+    values: [../values-prod.yaml]
+    set:
+      vilna-service.config.SHUTDOWN_GRACE_PERIOD: 25s
+    asserts:
+      - failedTemplate:
+          errorMessage: 'service: SHUTDOWN_GRACE_PERIOD 25s is longer than drainSeconds 20'
+
+  - it: refuses a shutdown grace period that it cannot compare
+    values: [../values-prod.yaml]
+    set:
+      vilna-service.config.SHUTDOWN_GRACE_PERIOD: 1m
+    asserts:
+      - failedTemplate:
+          errorMessage: 'service: SHUTDOWN_GRACE_PERIOD "1m" must be whole seconds, such as 10s'
+
+  - it: refuses a secret among the public settings
+    values: [../values-prod.yaml]
+    set:
+      vilna-service.config.DATABASE_URL: postgres://user:pass@db/sample
+    asserts:
+      - failedTemplate:
+          errorPattern: 'DATABASE_URL'
+
+  - it: accepts a setting that only mentions a credential
+    values: [../values-prod.yaml]
+    documentSelector:
+      path: kind
+      value: Rollout
+    set:
+      vilna-service.config.ACCESS_TOKEN_TTL: 15m
+    asserts:
+      - isKind:
+          of: Rollout
+
+  - it: refuses a release without the owner label
+    values: [../values-prod.yaml]
+    set:
+      vilna-service.commonLabels:
+        vilna.io/cost-center: platform
+        vilna.io/owner: ''
+    asserts:
+      - failedTemplate:
+          errorPattern: 'vilna\.io~1owner'
+
+  - it: does not render without the digest of a release
+    values: [../values-prod.yaml]
+    set:
+      vilna-service.image.digest: null
+    asserts:
+      - failedTemplate:
+          errorPattern: 'digest'

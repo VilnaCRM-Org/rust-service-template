@@ -217,7 +217,7 @@ check_workflow_hygiene() {
     }
     function flush_job() {
       if (job != "") {
-        if (!has_timeout) out("job " job " has no timeout-minutes")
+        if (!has_timeout && !org_call) out("job " job " has no timeout-minutes")
         if (has_perm && !perm_ok && !(job in exempt)) out("job " job " has a permissions block without contents: read")
       }
       job = ""
@@ -353,7 +353,7 @@ check_workflow_hygiene() {
       flush_job()
       job = $1
       sub(/:$/, "", job)
-      has_timeout = 0; has_perm = 0; perm_ok = 0; body = 0
+      has_timeout = 0; has_perm = 0; perm_ok = 0; body = 0; org_call = 0
       next
     }
     in_jobs && job == "" && !skip && $0 ~ /[^[:space:]]/ { refuse_job(); next }
@@ -367,6 +367,14 @@ check_workflow_hygiene() {
     in_jobs && job != "" {
       if ($0 ~ /[^[:space:]]/) body = 1
       if ($0 ~ /^    timeout-minutes:/) { has_timeout = 1; timeout_value($0) }
+      # GitHub refuses timeout-minutes on a job that calls a reusable workflow. Only a call of a workflow of
+      # bootstrap-infrastructure at a full commit SHA is exempt; its own jobs set the timeouts.
+      if ($0 ~ /^    uses:[[:space:]]+VilnaCRM-Org\/bootstrap-infrastructure\/\.github\/workflows\/[A-Za-z0-9_-]+\.yml@/) {
+        v = $0
+        sub(/^[^@]*@/, "", v)
+        sub(/[[:space:]]+(#.*)?$/, "", v)
+        if (length(v) == 40 && v ~ /^[0-9a-f]+$/) org_call = 1
+      }
       # The value of the key ends at the next line of the indentation of the key (the next key of the job, such as
       # steps:), so the `with:` inputs of a step, such as permission-contents: write of create-github-app-token,
       # are no scopes of the job token.

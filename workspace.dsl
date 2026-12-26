@@ -5,14 +5,20 @@ workspace "Service architecture" "C4 model of the service: system context, conta
             "structurizr.groupSeparator" "/"
         }
         apiClient = person "API client" "A person or program that calls the REST and GraphQL API."
-        messageBroker = softwareSystem "Message broker" "Amazon SQS, or LocalStack in development." {
+        prometheus = softwareSystem "Prometheus" "Scrapes the metrics of the service from inside the cluster." {
+            tags "External"
+        }
+        kafka = softwareSystem "Apache Kafka" "The events, retry and dead-letter topics." {
+            tags "External"
+        }
+        flagRelay = softwareSystem "Flag service" "Answers feature flags over OFREP; optional." {
             tags "External"
         }
         system = softwareSystem "Service" "A VilnaCRM service built from the Rust service template." {
-            database = container "Database" "Stores the data of every bounded context." "PostgreSQL 16" {
+            database = container "Database" "Stores the data of every bounded context." "PostgreSQL 19" {
                 tags "Database"
             }
-            service = container "Service binary" "Serves REST under /api, GraphQL at /api/graphql, /api/health and /ping; also runs migrations and exports the API contracts." "Rust, axum, tokio" {
+            service = container "Service binary" "Serves REST under /api, GraphQL at /api/graphql, /api/health and /ping; also runs migrations, relays the outbox, consumes events and exports the API contracts." "Rust, axum, tokio" {
                 compositionRoot = component "service" "Composition root: CLI, configuration, wiring, router, middleware, OpenAPI document, GraphQL schema." "Rust crate"
                 group "Shared" {
                     group "Shared/Domain" {
@@ -21,12 +27,12 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Shared/Application" {
-                        sharedApplication = component "shared-application" "Problem document, problem-aware extractors, fallbacks, request timeout, GraphQL error helpers." "Rust crate" {
+                        sharedApplication = component "shared-application" "Problem document, problem-aware extractors, fallbacks, request timeout, GraphQL error helpers, outbox relay, message consumer, feature flags, metric sampling." "Rust crate" {
                             tags "Application"
                         }
                     }
                     group "Shared/Infrastructure" {
-                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, connection pool, migrator, SQS client factory." "Rust crate" {
+                        sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, metric registry, connection pool, migrator, Kafka producer and consumer, outbox and processed-message stores, feature flags." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -43,7 +49,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                         }
                     }
                     group "Internal/HealthCheck/Infrastructure" {
-                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL, cache and SQS probes." "Rust crate" {
+                        healthCheckInfrastructure = component "health-check-infrastructure" "PostgreSQL, cache and Kafka probes." "Rust crate" {
                             tags "Infrastructure"
                         }
                     }
@@ -66,7 +72,7 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                     }
                 }
                 compositionRoot -> sharedApplication "Uses fallbacks and middleware"
-                compositionRoot -> sharedInfrastructure "Builds buses, cache, pool and SQS client"
+                compositionRoot -> sharedInfrastructure "Builds buses, cache and pool"
                 compositionRoot -> healthCheckApplication "Mounts the health route"
                 compositionRoot -> healthCheckInfrastructure "Registers the probes"
                 compositionRoot -> someModuleApplication "Mounts routes, registers handlers and subscribers"
@@ -81,20 +87,23 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                 healthCheckApplication -> sharedApplication "Returns problem documents"
                 healthCheckApplication -> sharedDomain "Formats the error chain of a failed probe"
                 healthCheckInfrastructure -> healthCheckDomain "Implements HealthProbe"
-                healthCheckInfrastructure -> sharedDomain "Uses the Cache port"
+                healthCheckInfrastructure -> sharedDomain "Uses the Cache and broker health ports"
                 someModuleDomain -> sharedDomain "Uses aggregate root, events and value objects"
                 someModuleApplication -> someModuleDomain "Uses the aggregate and the repository port"
                 someModuleApplication -> sharedDomain "Dispatches through the bus ports"
                 someModuleApplication -> sharedApplication "Uses extractors and problem documents"
                 someModuleInfrastructure -> someModuleDomain "Implements the repository port"
                 someModuleInfrastructure -> sharedDomain "Uses shared value objects"
+                someModuleInfrastructure -> sharedInfrastructure "Appends outbox rows"
                 sharedInfrastructure -> database "Opens the connection pool and applies migrations" "SQL over TCP"
                 healthCheckInfrastructure -> database "Runs SELECT 1" "SQL over TCP"
                 someModuleInfrastructure -> database "Reads and writes example_api_resources" "SQL over TCP"
             }
         }
         apiClient -> system.service "Calls the REST and GraphQL API" "HTTP, JSON"
-        system.service.healthCheckInfrastructure -> messageBroker "Calls ListQueues" "HTTPS, AWS SDK"
+        system.service.sharedInfrastructure -> kafka "Publishes and consumes events" "Kafka protocol, TLS"
+        system.service.sharedInfrastructure -> flagRelay "Evaluates feature flags" "HTTP, OFREP"
+        prometheus -> system.service "Scrapes /metrics on the management port" "HTTP, Prometheus text"
     }
     views {
         systemContext system "SystemContext" "The service, its callers and the systems it depends on." {

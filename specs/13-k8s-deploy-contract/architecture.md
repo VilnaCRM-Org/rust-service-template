@@ -101,6 +101,8 @@ The service name used by the chart, the image and the routes file is the reposit
 
 Architecture-model impact (`workspace.dsl`): the external system `messageBroker` becomes Apache Kafka (SCRAM over TLS), a new external system Prometheus scrapes the service, and the relationships `sharedInfrastructure -> messageBroker`, `healthCheckInfrastructure` (no call) and `compositionRoot -> sharedInfrastructure` change. `make validate-architecture-model` proves it.
 
+This was the plan of these lists; what a maintainer applies is `protected-configuration-request.md` with its patch.
+
 Allow-list impact (`architecture.toml`, protected): infrastructure `external` loses `aws-config`, `aws-sdk-sqs` and gains `krafka`, `serde`, `serde_json` and `tokio` (today `tokio` is only in its `dev_external`, but the producer, the consumer loop, the metadata refresh and the outbox relay run tasks and timers); infrastructure `dev_external` loses `aws-smithy-mocks` and gains `jsonschema`;
 application `external` gains `serde_json` (the mapping builds the JSON payload); the application `forbidden_transitive` list (where the AWS names sit today, not the domain list) keeps the two AWS names and gains `krafka`, and the domain `forbidden_transitive` list gains `krafka`.
 Any further crate that the spikes of Stories 12.2 and 12.3 name (for example a PEM loader for the custom CA) is added by one amendment of the same request before the story continues. The additions are in Story 12.0, the removals in Story 12.1.

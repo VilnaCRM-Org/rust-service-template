@@ -33,7 +33,7 @@ The first `make start` builds the development image and compiles the workspace i
 
 ## Port clashes
 
-The environment publishes four ports on `127.0.0.1`: the service on `APP_PORT` (8081), PostgreSQL on `DB_PORT` (5432), LocalStack on `LOCALSTACK_PORT` (4566) and the Structurizr viewer on `STRUCTURIZR_PORT` (8080). When one is taken, `make start` or `make start-deps` fails with Docker's "port is already allocated" message.
+The environment publishes five ports on `127.0.0.1`: the service on `APP_PORT` (8081), PostgreSQL on `DB_PORT` (5432), Kafka on `KAFKA_PORT` (9095, plaintext) and `KAFKA_TLS_PORT` (9096, SASL over TLS) and the Structurizr viewer on `STRUCTURIZR_PORT` (8080). When one is taken, `make start` or `make start-deps` fails with Docker's "port is already allocated" message.
 
 Pick another port for the run, for example:
 
@@ -42,6 +42,10 @@ DB_PORT=15432 make start-deps
 ```
 
 `.env` builds `DATABASE_URL` from `DB_PORT`, so the service and the tests follow the new port. To run a second environment next to the first, also give it its own project name (`PROJECT_NAME=other`), so the containers and volumes do not collide. Each project name gets its own containers, network and volumes.
+
+## The database does not start after an update
+
+PostgreSQL refuses a data directory of another major version, so a volume created by an older `DB_VERSION` stops the `database` container with "database files are incompatible with server". Remove the development data with `docker compose down --volumes` and run `make start` again, or keep the old version for one run (`DB_VERSION=16 make start`) and dump the data first.
 
 ## Stale `.sqlx`
 

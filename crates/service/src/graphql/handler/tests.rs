@@ -303,3 +303,14 @@ fn the_pin_check_accepts_exact_versions_only() {
     assert!(!is_pinned("https://unpkg.com/react/umd/react.js"));
     assert!(!is_pinned("https://unpkg.com/react@18.3.1"));
 }
+
+/// The parser must count the depth through raw values too, or one request overflows the stack.
+#[tokio::test]
+async fn variables_that_hide_their_depth_are_refused() {
+    let variables = test_support::nested::raw_value_bomb(3);
+    let body = format!(r#"{{"query":"{{ __typename }}","variables":{{"a":{variables}}}}}"#);
+
+    let response = send(post_json(&body)).await;
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

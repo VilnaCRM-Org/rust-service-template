@@ -28,6 +28,8 @@ Run the targets below, in this order, before you declare a change complete. The 
 ```bash
 make validate-configuration
 make validate-invariants
+make check-no-aws
+make validate-delivery-contract
 make secrets-scan
 make lint-repo
 make lint-load-tests
@@ -41,6 +43,7 @@ make architecture
 make check-security
 make unused-dependencies
 make check-requirements
+make validate-chart
 make docs-check
 make setup-test-db
 make validate-sqlx-metadata
@@ -52,7 +55,9 @@ make validate-openapi-spec
 make openapi-diff
 make graphql-diff
 make mutation-tests-diff
+make check-base-images
 make build-prod-image
+make smoke-image
 make image-scan
 make schemathesis-validate
 make smoke-load-tests

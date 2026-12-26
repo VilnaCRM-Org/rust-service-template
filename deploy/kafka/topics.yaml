@@ -1,0 +1,14 @@
+# Topics of the service. The platform creates them (bootstrap-infrastructure); the service never does.
+# One `- name:` per topic and one `key: value` per line. Names follow KAFKA_EVENTS_TOPIC and begin with
+# the service name without `-service`. `vilna-service.kafka` replaces this file with version 0.9.0 of
+# the library chart (docs/deployment.md, "Kafka of the platform").
+topics:
+  - name: rust-service-template.events.v1
+    partitions: 3
+    retention.ms: 1209600000 # 14 days
+  - name: rust-service-template.events.v1.retry
+    partitions: 3
+    retention.ms: 1209600000
+  - name: rust-service-template.events.v1.dlq
+    partitions: 3
+    retention.ms: 2592000000 # 30 days

@@ -20,7 +20,7 @@ A service that adds pull-request workflows of its own lists their jobs in a seco
 
 Every pull-request workflow runs on pull requests to `main` and on pushes to `main`. The tables name every job by its id, with the check name that GitHub shows in brackets. Mark the jobs in the column "Required" as required status checks of the branch protection of `main`.
 
-A job that is skipped counts as passing for a required check. This is intended for a documentation-only change: jobs that depend on the change detection (the "code" jobs) are skipped for a documentation-only change. Every job is a "code" job except the `changes` job itself, the aggregators `mutation-tests` and `bats` (they always run and pass when their matrix was skipped), and `secrets-scan`, `lint-repo`, `invariants`, `docs-check`, `title` and `validate-configuration`, which run for every change. The job `title` is also skipped for Dependabot pull requests and for pull requests labelled `template_sync`. A job that has nothing to do reports why in its log.
+A job that is skipped counts as passing for a required check. This is intended for a documentation-only change: jobs that depend on the change detection (the "code" jobs) are skipped for a documentation-only change. Every job is a "code" job except the `changes` job itself, the aggregators `mutation-tests` and `bats` (they always run and pass when their matrix was skipped), and `delivery-contract`, `deploy-chart`, `secrets-scan`, `lint-repo`, `invariants`, `check-no-aws`, `docs-check`, `title` and `validate-configuration`, which run for every change. The job `title` is also skipped for Dependabot pull requests and for pull requests labelled `template_sync`. A job that has nothing to do reports why in its log.
 
 The `changes` job of each workflow is a required check too, under a name of its own ("Changes (Quality)", "Changes (Tests)" and so on). This is what makes a failure of the change detection block the merge: when `changes` fails or is cancelled, every code job that needs it is skipped, and the skipped jobs would count as passing, so the red `changes` check is the only signal left. The names are unique because a required check is matched by name: seven checks called "Changes" would all be satisfied by any one of them.
 
@@ -99,8 +99,31 @@ The matrix jobs have an aggregator job with a fixed name. The aggregator is the 
 | `changes` | Changes (Repository) | none | yes |
 | `lint-repo` | Repository lint | G23 | yes |
 | `invariants` | Repository invariants | G31 | yes |
+| `check-no-aws` | No AWS dependency | G32 | yes |
 | `docs-check` | Documentation drift | G26 | yes |
 | `architecture-model` | Architecture model | G27 | yes |
+| `delivery-contract` | Delivery contract | G33 | yes |
+| `deploy-chart` | Deploy chart | G34 | yes |
+
+### `multi-arch.yml` (Multi-arch)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `changes` | Changes (Multi-arch) | none | yes |
+| `native-image` | Native image (ubuntu-24.04), Native image (ubuntu-24.04-arm) | G35, G36, G10 (one architecture) | no |
+| `multi-arch` | Multi-architecture image | G35, G36, G10 (aggregator) | yes |
+
+### `service-ci.yml` (service-ci)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `release` | release / Release shape | only the release App changes `deploy/chart/release.yaml` | yes |
+
+`publish.yml` runs on a push to `main` only. Its jobs `release` and `smoke` have no pull-request check.
+
+### Deployment settings
+
+A service that publishes creates the environment `publish`, restricted to `main`, holding `COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD`. A service that publishes leaves the release App unset ([known limitation](deployment.md#publish)). Protect `main` with a ruleset that requires the checks above and allows the release App to merge, and protect the deploy/prod branch and the prod/ tags so that only that App writes them (the release guide of bootstrap-infrastructure).
 
 The jobs that are not required have a reason:
 
@@ -141,6 +164,8 @@ The file is the PHP template's `.coderabbit.yaml` unchanged (FR97). The test "FR
 | `PERSONAL_ACCESS_TOKEN` | secret | `template-sync-pat.yml` | the job succeeds with a notice |
 | `CODECOV_TOKEN` | secret | job `tests` | the upload step is skipped with a notice; the coverage gate is unaffected |
 | `CODE_SCANNING_ENABLED` | repository variable | `clippy-sarif-upload`, `codeql` and the scheduled `code-scanning` job | unset: published in a public repository, skipped with a notice in a private one |
+| `SERVICE_PUBLISH_ENABLED` | repository variable | `publish.yml` | every publish job is skipped |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | secrets of the environment `publish` | `publish.yml` | the publish fails before it builds |
 | `GITHUB_TOKEN` | automatic | every workflow | not a setting; it is read-only except where a job states otherwise |
 
 No step reads a secret in a condition. A job that needs an optional secret writes a notice to its log when the secret is missing and skips the later steps, so a repository without any of these settings stays green. `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` are not used.
@@ -180,8 +205,6 @@ The template does not ship the following. Each is a decision for the owners of a
 - Auto-merge for pull requests whose required checks passed.
 - A stale bot for abandoned issues and pull requests.
 - OSSF Scorecard, to publish a supply-chain score.
-- Multi-architecture container images (the images of the template are built for the architecture of the runner).
-- Image publishing with an SBOM and provenance attestation.
 - Stored performance baselines and a trend comparison of the load tests.
 - An automatic issue for a failed scheduled run.
 - Automatic updates of the versions in `make/tool-versions.mk` (a maintainer reviews it, see `docs/operations.md`).

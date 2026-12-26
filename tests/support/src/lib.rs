@@ -7,6 +7,7 @@ pub mod clock;
 pub mod fixture;
 pub mod id;
 pub mod log;
+pub mod nested;
 pub mod probe;
 pub mod repository;
 pub mod seed;

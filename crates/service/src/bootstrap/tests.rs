@@ -21,7 +21,9 @@ use test_support::probe::StubProbe;
 use test_support::repository::InMemoryExampleApiResourceRepository;
 use tower::ServiceExt as _;
 
-use super::{Adapters, BootstrapError, event_bus, register_commands, register_queries, router};
+use super::{
+    Adapters, Background, BootstrapError, event_bus, register_commands, register_queries, router,
+};
 use crate::cli::ServeArgs;
 use crate::config::Config;
 
@@ -42,7 +44,6 @@ impl Answer {
 fn config(app_env: &str) -> Config {
     let mut args = ServeArgs {
         app_env: Some(app_env.to_owned()),
-        aws_region: Some("us-east-1".to_owned()),
         ..ServeArgs::default()
     };
     args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
@@ -53,7 +54,6 @@ fn healthy_probes() -> Vec<Arc<dyn HealthProbe>> {
     vec![
         Arc::new(StubProbe::healthy(Dependency::Database)),
         Arc::new(StubProbe::healthy(Dependency::Cache)),
-        Arc::new(StubProbe::healthy(Dependency::MessageBroker)),
     ]
 }
 
@@ -61,9 +61,13 @@ fn adapters() -> Adapters {
     Adapters {
         repository: Arc::new(InMemoryExampleApiResourceRepository::new()),
         probes: healthy_probes(),
-        event_bus: event_bus(),
+        event_bus: event_bus(None),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
+        metrics: Arc::default(),
+        outbox: None,
+        flags: Arc::new(shared_application::flags::DefaultFlags),
+        background: Background::default(),
     }
 }
 
@@ -157,19 +161,21 @@ async fn a_created_resource_is_audited_by_the_registered_subscriber() {
 
 #[tokio::test]
 async fn a_replaced_repository_serves_the_requests() {
-    let mut adapters = adapters();
-    adapters.repository = Arc::new(InMemoryExampleApiResourceRepository::failing());
+    let failing = Adapters {
+        repository: Arc::new(InMemoryExampleApiResourceRepository::failing()),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(failing), create()).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[tokio::test]
 async fn a_replaced_probe_decides_the_health_answer() {
-    let adapters = adapters().with_probe(Arc::new(StubProbe::failing(Dependency::Database)));
+    let probe = Arc::new(StubProbe::failing(Dependency::Database));
 
-    let answer = send(&app(adapters), get("/api/health")).await;
+    let answer = send(&app(adapters().with_probe(probe)), get("/api/health")).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(
@@ -186,10 +192,9 @@ async fn a_replaced_probe_decides_the_health_answer() {
 
 #[tokio::test]
 async fn a_failing_cache_behind_the_cache_probe_is_reported() {
-    let cache_probe = CacheProbe::new(Arc::new(StubCache::failing()));
-    let adapters = adapters().with_probe(Arc::new(cache_probe));
+    let probe = Arc::new(CacheProbe::new(Arc::new(StubCache::failing())));
 
-    let answer = send(&app(adapters), get("/api/health")).await;
+    let answer = send(&app(adapters().with_probe(probe)), get("/api/health")).await;
 
     assert_eq!(answer.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(
@@ -207,13 +212,13 @@ async fn a_failing_cache_behind_the_cache_probe_is_reported() {
 #[tokio::test]
 async fn a_replaced_event_bus_receives_the_event() {
     let recording = Arc::new(RecordingEventBus::new());
-    let mut adapters = adapters();
-    adapters.event_bus = {
-        let port: Arc<dyn EventBus> = Arc::<RecordingEventBus>::clone(&recording);
-        port
+    let port: Arc<dyn EventBus> = Arc::<RecordingEventBus>::clone(&recording);
+    let recorded = Adapters {
+        event_bus: port,
+        ..adapters()
     };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(recorded), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     let published = recording.published();
@@ -223,10 +228,12 @@ async fn a_replaced_event_bus_receives_the_event() {
 
 #[tokio::test]
 async fn a_failing_event_bus_does_not_fail_the_create_request() {
-    let mut adapters = adapters();
-    adapters.event_bus = Arc::new(RecordingEventBus::failing());
+    let replaced = Adapters {
+        event_bus: Arc::new(RecordingEventBus::failing()),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     assert_eq!(answer.json()["id"], FIRST_ID);
@@ -238,10 +245,12 @@ async fn a_replaced_clock_stamps_the_event() {
     let moment = SystemTime::UNIX_EPOCH
         .checked_add(Duration::from_secs(1_700_000_000))
         .unwrap();
-    let mut adapters = adapters();
-    adapters.clock = Arc::new(FixedClock::at(moment));
+    let replaced = Adapters {
+        clock: Arc::new(FixedClock::at(moment)),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     let lines = recorder.lines();
@@ -254,10 +263,12 @@ async fn a_replaced_clock_stamps_the_event() {
 
 #[tokio::test]
 async fn a_replaced_uuid_generator_chooses_the_identifier() {
-    let mut adapters = adapters();
-    adapters.uuid_generator = Arc::new(SequenceUuidGenerator::starting_at(42));
+    let replaced = Adapters {
+        uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(42)),
+        ..adapters()
+    };
 
-    let answer = send(&app(adapters), create()).await;
+    let answer = send(&app(replaced), create()).await;
 
     assert_eq!(answer.status, StatusCode::CREATED);
     assert_eq!(answer.json()["id"], "00000000-0000-7000-8000-00000000002a");
@@ -276,14 +287,7 @@ async fn with_probe_keeps_the_order_and_the_other_probes() {
         .iter()
         .map(|probe| probe.dependency())
         .collect();
-    assert_eq!(
-        dependencies,
-        [
-            Dependency::Database,
-            Dependency::Cache,
-            Dependency::MessageBroker
-        ]
-    );
+    assert_eq!(dependencies, [Dependency::Database, Dependency::Cache]);
     let outcomes: Vec<_> = {
         let mut outcomes = Vec::new();
         for probe in &adapters.probes {
@@ -291,7 +295,7 @@ async fn with_probe_keeps_the_order_and_the_other_probes() {
         }
         outcomes
     };
-    assert_eq!(outcomes, [true, false, true]);
+    assert_eq!(outcomes, [true, false]);
 }
 
 fn create_handler(
@@ -299,7 +303,7 @@ fn create_handler(
 ) -> CreateExampleApiResourceHandler {
     CreateExampleApiResourceHandler::new(
         Arc::clone(repository),
-        event_bus(),
+        event_bus(None),
         Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         Arc::new(SequenceUuidGenerator::starting_at(1)),
     )
@@ -353,4 +357,80 @@ fn the_database_error_keeps_its_message_and_source() {
 
     assert_eq!(error.to_string(), "invalid database settings");
     assert!(std::error::Error::source(&error).is_some());
+}
+
+fn kafka_config(change: fn(&mut ServeArgs)) -> Config {
+    let mut args = ServeArgs {
+        app_env: Some("test".to_owned()),
+        ..ServeArgs::default()
+    };
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.kafka.bootstrap_servers = Some("127.0.0.1:1".to_owned());
+    change(&mut args);
+    Config::from_args(args).unwrap()
+}
+
+fn dependencies(adapters: &Adapters) -> Vec<Dependency> {
+    adapters
+        .probes
+        .iter()
+        .map(|probe| probe.dependency())
+        .collect()
+}
+
+#[tokio::test]
+async fn without_brokers_there_is_no_client_and_no_probe() {
+    let adapters = Adapters::connect(&config("test")).await.unwrap();
+
+    assert_eq!(
+        dependencies(&adapters),
+        [Dependency::Database, Dependency::Cache]
+    );
+    assert!(adapters.outbox.is_none());
+    assert!(adapters.background.monitor.is_none());
+    assert!(adapters.background.outbox_backlog.is_none());
+}
+
+#[tokio::test]
+async fn brokers_add_a_probe_and_the_task_that_feeds_it() {
+    let adapters = Adapters::connect(&kafka_config(|_args| {})).await.unwrap();
+
+    assert_eq!(
+        dependencies(&adapters),
+        [
+            Dependency::Database,
+            Dependency::Cache,
+            Dependency::MessageBroker,
+        ]
+    );
+    assert!(adapters.background.monitor.is_some());
+    assert!(adapters.outbox.is_none());
+}
+
+#[tokio::test]
+async fn the_outbox_takes_the_events_and_reports_its_backlog() {
+    let config = kafka_config(|args| {
+        args.worker.outbox_enabled = Some("true".to_owned());
+        args.kafka.events_topic = Some("orders.events.v1".to_owned());
+    });
+
+    let adapters = Adapters::connect(&config).await.unwrap();
+
+    let (_outbox, route) = adapters.outbox.as_ref().unwrap();
+    assert_eq!(route.topic, "orders.events.v1");
+    assert!(adapters.background.outbox_backlog.is_some());
+}
+
+#[tokio::test]
+async fn the_outbox_works_without_brokers() {
+    let mut args = ServeArgs::default();
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.worker.outbox_enabled = Some("true".to_owned());
+    args.flags.ofrep_url = Some("http://127.0.0.1:1".to_owned());
+    let config = Config::from_args(args).unwrap();
+
+    let adapters = Adapters::connect(&config).await.unwrap();
+
+    assert!(adapters.outbox.is_some());
+    assert!(adapters.background.monitor.is_none());
 }

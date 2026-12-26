@@ -1,0 +1,2 @@
+# GO Feature Flag file (prod), read by the platform's flag relay. Add one entry per flag; the service
+# reads them when FEATURE_FLAGS_OFREP_URL is set. No flag is defined yet.

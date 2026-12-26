@@ -1,6 +1,7 @@
 //! Application error of the example context and its conversion to a problem document.
 
 use shared_application::http::{Problem, Violation};
+use shared_application::outbox::EnvelopeError;
 use shared_domain::{BoxError, InvalidPageRequest};
 use some_module_domain::{ExampleApiResourceId, InvalidExampleApiResource, RepositoryError};
 
@@ -24,6 +25,11 @@ pub enum ExampleApiResourceError {
 impl ExampleApiResourceError {
     /// Wraps a repository failure as a storage failure.
     pub(crate) fn storage(error: RepositoryError) -> Self {
+        Self::Storage(Box::new(error))
+    }
+
+    /// Wraps a failure to build the event of a change that has to be stored with it.
+    pub(crate) fn unpublishable(error: EnvelopeError) -> Self {
         Self::Storage(Box::new(error))
     }
 }

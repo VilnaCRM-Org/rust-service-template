@@ -56,14 +56,28 @@ ENV CARGO_INCREMENTAL=1 \
 EXPOSE 8081
 CMD ["watchexec", "--restart", "--stop-signal", "SIGTERM", "--watch", "crates", "--watch", "migrations", "--watch", "Cargo.toml", "--watch", "Cargo.lock", "--", "cargo", "run", "--locked", "-p", "service", "--", "serve"]
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:cc66d222f0a7ec996b78a99fe76a969bc80b539a5016ad866c14d1949bc6d0ab AS prod
-LABEL org.opencontainers.image.licenses="CC0-1.0"
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS prod
+# This must stay the last stage: the publish workflow builds the default target.
 COPY --from=builder /out/service /app/service
+# The publish workflow passes COMMIT_SHA; a caller may give the more specific names instead.
+ARG COMMIT_SHA=unknown
+ARG SOURCE_REVISION=${COMMIT_SHA}
+ARG SOURCE_REPOSITORY=
+ARG VERSION=unknown
+ARG SERVICE_REVISION=${SOURCE_REVISION}
+ARG SERVICE_VERSION=${VERSION}
+LABEL org.opencontainers.image.licenses="CC0-1.0" \
+      org.opencontainers.image.source="${SOURCE_REPOSITORY}" \
+      org.opencontainers.image.revision="${SOURCE_REVISION}" \
+      org.opencontainers.image.version="${VERSION}"
 ENV APP_ENV=prod \
     APP_HOST=0.0.0.0 \
-    APP_PORT=8081
+    APP_PORT=8081 \
+    MANAGEMENT_PORT=9090 \
+    SERVICE_REVISION="${SERVICE_REVISION}" \
+    SERVICE_VERSION="${SERVICE_VERSION}"
 USER 65532:65532
-EXPOSE 8081
+EXPOSE 8081 9090
 STOPSIGNAL SIGTERM
 # distroless has no shell, curl or wget: the binary probes itself (exec form is mandatory).
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 CMD ["/app/service", "healthcheck"]

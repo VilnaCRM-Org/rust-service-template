@@ -14,11 +14,7 @@ use crate::support::{
 const REQUEST_ID: &str = "serve-test-1";
 
 /// The configuration of a service that starts but whose dependencies do not answer.
-const DEAD_DEPENDENCIES: [(&str, &str); 3] = [
-    ("DATABASE_URL", DEAD_DATABASE_URL),
-    ("AWS_REGION", "us-east-1"),
-    ("AWS_ENDPOINT_URL_SQS", "http://127.0.0.1:1"),
-];
+const DEAD_DEPENDENCIES: [(&str, &str); 1] = [("DATABASE_URL", DEAD_DATABASE_URL)];
 
 /// Messages written outside a request.
 const OUTSIDE_REQUESTS: [&str; 3] = ["listening", "shutdown signal received", "stopped"];
@@ -220,7 +216,11 @@ fn a_port_in_use_is_one_serve_failed_entry_and_exit_status_1() {
     let first = dead_server(&scratch, &[]);
     let port = first.port.to_string();
     let mut variables = DEAD_DEPENDENCIES.to_vec();
-    variables.extend([("APP_PORT", port.as_str()), ("APP_HOST", "127.0.0.1")]);
+    variables.extend([
+        ("APP_PORT", port.as_str()),
+        ("APP_HOST", "127.0.0.1"),
+        ("MANAGEMENT_PORT", "0"),
+    ]);
 
     let second = scratch.run(&["serve"], &variables);
     let first = first.terminate();
@@ -240,6 +240,59 @@ fn a_port_in_use_is_one_serve_failed_entry_and_exit_status_1() {
             .as_str()
             .is_some_and(|error| !error.is_empty())
     );
+    assert_eq!(first.code, Some(0));
+}
+
+#[test]
+fn metrics_are_served_on_the_management_port_only() {
+    let scratch = Scratch::new();
+    let server = dead_server(&scratch, &[("SERVICE_VERSION", "1.2.3")]);
+    let trace_id = "0af7651916cd43dd8448eb211c80319c";
+    let traceparent = format!("00-{trace_id}-b7ad6b7169203331-01");
+
+    let ping = server.request("GET", "/ping", &[("traceparent", &traceparent)], "");
+    let public = server.get("/metrics");
+    let metrics = server.management_get("/metrics");
+    let other = server.management_get("/ping");
+    let finished = server.terminate();
+
+    assert_eq!((ping.status, public.status), (200, 404));
+    assert_eq!((metrics.status, other.status), (200, 404));
+    assert!(
+        metrics
+            .body
+            .contains(r#"service_build_info{version="1.2.3",revision="unknown"} 1"#),
+        "{}",
+        metrics.body
+    );
+    assert!(metrics.body.contains(r#"http_route="unmatched""#));
+    assert!(!metrics.body.contains(r#"http_route="/ping""#));
+    let access = messages_of(&finished.lines, "request completed");
+    assert_eq!(access.len(), 2);
+    assert_eq!(access[0]["span"]["trace_id"], trace_id);
+    assert_eq!(
+        access[1]["span"]["span_id"].as_str().map(str::len),
+        Some(16)
+    );
+}
+
+#[test]
+fn a_management_port_in_use_is_a_serve_failure() {
+    let scratch = Scratch::new();
+    let first = dead_server(&scratch, &[]);
+    let port = first.management_port.to_string();
+    let mut variables = DEAD_DEPENDENCIES.to_vec();
+    variables.extend([
+        ("APP_PORT", "0"),
+        ("APP_HOST", "127.0.0.1"),
+        ("MANAGEMENT_PORT", port.as_str()),
+    ]);
+
+    let second = scratch.run(&["serve"], &variables);
+    let first = first.terminate();
+
+    assert_eq!(second.status.code(), Some(1));
+    assert!(crate::support::stdout(&second).contains("serve failed"));
     assert_eq!(first.code, Some(0));
 }
 
@@ -264,7 +317,7 @@ fn an_invalid_variable_is_one_json_entry_per_problem_and_exit_status_2() {
         .iter()
         .map(|line| line["variable"].as_str().unwrap())
         .collect();
-    assert_eq!(named, ["APP_PORT", "DATABASE_URL", "AWS_REGION"]);
+    assert_eq!(named, ["APP_PORT", "DATABASE_URL"]);
     for line in &lines {
         assert_eq!(line["message"], "invalid configuration");
         assert_eq!(line["level"], "ERROR");
@@ -295,7 +348,6 @@ fn unreachable_dependencies_do_not_stop_ping_and_health_names_them() {
     assert_eq!(health.status, 500);
     assert!(probe_took < Duration::from_secs(4), "{probe_took:?}");
     assert!(health.body.contains("Database"), "{}", health.body);
-    assert!(health.body.contains("Message broker"), "{}", health.body);
     assert!(!health.body.contains("Cache"), "{}", health.body);
     assert_eq!(finished.code, Some(0));
 }
@@ -304,7 +356,6 @@ fn unreachable_dependencies_do_not_stop_ping_and_health_names_them() {
 fn the_database_url_and_credentials_are_never_logged() {
     let scratch = Scratch::new();
     let mut variables = VALID_ENVIRONMENT.to_vec();
-    variables.push(("AWS_ENDPOINT_URL_SQS", "http://127.0.0.1:1"));
     variables[0] = ("DATABASE_URL", "postgres://app:s3cret-pass@127.0.0.1:1/app");
     let server = serve(&scratch, &variables);
     let _answer = server.get("/api/health");
@@ -345,7 +396,7 @@ async fn serve_applies_no_migration_to_a_database_that_was_never_migrated(pool: 
 }
 
 #[sqlx::test(migrations = false)]
-async fn entries_inside_nested_spans_carry_the_request_id(pool: PgPool) {
+async fn entries_written_during_a_request_carry_its_request_id(pool: PgPool) {
     let scratch = Scratch::new();
     let url = database_url(&pool).await;
     let mut owned = stack_with(&url);
@@ -358,7 +409,7 @@ async fn entries_inside_nested_spans_carry_the_request_id(pool: PgPool) {
     assert_eq!(health.status, 204, "{}", health.body);
     assert_eq!(finished.code, Some(0));
     // The one request is the only work between the start-up marker and the signal; entries of
-    // start-up (the AWS configuration is read in spans of its own) come before the marker.
+    // start-up come before the marker.
     let listening = finished
         .lines
         .iter()
@@ -368,12 +419,7 @@ async fn entries_inside_nested_spans_carry_the_request_id(pool: PgPool) {
         .iter()
         .position(|line| line["message"] == "shutdown signal received");
     let inside = &finished.lines[listening.unwrap().saturating_add(1)..signal.unwrap()];
-    assert!(
-        inside
-            .iter()
-            .any(|line| line["span"]["name"] != "http.request"),
-        "no entry was written inside a nested span: {inside:?}"
-    );
+    assert!(!inside.is_empty(), "the request wrote no entry");
     for line in inside {
         assert_eq!(line["spans"][0]["name"], "http.request", "{line}");
         assert_eq!(line["spans"][0]["request_id"], REQUEST_ID, "{line}");

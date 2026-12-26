@@ -34,8 +34,10 @@ tracing-subscriber.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
+async-trait.workspace = true
 http-body-util.workspace = true
 rstest.workspace = true
 test-support.workspace = true

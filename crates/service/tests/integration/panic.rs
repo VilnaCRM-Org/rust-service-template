@@ -7,19 +7,20 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
+use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use clap::Parser as _;
-use health_check_domain::Dependency;
+use health_check_domain::{Dependency, HealthProbe};
 use http_body_util::BodyExt as _;
 use serde_json::Value;
-use service::bootstrap::{Adapters, event_bus, router};
+use service::bootstrap::{Adapters, Background, event_bus, router};
 use service::cli::{Cli, Command};
 use service::config::Config;
 use service::telemetry;
+use shared_domain::BoxError;
 use test_support::clock::FixedClock;
 use test_support::id::SequenceUuidGenerator;
-use test_support::probe::StubProbe;
 use test_support::repository::InMemoryExampleApiResourceRepository;
 use tower::ServiceExt as _;
 
@@ -43,11 +44,25 @@ impl io::Write for Captured {
     }
 }
 
+/// A probe that panics inside a span of its own, nested in the span of the request.
+#[derive(Debug)]
+struct PanickingInNestedSpan;
+
+#[async_trait]
+impl HealthProbe for PanickingInNestedSpan {
+    fn dependency(&self) -> Dependency {
+        Dependency::Database
+    }
+
+    async fn check(&self) -> Result<(), BoxError> {
+        tracing::info_span!("probe.check").in_scope(|| panic!("stub probe panic"))
+    }
+}
+
 fn config() -> Config {
     let Command::Serve(mut args) = Cli::parse_from(["service", "serve"]).command else {
         panic!("`serve` arguments expected");
     };
-    args.aws_region = Some("us-east-1".to_owned());
     args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
     Config::from_args(args).unwrap()
 }
@@ -59,10 +74,14 @@ async fn a_panic_is_one_json_line_with_the_request_id_and_a_500_problem() {
     telemetry::init("info", move || sink.clone()).unwrap();
     let adapters = Adapters {
         repository: Arc::new(InMemoryExampleApiResourceRepository::new()),
-        probes: vec![Arc::new(StubProbe::panicking(Dependency::Database))],
-        event_bus: event_bus(),
+        probes: vec![Arc::new(PanickingInNestedSpan)],
+        event_bus: event_bus(None),
         clock: Arc::new(FixedClock::at(SystemTime::UNIX_EPOCH)),
         uuid_generator: Arc::new(SequenceUuidGenerator::starting_at(1)),
+        metrics: Arc::default(),
+        outbox: None,
+        flags: Arc::new(shared_application::flags::DefaultFlags),
+        background: Background::default(),
     };
     let request = Request::get("/api/health")
         .header("x-request-id", REQUEST_ID)
@@ -101,9 +120,11 @@ async fn a_panic_is_one_json_line_with_the_request_id_and_a_500_problem() {
     assert!(
         lines
             .iter()
-            .all(|line| line["span"]["request_id"] == REQUEST_ID),
+            .all(|line| line["spans"][0]["request_id"] == REQUEST_ID),
         "{captured}"
     );
+    // The panic entry is written inside the nested span and still names the request.
+    assert_eq!(lines[0]["span"]["name"], "probe.check", "{captured}");
     assert_eq!(lines[0]["level"], "ERROR");
     assert!(
         lines[0]["panic"]

@@ -27,9 +27,13 @@ These files name the template and belong to the service from the start; the temp
 - The planning bundle under `specs/`: replace it with your own planning documents, or remove it.
 - `CHANGELOG.md`: reset it to the cocogitto skeleton and remove the release sections of the template, so that your changelog starts with your first release.
 
+### Rename the deploy chart
+
+The chart in `deploy/chart` must carry the name of your repository; follow [Rename the chart](deployment.md#rename-the-chart). `make ci` fails until you do. Push the rename directly to `main` first, before you add rulesets or open a pull request: the check of `service-ci.yml` accepts the placeholder release record only as a new file.
+
 ## 4. Keep or remove the example context
 
-The template ships one example bounded context under the directory crates/company-subdomain with its migration, snapshots and end-to-end features. Keep it while you learn the layout, then remove the crates, the three paths in `[workspace].members`, the `[workspace.dependencies]` entries, the example migration, the example feature files, the wiring in the `service` crate and the components in `workspace.dsl`. Run `make ci` afterwards: every gate must pass without the example. The Bats suite never depends on the example context, so it keeps passing.
+The template ships one example bounded context under the directory crates/company-subdomain with its migration, snapshots and end-to-end features. Keep it while you learn the layout, then remove the crates, the three paths in `[workspace].members`, the `[workspace.dependencies]` entries, the example migration, the example feature files (`features/observability.feature` calls the example route, so point it at one of yours), the wiring in the `service` crate, the event handler in `crates/service/src/command/consume.rs` with `consume/tests.rs`, the tests in `crates/service/tests/integration/messaging.rs` and the components in `workspace.dsl`. In the deploy chart, replace the example paths: `deploy/routes/service.json`, `vilna-service.httpRoute.rules` in `deploy/chart/values.yaml` and the route test in `deploy/chart/tests/rollout_test.yaml`. Run `make ci` afterwards: every gate must pass without the example. The Bats suite never depends on the example context, so it keeps passing.
 
 ## 5. Add a bounded context
 
@@ -68,7 +72,11 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `deny.toml`, `.trivyignore`, `.gitleaksignore`, `_typos.toml`, `.cargo/mutants.toml` | dated exceptions: advisories and licences, image findings, scan fingerprints, accepted words, equivalent mutants |
 | `crates/internal/health-check/domain/src/value_object/dependency.rs` and `crates/internal/health-check/infrastructure/src/probe.rs` | a dependency and the module declaration of its probe; a probe that needs a new client crate also changes `crates/internal/health-check/infrastructure/Cargo.toml`, which the template synchronises, so list that file by its full path in your `.templatesyncignore` in the same pull request, or the next sync removes the dependency |
 | `crates/service/Cargo.toml` and the bootstrap, command-line, configuration, routes, OpenAPI and GraphQL schema modules of that crate | wiring, commands, configuration, routes and schema roots of its contexts |
+| `crates/service/src/command/consume.rs` and `consume/tests.rs` | the handlers of the events it consumes |
+| `crates/service/tests/integration/messaging.rs`, `features/observability.feature` | the tests and scenarios that call its routes |
 | `tests/support/`, `tests/e2e/` | test doubles, world and step definitions |
+| `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, the values files and `deploy/chart/tests/` | chart name, library version, settings, hosts and the tests of them |
+| `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` | public routes, feature flags and topics |
 | `crates/service/src/http/router/tests.rs` and `crates/service/tests/integration/{bootstrap,migrate,serve,panic}.rs` | the tests that construct `Adapters` and call the routes, the table and the migration of the example context; keep them in step with your wiring |
 | files changed through an extension seam (see `docs/extension-seams.md`) | the change the seam describes; the template does not ignore these files, so add each synchronised path you change, in full from the root of the repository, to your `.templatesyncignore` in the same pull request and apply later template changes to it by hand |
 
@@ -82,9 +90,13 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `PERSONAL_ACCESS_TOKEN` | secret | the token flavour of the template sync | the job succeeds with a notice |
 | `CODECOV_TOKEN` | secret | the tests workflow | the upload is skipped with a notice; the coverage gate is unaffected |
 | `CODE_SCANNING_ENABLED` | repository variable | code-scanning publication | unset: published in a public repository, skipped in a private one; `true` enables it in a private repository that has code scanning; `false` switches it off |
+| `SERVICE_PUBLISH_ENABLED` | repository variable | `publish.yml` | nothing is published |
+| `COSIGN_PRIVATE_KEY`, `COSIGN_PASSWORD` | secrets of the environment `publish` | `publish.yml` | the publish fails before it builds |
 | `approved-config-change`, `approved-breaking-change` | labels | the change-control workflow | the gate fails on a protected or a breaking change |
 | `template_sync` | label | the sync workflows | created by the sync action |
 | `bug`, `enhancement` | labels | the issue templates | GitHub defaults |
+
+A service that publishes to the platform leaves `VILNACRM_APP_ID` and `VILNACRM_APP_PRIVATE_KEY` unset for now ([known limitation](deployment.md#publish)).
 
 The release App needs Contents, Pull requests and Workflows (read and write) and Metadata (read), and must be allowed to push to `main` in the branch protection. `docs/repository-settings.md` lists the required status checks and the other repository settings.
 
@@ -108,3 +120,34 @@ make ci
 ```
 
 `make ci` runs every gate; the ordered list is in the verification section of [`AGENTS.md`](../AGENTS.md#verification). A service that passes it is as strict as the template.
+
+## Adding Kafka, outbox and flags to an existing service
+
+A sync brings the shared crates, the workers and the compose files. It skips what your `.templatesyncignore` lists, so first add the four paths of the consumer command, its integration test and the observability feature from section 7 to that file, then copy by hand:
+
+- root `Cargo.toml`: `krafka`, `open-feature`, `open-feature-ofrep` and `jsonschema` in `[workspace.dependencies]`; then run `cargo update --workspace`
+- `crates/service/Cargo.toml`, `crates/service/src/{bootstrap,cli,config}.rs`, `crates/service/src/config/` (with `messaging.rs`), `crates/service/src/http.rs` and the tests of these modules
+- `crates/service/src/command/consume.rs` and `consume/tests.rs`, with your own handlers
+- `crates/internal/health-check/infrastructure/src/probe.rs`: `pub mod kafka;`
+- `architecture.toml`: the allow-list entries of the new crates (protected configuration)
+- `deny.toml`: the exception for the unmaintained `chrono`, which `open-feature-ofrep` brings (protected configuration)
+- `migrations/`: `*_create_outbox_messages` and `*_create_processed_messages`, up and down; then `make sqlx-prepare`
+- `.env`, `.env.test` and `docs/environment.md`: the Kafka, outbox, consumer and flag variables
+- `tests/support/`, `tests/e2e/`, `crates/service/tests/integration/` and `docs/adr/` 0014 and 0019
+- `workspace.dsl`: the descriptions of the shared components
+
+The example context shows the wiring of one event and one flag ([extension seams](extension-seams.md#events-the-outbox-and-the-consumer)); do the same in your own context.
+
+## Migrating an existing service off SQS
+
+The template no longer ships an SQS client or probe ([ADR 0013](adr/0013-sqs-is-removed.md)). A template sync never deletes a file and skips the files of your `.templatesyncignore`, so apply these steps by hand, in this order.
+
+1. Delete the files the template deleted: in `crates/shared/infrastructure`, the messaging module, its tests and `messaging.rs` of the integration tests; in `crates/internal/health-check/infrastructure`, the `sqs` probe module, its tests and `sqs_probe.rs` of the integration tests.
+2. Remove the line `pub mod sqs;` from `crates/internal/health-check/infrastructure/src/probe.rs`, which the sync skips.
+3. Remove the inherited entries `aws-config.workspace`, `aws-sdk-sqs.workspace` (the `test-util` entry too) and `aws-smithy-mocks.workspace` from the two member manifests.
+4. Remove `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from `[workspace.dependencies]` of the root `Cargo.toml`. Keep `aws-lc-rs` wherever you declare it.
+5. Run `cargo update --workspace` and commit `Cargo.lock`, which is yours and still lists the AWS packages.
+6. Run `make check-no-aws` and clear every finding in the files your `.templatesyncignore` skips. These are usually `bootstrap.rs`, `config.rs`, `cli.rs`, `.env`, the compose files, the integration tests of the `service` crate (`bootstrap`, `check_config`, `serve`, `support`), `docs/environment.md`, `docs/operations.md` and `docs/extension-seams.md`. A shared file that you changed yourself is merged by hand.
+7. In `deny.toml`, add a ban for each AWS crate your lock file held, and in `architecture.toml` remove the three crates from the `external` and `dev_external` lists but keep them in `forbidden_transitive`. Both are protected, so the change needs the label `approved-config-change`.
+
+A service that keeps SQS on purpose lists the files that carry it in its `.templatesyncignore` and owns them from then on; `make check-no-aws` then needs an exclusion of its own, which is a change to the script.

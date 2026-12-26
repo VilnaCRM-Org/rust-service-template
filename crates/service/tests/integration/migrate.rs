@@ -10,15 +10,19 @@ use tokio::time::Instant;
 use crate::support::{DEAD_DATABASE_URL, Scratch, database_url, silent_listener, stderr, stdout};
 
 const TABLE_EXISTS: &str = "SELECT to_regclass('example_api_resources') IS NOT NULL";
-const VERSION: &str = "20261110000000";
+const OUTBOX_EXISTS: &str = "SELECT to_regclass('outbox_messages') IS NOT NULL";
+const LOG_EXISTS: &str = "SELECT to_regclass('processed_messages') IS NOT NULL";
+/// The migrations, newest first: the order in which `revert` takes them back.
+const VERSIONS: [&str; 3] = ["20261224000001", "20261224000000", "20261110000000"];
 /// What a process start and the output handling may add to a wait that is bounded by its timeout.
 const MARGIN: Duration = Duration::from_millis(700);
 
 async fn table_exists(pool: &PgPool) -> bool {
-    sqlx::query_scalar(TABLE_EXISTS)
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    exists(pool, TABLE_EXISTS).await
+}
+
+async fn exists(pool: &PgPool, query: &'static str) -> bool {
+    sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
 }
 
 #[sqlx::test(migrations = false)]
@@ -31,7 +35,7 @@ async fn migrate_applies_once_and_changes_nothing_the_second_time(pool: PgPool) 
     let second = scratch.run(&["migrate"], &[("DATABASE_URL", &url)]);
 
     assert!(first.status.success());
-    assert_eq!(stdout(&first), "applied 1 migration(s)\n");
+    assert_eq!(stdout(&first), "applied 3 migration(s)\n");
     assert_eq!(stderr(&first), "");
     assert!(table_after_first);
     assert!(second.status.success());
@@ -41,25 +45,35 @@ async fn migrate_applies_once_and_changes_nothing_the_second_time(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
-async fn revert_removes_the_table_and_migrate_creates_it_again(pool: PgPool) {
+async fn revert_takes_one_migration_at_a_time_and_migrate_applies_them_again(pool: PgPool) {
     let url = database_url(&pool).await;
     let scratch = Scratch::new();
     let variables = [("DATABASE_URL", url.as_str())];
     assert!(scratch.run(&["migrate"], &variables).status.success());
 
     let first = scratch.run(&["migrate", "revert"], &variables);
-    let table_after_first = table_exists(&pool).await;
+    let after_first = (
+        exists(&pool, LOG_EXISTS).await,
+        exists(&pool, OUTBOX_EXISTS).await,
+        table_exists(&pool).await,
+    );
     let second = scratch.run(&["migrate", "revert"], &variables);
+    let third = scratch.run(&["migrate", "revert"], &variables);
+    let table_after_third = table_exists(&pool).await;
+    let fourth = scratch.run(&["migrate", "revert"], &variables);
     let again = scratch.run(&["migrate"], &variables);
 
-    assert!(first.status.success());
-    assert_eq!(stdout(&first), format!("reverted {VERSION}\n"));
-    assert_eq!(stderr(&first), "");
-    assert!(!table_after_first);
-    assert!(second.status.success());
-    assert_eq!(stdout(&second), "nothing to revert\n");
+    for (output, version) in [&first, &second, &third].into_iter().zip(VERSIONS) {
+        assert!(output.status.success());
+        assert_eq!(stdout(output), format!("reverted {version}\n"));
+        assert_eq!(stderr(output), "");
+    }
+    assert_eq!(after_first, (false, true, true));
+    assert!(!table_after_third);
+    assert!(fourth.status.success());
+    assert_eq!(stdout(&fourth), "nothing to revert\n");
     assert!(again.status.success());
-    assert_eq!(stdout(&again), "applied 1 migration(s)\n");
+    assert_eq!(stdout(&again), "applied 3 migration(s)\n");
     assert!(table_exists(&pool).await);
 }
 

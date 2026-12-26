@@ -8,10 +8,6 @@ services:
     environment:
       APP_ENV: prod
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      AWS_REGION: ${AWS_REGION:?AWS_REGION is required}
-      AWS_ENDPOINT_URL_SQS: !reset null # real SQS through the default credential chain
-      AWS_ACCESS_KEY_ID: !reset null
-      AWS_SECRET_ACCESS_KEY: !reset null
     deploy:
       resources:
         limits:
@@ -39,5 +35,6 @@ services:
   database:
     profiles: [local]
 
-  localstack:
+  # Kafka is provided by the platform; the local broker is for development and tests.
+  kafka:
     profiles: [local]

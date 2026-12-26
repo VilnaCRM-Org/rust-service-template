@@ -1,0 +1,16 @@
+# Local cluster (Tilt, deploy/Tiltfile): one replica, no release canary, no platform add-ons.
+vilna-service:
+  replicas: 1
+  priorityClassName: vilna-test
+  # Tilt replaces the tag with the one it built; the digest only satisfies the schema.
+  image:
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  canary:
+    trafficRouting:
+      enabled: false
+    steps:
+      - setWeight: 100
+  analysis:
+    enabled: false
+  httpRoute:
+    enabled: false

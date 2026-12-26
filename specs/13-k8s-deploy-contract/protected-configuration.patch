@@ -1,0 +1,343 @@
+diff --git a/.trivyignore b/.trivyignore
+index 261aa63..a021a3d 100644
+--- a/.trivyignore
++++ b/.trivyignore
+@@ -3,3 +3,6 @@
+ #   # <date of acceptance>: <reason>. Review by <review date, at most three months later>.
+ #   <identifier, for example CVE-2026-00000>
+ # A fix is preferred; an entry is only for a finding that has no fix yet.
++# 2026-12-24: glibc (libc6 of the distroless base) has no fix in Debian 13, which rates it a minor issue; it needs the
++# CP1255 character set (locale yi_US), and the service sets no locale. Review by 2027-01-22.
++CVE-2026-146838 exp:2027-01-22
+diff --git a/architecture.toml b/architecture.toml
+index 8064a9f..f8bd2c5 100644
+--- a/architecture.toml
++++ b/architecture.toml
+@@ -17,7 +17,7 @@ depends_on = ["domain"]
+ external = ["async-trait", "thiserror", "uuid"]
+ dev_external = ["proptest", "rstest", "tokio"]
+ # These must not even be reachable through non-dev dependencies.
+-forbidden_transitive = ["axum", "hyper", "reqwest", "sqlx", "tokio"]
++forbidden_transitive = ["axum", "hyper", "krafka", "reqwest", "sqlx", "tokio"]
+ 
+ [[layer]]
+ name = "application"
+@@ -32,6 +32,7 @@ external = [
+     "futures-util",
+     "humantime",
+     "serde",
++    "serde_json",
+     "thiserror",
+     "tokio",
+     "tracing",
+@@ -40,8 +41,16 @@ external = [
+     "uuid",
+     "validator",
+ ]
+-dev_external = ["http-body-util", "proptest", "rstest", "serde_json", "tokio", "tower"]
+-forbidden_transitive = ["aws-config", "aws-sdk-sqs", "moka", "sqlx"]
++dev_external = [
++    "http-body-util",
++    "jsonschema",
++    "proptest",
++    "rstest",
++    "serde_json",
++    "tokio",
++    "tower",
++]
++forbidden_transitive = ["aws-config", "aws-sdk-sqs", "krafka", "moka", "sqlx"]
+ 
+ [[layer]]
+ name = "infrastructure"
+@@ -51,15 +60,17 @@ depends_on = ["domain", "infrastructure"]
+ dev_depends_on = ["test-support"]
+ external = [
+     "async-trait",
+-    "aws-config",
+-    "aws-sdk-sqs",
++    "krafka",
+     "moka",
++    "open-feature",
++    "open-feature-ofrep",
+     "sqlx",
+     "thiserror",
++    "tokio",
+     "tracing",
+     "uuid",
+ ]
+-dev_external = ["aws-smithy-mocks", "rstest", "tokio"]
++dev_external = ["krafka", "rstest", "tokio"]
+ forbidden_transitive = ["async-graphql", "axum", "utoipa"]
+ 
+ [[layer]]
+diff --git a/deny.toml b/deny.toml
+index e8a9631..96cb28e 100644
+--- a/deny.toml
++++ b/deny.toml
+@@ -14,6 +14,8 @@ yanked = "deny"
+ unmaintained = "all"
+ ignore = [
+     # { id = "RUSTSEC-0000-0000", reason = "why this is acceptable, and until when" },
++    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained, no patched version; the service parses durations and formats times with it, and cucumber requires it. Review by 2027-06-30" },
++    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, no patched version; open-feature-ofrep requires it. Review by 2027-06-30" },
+ ]
+ 
+ [licenses]
+@@ -43,6 +45,27 @@ highlight = "all"
+ deny = [
+     { crate = "openssl-sys", reason = "TLS goes through rustls; no system OpenSSL in the image" },
+     { crate = "native-tls", reason = "TLS goes through rustls" },
++    { crate = "aws-config", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-credential-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-runtime", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-sdk-sqs", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-sdk-sts", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-sigv4", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-async", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-http", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-http-client", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-json", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-mocks", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-observability", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-protocol-test", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-query", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-runtime", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-runtime-api", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-runtime-api-macros", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-schema", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-smithy-xml", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
++    { crate = "aws-types", reason = "no AWS dependency; see docs/adr/0013-sqs-is-removed.md" },
+ ]
+ 
+ [bans.workspace-dependencies]
+diff --git a/protected-config.toml b/protected-config.toml
+index 30b60df..425e531 100644
+--- a/protected-config.toml
++++ b/protected-config.toml
+@@ -38,6 +38,13 @@ files = [
+     "scripts/secrets-scan.sh",
+     "scripts/image-scan.sh",
+     "scripts/validate-architecture-model.sh",
++    "scripts/validate-chart.sh",
++    "scripts/check-thin-chart.sh",
++    "scripts/validate-delivery-contract.sh",
++    "scripts/check-base-images.sh",
++    "scripts/check-no-aws.sh",
++    "scripts/smoke-image.sh",
++    "deploy/verify/layers.txt",
+     "scripts/claude/guard-protected-files.sh",
+     "tests/Load/eslint.config.js",
+     "tests/Load/utils/thresholdsBuilder.js",
+diff --git a/scripts/check-invariants.sh b/scripts/check-invariants.sh
+index 275f71a..fa1e870 100755
+--- a/scripts/check-invariants.sh
++++ b/scripts/check-invariants.sh
+@@ -217,7 +217,7 @@ check_workflow_hygiene() {
+     }
+     function flush_job() {
+       if (job != "") {
+-        if (!has_timeout) out("job " job " has no timeout-minutes")
++        if (!has_timeout && !org_call) out("job " job " has no timeout-minutes")
+         if (has_perm && !perm_ok && !(job in exempt)) out("job " job " has a permissions block without contents: read")
+       }
+       job = ""
+@@ -353,7 +353,7 @@ check_workflow_hygiene() {
+       flush_job()
+       job = $1
+       sub(/:$/, "", job)
+-      has_timeout = 0; has_perm = 0; perm_ok = 0; body = 0
++      has_timeout = 0; has_perm = 0; perm_ok = 0; body = 0; org_call = 0
+       next
+     }
+     in_jobs && job == "" && !skip && $0 ~ /[^[:space:]]/ { refuse_job(); next }
+@@ -367,6 +367,14 @@ check_workflow_hygiene() {
+     in_jobs && job != "" {
+       if ($0 ~ /[^[:space:]]/) body = 1
+       if ($0 ~ /^    timeout-minutes:/) { has_timeout = 1; timeout_value($0) }
++      # GitHub refuses timeout-minutes on a job that calls a reusable workflow. Only a call of a workflow of
++      # bootstrap-infrastructure at a full commit SHA is exempt; its own jobs set the timeouts.
++      if ($0 ~ /^    uses:[[:space:]]+VilnaCRM-Org\/bootstrap-infrastructure\/\.github\/workflows\/[A-Za-z0-9_-]+\.yml@/) {
++        v = $0
++        sub(/^[^@]*@/, "", v)
++        sub(/[[:space:]]+(#.*)?$/, "", v)
++        if (length(v) == 40 && v ~ /^[0-9a-f]+$/) org_call = 1
++      }
+       # The value of the key ends at the next line of the indentation of the key (the next key of the job, such as
+       # steps:), so the `with:` inputs of a step, such as permission-contents: write of create-github-app-token,
+       # are no scopes of the job token.
+diff --git a/tests/CLI/bats/make_execution_mode.bats b/tests/CLI/bats/make_execution_mode.bats
+index f0619b0..a94c28d 100644
+--- a/tests/CLI/bats/make_execution_mode.bats
++++ b/tests/CLI/bats/make_execution_mode.bats
+@@ -38,12 +38,13 @@ setup_file() {
+   unset COMPOSE_PROJECT_NAME CI IN_DEV_CONTAINER RUN_IN_CONTAINER
+   export PROJECT_NAME="bats-exec-${suffix}"
+   # free_port of the helper (20000 to 32767, below the ephemeral ports) keeps the chosen ports in a file, so the
+-  # four command substitutions cannot draw the same port twice.
++  # command substitutions cannot draw the same port twice.
+   DB_PORT="$(free_port)"
+-  LOCALSTACK_PORT="$(free_port)"
++  KAFKA_PORT="$(free_port)"
++  KAFKA_TLS_PORT="$(free_port)"
+   APP_PORT="$(free_port)"
+   STRUCTURIZR_PORT="$(free_port)"
+-  export DB_PORT LOCALSTACK_PORT APP_PORT STRUCTURIZR_PORT
++  export DB_PORT KAFKA_PORT KAFKA_TLS_PORT APP_PORT STRUCTURIZR_PORT
+   # An image that an earlier `make start` of this checkout built is reused; otherwise `make start` builds it.
+   if [[ -z "${DEV_IMAGE:-}" ]]; then
+     if docker image inspect "$(_default_dev_image)" >/dev/null 2>&1; then
+@@ -133,7 +134,7 @@ probe_makefile() {
+   refute_output --partial 'docker compose exec'
+   RUN_IN_CONTAINER=1 run make --no-print-directory -n start-deps
+   assert_success
+-  assert_output --partial 'up --detach --wait --no-recreate database localstack'
++  assert_output --partial 'up --detach --wait --no-recreate database kafka'
+   refute_output --partial 'compose exec'
+ }
+ 
+@@ -203,17 +204,17 @@ probe_makefile() {
+ }
+ 
+ @test "inside the container the URLs use the in-network ports whatever .env publishes" {
+-  # Host ports in .env that differ from the in-network ports 5432 and 4566. The container reads the bind-mounted
++  # Host ports in .env that differ from the in-network ports 5432 and 9092. The container reads the bind-mounted
+   # .env, and compose gives it the in-network ports, which win over the file.
+-  sed -e 's/^DB_PORT=.*/DB_PORT=15432/' -e 's/^LOCALSTACK_PORT=.*/LOCALSTACK_PORT=14566/' .env >"${tmp}/env"
+-  run grep -c -E '^(DB_PORT=15432|LOCALSTACK_PORT=14566)$' "${tmp}/env"
++  sed -e 's/^DB_PORT=.*/DB_PORT=15432/' -e 's/^KAFKA_PORT=.*/KAFKA_PORT=19095/' .env >"${tmp}/env"
++  run grep -c -E '^(DB_PORT=15432|KAFKA_PORT=19095)$' "${tmp}/env"
+   assert_output '2'
+   plant_replace .env "${tmp}/env"
+-  probe_makefile "scripts/with-env.sh .env .env.test -- printenv DATABASE_URL AWS_ENDPOINT_URL_SQS"
++  probe_makefile "scripts/with-env.sh .env .env.test -- printenv DATABASE_URL KAFKA_BOOTSTRAP_SERVERS"
+   RUN_IN_CONTAINER=1 run make --no-print-directory -f Makefile -f "${tmp}/probe.mk" probe
+   assert_success
+   assert_line --index 0 --regexp '^postgres://[^@]+@database:5432/app_test$'
+-  assert_line --index 1 'http://localstack:4566'
++  assert_line --index 1 'kafka:9092'
+ }
+ 
+ @test "TEST_SEED=7 reaches a command behind EXEC" {
+diff --git a/tests/CLI/bats/make_general.bats b/tests/CLI/bats/make_general.bats
+index fc5283a..4e513ce 100644
+--- a/tests/CLI/bats/make_general.bats
++++ b/tests/CLI/bats/make_general.bats
+@@ -580,7 +580,7 @@ PROBE
+     bash -c "source tests/CLI/bats/test_helper.bash && isolate_make_environment && make --no-print-directory -f Makefile -f \"\$1\" probe" \
+     _ "${tmp}/probe.mk"
+   assert_success
+-  assert_line 'outer: BATS_ARGS=[] BATS_PATH=[tests/CLI/bats] CI_STAGES=[ci-preflight ci-static-analysis ci-tests ci-contracts ci-mutation ci-delivery ci-cli] DEPS=[database localstack] base_ref=[origin/main]'
++  assert_line 'outer: BATS_ARGS=[] BATS_PATH=[tests/CLI/bats] CI_STAGES=[ci-preflight ci-static-analysis ci-tests ci-contracts ci-mutation ci-delivery ci-cli] DEPS=[database kafka] base_ref=[origin/main]'
+   assert_line 'kept: BUILD_IMAGE=[0] DOCKER=[/nonexistent/docker] DOCKER_COMPOSE=[nonexistent compose] APP_IMAGE=[a:b] DEV_IMAGE=[c:d] LOAD_TEST_PROJECT=[lp]'
+   assert_line 'kept: COMPOSE_PROJECT_NAME=[cpn] RUN_IN_CONTAINER=[1] DB_PORT=[1111] LOCALSTACK_PORT=[2222]'
+   assert_line 'flags: [] level=[0]'
+diff --git a/tests/CLI/bats/make_lifecycle.bats b/tests/CLI/bats/make_lifecycle.bats
+index 015315e..c9d5c74 100644
+--- a/tests/CLI/bats/make_lifecycle.bats
++++ b/tests/CLI/bats/make_lifecycle.bats
+@@ -45,10 +45,11 @@ setup_file() {
+   export BUSY_PROJECT="bats-busy-${suffix}"
+   export SICK_PROJECT="bats-sick-${suffix}"
+   DB_PORT="$(free_port)"
+-  LOCALSTACK_PORT="$(free_port)"
++  KAFKA_PORT="$(free_port)"
++  KAFKA_TLS_PORT="$(free_port)"
+   APP_PORT="$(free_port)"
+   STRUCTURIZR_PORT="$(free_port)"
+-  export DB_PORT LOCALSTACK_PORT APP_PORT STRUCTURIZR_PORT
++  export DB_PORT KAFKA_PORT KAFKA_TLS_PORT APP_PORT STRUCTURIZR_PORT
+   ALT_DB_PORT="$(free_port)"
+   ALT_LOCALSTACK_PORT="$(free_port)"
+   BUSY_LOCALSTACK_PORT="$(free_port)"
+@@ -165,10 +166,10 @@ listening_entries() {
+ # bats test_tags=slow
+ @test "make start-deps on a running environment recreates no container" {
+   local before after
+-  before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of localstack)")"
++  before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of kafka)")"
+   run make --no-print-directory start-deps
+   assert_success
+-  after="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of localstack)")"
++  after="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$(container_of database)" "$(container_of kafka)")"
+   assert_equal "${after}" "${before}"
+ }
+ 
+@@ -205,13 +206,13 @@ listening_entries() {
+ # --- a second project ------------------------------------------------------------------------------------------
+ 
+ @test "a second project creates containers named after it and is removed with its volumes" {
+-  PROJECT_NAME="${ALT_PROJECT}" DB_PORT="${ALT_DB_PORT}" LOCALSTACK_PORT="${ALT_LOCALSTACK_PORT}" \
++  PROJECT_NAME="${ALT_PROJECT}" DB_PORT="${ALT_DB_PORT}" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" \
+     run make --no-print-directory start-deps
+   assert_success
+   run docker ps --all --filter "label=com.docker.compose.project=${ALT_PROJECT}" --format '{{.Names}}'
+   assert_success
+   assert_line --regexp '^bats-alt-.*database'
+-  assert_line --regexp '^bats-alt-.*localstack'
++  assert_line --regexp '^bats-alt-.*kafka'
+   refute_output --regexp "^${PROJECT_NAME}"
+   run docker compose -p "${ALT_PROJECT}" down --volumes
+   assert_success
+@@ -257,7 +258,7 @@ services:
+       start_interval: 1s
+ OVERRIDE
+   # Every published port is its own (the stack of the first test holds the others) and is drawn right before use.
+-  PROJECT_NAME="${SICK_PROJECT}" DB_PORT="$(free_port)" LOCALSTACK_PORT="$(free_port)" APP_PORT="$(free_port)" \
++  PROJECT_NAME="${SICK_PROJECT}" DB_PORT="$(free_port)" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" APP_PORT="$(free_port)" \
+     STRUCTURIZR_PORT="$(free_port)" \
+     COMPOSE_FILE="docker-compose.yml:docker-compose.override.yml:${tmp}/unhealthy.yml" BUILD_IMAGE=0 \
+     run make --no-print-directory start
+@@ -271,7 +272,7 @@ OVERRIDE
+ # bats test_tags=slow
+ @test "make start-deps with DB_PORT set to an occupied port exits non-zero" {
+   # The port of the running development database is occupied; the second project cannot publish it.
+-  PROJECT_NAME="${BUSY_PROJECT}" DB_PORT="${DB_PORT}" LOCALSTACK_PORT="${BUSY_LOCALSTACK_PORT}" \
++  PROJECT_NAME="${BUSY_PROJECT}" DB_PORT="${DB_PORT}" KAFKA_PORT="$(free_port)" KAFKA_TLS_PORT="$(free_port)" \
+     run make --no-print-directory start-deps
+   assert_failure
+   _remove_project "${BUSY_PROJECT}"
+diff --git a/tests/CLI/bats/make_load_tests.bats b/tests/CLI/bats/make_load_tests.bats
+index 3d500c7..6e9ccde 100644
+--- a/tests/CLI/bats/make_load_tests.bats
++++ b/tests/CLI/bats/make_load_tests.bats
+@@ -209,27 +209,6 @@ STUB
+   assert_output 'average=1m10s smoke=0s spike=3m42s stress=2m26s'
+ }
+ 
+-# --- aws-load-tests against LocalStack -------------------------------------------------------------------------
+-
+-# bats test_tags=slow
+-@test "aws-load-tests with LOCAL_MODE_ENV=true prints the instance and bucket lines, and the cleanup succeeds" {
+-  require_docker
+-  run make --no-print-directory start-deps DEPS=localstack
+-  assert_success
+-  # The branch and the repository URL are given: a pull-request job checks out a detached HEAD, and a clone made
+-  # from a local path has no HTTPS origin, which the script refuses on purpose.
+-  run make --no-print-directory aws-load-tests LOCAL_MODE_ENV=true branch=load-dry-run repo_url=https://example.com/acme/service.git
+-  assert_success
+-  assert_output --partial 'Repository URL: https://example.com/acme/service.git'
+-  assert_output --partial 'Repository branch: load-dry-run'
+-  assert_output --partial 'Launched instance'
+-  assert_output --partial 'You can access the S3 bucket here'
+-  assert_file_exists tests/Load/aws-run.env
+-  run make --no-print-directory aws-load-tests-cleanup LOCAL_MODE_ENV=true
+-  assert_success
+-  assert_file_not_exists tests/Load/aws-run.env
+-}
+-
+ @test "aws-load-tests refuses a detached HEAD without a branch and exits 2 before any container or AWS call" {
+   require_command git
+   # A throw-away clone with a detached HEAD: the checkout of the developer is never touched.
+diff --git a/tests/CLI/bats/make_security.bats b/tests/CLI/bats/make_security.bats
+index 8a96d0f..85c5645 100644
+--- a/tests/CLI/bats/make_security.bats
++++ b/tests/CLI/bats/make_security.bats
+@@ -416,7 +416,4 @@ LISTING
+   run render_production_reference AWS_REGION=eu-west-1
+   assert_failure
+   assert_output --partial 'DATABASE_URL is required'
+-  run render_production_reference DATABASE_URL=postgres://app:unused@db.example.invalid:5432/app
+-  assert_failure
+-  assert_output --partial 'AWS_REGION is required'
+ }

@@ -1,0 +1,6 @@
+# The test suites and the release record are not part of the published chart.
+tests/
+release.yaml
+*.swp
+*.bak
+*.orig
