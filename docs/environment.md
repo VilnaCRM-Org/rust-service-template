@@ -116,16 +116,6 @@ Every variable a caller may set, except `PROJECT_NAME` (see below the table), is
 | `runAverage` | `true` | parameter of `execute-load-tests-script` | `runAverage` |
 | `runStress` | `true` | parameter of `execute-load-tests-script` | `runStress` |
 | `runSpike` | `true` | parameter of `execute-load-tests-script` | `runSpike` |
-| `LOCAL_MODE_ENV` | `false` | legacy: `true` makes the cloud load scripts talk to an emulator endpoint, which the compose stack no longer ships (see [the runner](load-testing.md#the-aws-runner)) | none |
-| `region` | empty (the script default applies) | `aws-load-tests`, passed as `-r` | none |
-| `ami` | empty (the script default applies) | `aws-load-tests`, passed as `-a` | none |
-| `instance_type` | empty (the script default applies) | `aws-load-tests`, passed as `-t` | none |
-| `instance_tag` | empty (the script default applies) | `aws-load-tests`, passed as `-i` | none |
-| `role` | empty (the script default applies) | `aws-load-tests`, passed as `-o` | none |
-| `branch` | empty (the script default applies) | `aws-load-tests`, passed as `-b` | none |
-| `repo_url` | empty (the `origin` remote is used) | `aws-load-tests`, passed as `-u` | none |
-| `security_group` | empty (the script default applies) | `aws-load-tests`, passed as `-s` | none |
-| `load_target` | empty (the script default applies) | `aws-load-tests`, passed as `-l` | none |
 | `name` | empty | parameter of `create-migration` (snake_case description) | none |
 | `group` | empty | parameter of `new-context` | none |
 | `context` | empty | parameter of `new-context` | none |

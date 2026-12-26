@@ -14,6 +14,6 @@ This supersedes the sentences of [ADR 0008](0008-tests-coverage-mutation.md) and
 
 ## Consequences
 
-A service that used the SQS client keeps it by owning those files itself; the steps of the migration are in [Creating a service from the template](../new-service.md#migrating-an-existing-service-off-sqs). The legacy EC2 load-test runner still names AWS. It is kept only because protected tests pin it, and it is removed with them.
+A service that used the SQS client keeps it by owning those files itself; the steps of the migration are in [Creating a service from the template](../new-service.md#migrating-an-existing-service-off-sqs). The EC2 load-test runner is removed too, with its two make targets and its tests (issue #13).
 
 Alternative rejected: keeping the SQS adapter behind a Cargo feature, which would leave a dependency and its tests in every service for a platform that cannot run it.
