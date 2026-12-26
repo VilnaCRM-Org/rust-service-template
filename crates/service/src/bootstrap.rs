@@ -45,7 +45,8 @@ use crate::http::trace_context::RequestTraceContext;
 pub struct Adapters {
     /// Repository of the example context.
     pub repository: Arc<dyn ExampleApiResourceRepository>,
-    /// Health probes in the order database, cache and, with Kafka, the message broker.
+    /// Health probes in the order database, cache and, when requests publish to Kafka directly,
+    /// the message broker.
     pub probes: Vec<Arc<dyn HealthProbe>>,
     /// Bus the command handlers publish domain events to.
     pub event_bus: Arc<dyn EventBus>,
@@ -66,13 +67,13 @@ pub struct Adapters {
 /// The tasks of `serve` that are not requests.
 #[derive(Debug, Default)]
 pub struct Background {
-    /// Keeps the state the broker probe reads; `None` without Kafka.
+    /// Keeps the state the broker probe reads; `None` without that probe.
     pub monitor: Option<BrokerMonitor>,
     /// The backlog behind the outbox gauges; `None` with the outbox off.
     pub outbox_backlog: Option<Arc<dyn OutboxBacklogProbe>>,
 }
 
-/// What Kafka and the outbox add to the wiring.
+/// What publishing to Kafka directly adds to the wiring.
 #[derive(Default)]
 struct Events {
     publisher: Option<Arc<dyn MessagePublisher>>,
@@ -80,9 +81,15 @@ struct Events {
     monitor: Option<BrokerMonitor>,
 }
 
-/// The broker side. Nothing is contacted here.
+/// The broker side of `serve`: empty without Kafka, and with the outbox on, because then only the
+/// relay talks to the brokers and an outage must not take the API out of rotation. Nothing is
+/// contacted here.
 fn broker(messaging: &Messaging) -> Events {
-    let Some(settings) = &messaging.kafka else {
+    let Some(settings) = messaging
+        .kafka
+        .as_ref()
+        .filter(|_| !messaging.outbox_enabled)
+    else {
         return Events::default();
     };
     let state = Arc::new(BrokerState::new(messaging.broker_state_window));
@@ -135,19 +142,17 @@ impl Adapters {
             Arc::new(CacheProbe::new(cache)),
         ];
         probes.extend(events.probe);
-        let mut outbox: Option<(Arc<dyn ExampleApiResourceOutbox>, EventRoute)> = None;
-        let mut outbox_backlog: Option<Arc<dyn OutboxBacklogProbe>> = None;
-        let mut direct = None;
-        if messaging.outbox_enabled {
-            let store = Arc::<PgExampleApiResourceRepository>::clone(&repository);
-            outbox = Some((store, event_route(messaging)));
-            outbox_backlog = Some(Arc::new(PgOutboxStore::new(pool)));
-        } else if let Some(publisher) = events.publisher {
-            direct = Some(PublishExampleApiResourceCreated::new(
-                publisher,
-                event_route(messaging),
-            ));
-        }
+        let outbox = messaging.outbox_enabled.then(|| {
+            let store: Arc<dyn ExampleApiResourceOutbox> =
+                Arc::<PgExampleApiResourceRepository>::clone(&repository);
+            (store, event_route(messaging))
+        });
+        let outbox_backlog = messaging
+            .outbox_enabled
+            .then(|| -> Arc<dyn OutboxBacklogProbe> { Arc::new(PgOutboxStore::new(pool)) });
+        let direct = events.publisher.map(|publisher| {
+            PublishExampleApiResourceCreated::new(publisher, event_route(messaging))
+        });
         Ok(Self {
             repository,
             probes,
