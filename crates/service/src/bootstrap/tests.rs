@@ -298,6 +298,18 @@ async fn with_probe_keeps_the_order_and_the_other_probes() {
     assert_eq!(outcomes, [true, false]);
 }
 
+#[test]
+fn with_probe_ignores_a_dependency_without_a_probe() {
+    let adapters = adapters().with_probe(Arc::new(StubProbe::failing(Dependency::MessageBroker)));
+
+    let dependencies: Vec<_> = adapters
+        .probes
+        .iter()
+        .map(|probe| probe.dependency())
+        .collect();
+    assert_eq!(dependencies, [Dependency::Database, Dependency::Cache]);
+}
+
 fn create_handler(
     repository: &Arc<dyn ExampleApiResourceRepository>,
 ) -> CreateExampleApiResourceHandler {
