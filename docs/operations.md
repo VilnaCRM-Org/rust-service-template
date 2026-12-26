@@ -131,7 +131,7 @@ No response of the service depends on cache content, so this failure reports a d
 
 Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set and the outbox is off; see [the broker probe](#the-broker-probe).
 
-- With `OUTBOX_ENABLED=true`, `serve` never talks to Kafka, so an outage does not change the health answer. Requests keep working and the events wait in the outbox until the relay reaches Kafka again. Watch `outbox_pending` and `outbox_oldest_age_seconds`, see [the outbox does not drain](#the-outbox-does-not-drain).
+- With `OUTBOX_ENABLED=true`, `serve` never talks to Kafka, so an outage does not change the health answer. Requests keep working and the events wait in the outbox until the relay reaches Kafka again; the table `outbox_messages` grows meanwhile. Alert on this instead of on readiness: `outbox_oldest_age_seconds` above 300 for five minutes, or a rising `outbox_publish_failures_total{reason="broker"}` of the relay. The template ships no alert rule, and the platform has to scrape these metrics first, see [worker metrics](deployment.md#worker-metrics-and-network). Then follow [the outbox does not drain](#the-outbox-does-not-drain).
 - With the outbox off, the API publishes directly and an event is lost while Kafka is down. Readiness then turns `500` when Kafka has been silent for longer than `KAFKA_BROKER_STATE_WINDOW`, and a load balancer that follows `/api/health` takes the instance out of service.
 
 ### Several failures at once
