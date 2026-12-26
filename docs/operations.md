@@ -129,13 +129,14 @@ No response of the service depends on cache content, so this failure reports a d
 
 ### `Message broker is not available`
 
-Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set; see [the broker probe](#the-broker-probe).
+Wire identifier: `dependency` is `message_broker`. The probe is registered only when `KAFKA_BOOTSTRAP_SERVERS` is set and the outbox is off; see [the broker probe](#the-broker-probe).
 
-Readiness turns `500` when Kafka has been silent for longer than `KAFKA_BROKER_STATE_WINDOW`, also with `OUTBOX_ENABLED=true`, although the API then still accepts writes: the events wait in the outbox. A load balancer that follows `/api/health` takes such an instance out of service.
+- With `OUTBOX_ENABLED=true`, `serve` never talks to Kafka, so an outage does not change the health answer. Requests keep working and the events wait in the outbox until the relay reaches Kafka again; the table `outbox_messages` grows meanwhile. Alert on this instead of on readiness: `outbox_oldest_age_seconds` above 300 for five minutes, or a rising `outbox_publish_failures_total{reason="broker"}` of the relay. The template ships no alert rule, and the platform has to scrape these metrics first, see [worker metrics](deployment.md#worker-metrics-and-network). Then follow [the outbox does not drain](#the-outbox-does-not-drain).
+- With the outbox off, the API publishes directly and an event is lost while Kafka is down. Readiness then turns `500` when Kafka has been silent for longer than `KAFKA_BROKER_STATE_WINDOW`, and a load balancer that follows `/api/health` takes the instance out of service.
 
 ### Several failures at once
 
-When more than one probe fails, `detail` lists all messages in registration order (database, cache, then the message broker when it is configured) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
+When more than one probe fails, `detail` lists all messages in registration order (database, cache, then the message broker when it is probed) and `failures` holds one entry for each. Work through each section above independently. A body that contains the message of a healthy dependency is a defect; report it.
 
 ### Starting without dependencies
 
@@ -553,7 +554,7 @@ On SIGTERM both workers finish what they are doing and exit with status 0. A con
 
 ### The broker probe
 
-`message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record`, `batch` or `broker`); the client's own message is never logged.
+It exists only with the outbox off. `message_broker` fails when no metadata request or acknowledged publish succeeded within `KAFKA_BROKER_STATE_WINDOW`. Check the bootstrap servers, the security protocol, the credentials and the CA file named by `KAFKA_TLS_CA_FILE`. A failed call is logged as `kafka call failed` with `operation` and `reason` (`tls`, `credentials`, `timeout`, `record`, `batch` or `broker`); the client's own message is never logged.
 
 ### The outbox does not drain
 
