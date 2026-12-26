@@ -422,6 +422,19 @@ async fn the_outbox_takes_the_events_and_reports_its_backlog() {
 }
 
 #[tokio::test]
+async fn with_the_outbox_on_the_brokers_do_not_decide_the_health_answer() {
+    let config = kafka_config(|args| args.worker.outbox_enabled = Some("true".to_owned()));
+
+    let adapters = Adapters::connect(&config).await.unwrap();
+
+    assert_eq!(
+        dependencies(&adapters),
+        [Dependency::Database, Dependency::Cache]
+    );
+    assert!(adapters.background.monitor.is_none());
+}
+
+#[tokio::test]
 async fn the_outbox_works_without_brokers() {
     let mut args = ServeArgs::default();
     args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());

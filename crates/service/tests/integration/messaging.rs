@@ -155,6 +155,31 @@ async fn record_of(key: &str) -> IncomingRecord {
 }
 
 #[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]
+async fn without_the_outbox_the_api_is_ready_when_the_broker_answers(pool: PgPool) {
+    let url = database_url(&pool).await;
+    let brokers = kafka_servers();
+    let mut variables = stack_with(&url);
+    variables.extend([
+        ("APP_ENV", "test".to_owned()),
+        ("KAFKA_BOOTSTRAP_SERVERS", brokers),
+    ]);
+    let variables: Vec<(&str, &str)> = variables
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    let scratch = Scratch::new();
+    let api = serve(&scratch, &variables);
+
+    // Only the broker monitor of `serve` can turn the broker healthy.
+    let deadline = Instant::now().checked_add(Duration::from_secs(30)).unwrap();
+    while api.request("GET", "/api/health", &[], "").status != 204 {
+        assert!(Instant::now() < deadline, "the broker never became healthy");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!(api.terminate().code, Some(0));
+}
+
+#[sqlx::test(migrator = "shared_infrastructure::persistence::MIGRATOR")]
 async fn a_created_resource_travels_through_the_outbox_the_topic_and_the_consumer(pool: PgPool) {
     let url = database_url(&pool).await;
     let brokers = kafka_servers();
@@ -173,13 +198,12 @@ async fn a_created_resource_travels_through_the_outbox_the_topic_and_the_consume
         .map(|(name, value)| (*name, value.as_str()))
         .collect();
     let scratch = Scratch::new();
-    let api = serve(&scratch, &variables);
-    // Only the broker monitor of `serve` can turn the broker healthy.
-    let deadline = Instant::now().checked_add(Duration::from_secs(30)).unwrap();
-    while api.request("GET", "/api/health", &[], "").status != 204 {
-        assert!(Instant::now() < deadline, "the broker never became healthy");
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    // The API sees no broker at all: with the outbox on it stays ready and takes writes.
+    let mut without_broker = variables.clone();
+    without_broker.push(("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:1"));
+    let api = serve(&scratch, &without_broker);
+    let health = api.request("GET", "/api/health", &[], "");
+    assert_eq!(health.status, 204, "{}", health.body);
 
     let traceparent = format!("00-{TRACE_ID}-b7ad6b7169203331-01");
     let created = api.request(
