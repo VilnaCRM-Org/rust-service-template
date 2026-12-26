@@ -182,7 +182,8 @@ pub struct KafkaArgs {
         hide_env_values = true
     )]
     pub retry_delay: Option<String>,
-    /// How long one answer of the brokers keeps the health probe up (default 30s).
+    /// How long one answer of the brokers keeps the health probe up (default 30s). Not used
+    /// with the outbox on.
     #[arg(
         long = "kafka-broker-state-window",
         env = "KAFKA_BROKER_STATE_WINDOW",
