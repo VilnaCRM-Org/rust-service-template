@@ -210,10 +210,9 @@ async fn the_debug_output_names_the_group_and_the_topics_only() {
 #[tokio::test]
 async fn a_record_without_a_value_or_a_valueless_header_is_read_as_empty() {
     let mut record = ConsumerRecord::new(TOPIC, 3, 11, None, None);
-    record.headers = vec![
-        ("kept".to_owned(), Some(b"v".to_vec().into())),
-        ("null".to_owned(), None),
-    ];
+    record.headers = [("kept", Some(b"v".to_vec().into())), ("null", None)]
+        .into_iter()
+        .collect();
 
     let read = incoming(record);
 
