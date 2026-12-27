@@ -125,6 +125,7 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `validate-configuration` | TOOL | none | yes (G25) | Check protected configuration files and required directories against base_ref |
 | `validate-contract-snapshots` | TOOL + HOST | none | yes (G17) | Fail when a committed contract snapshot differs from the generated one |
 | `validate-delivery-contract` | HOST | none | yes (G33) | Check that releases stay published, signed and judged by the canary |
+| `verify-deployed` | HOST | a running deployment (`VERIFY_URL`) | no | Check a deployed service at VERIFY_URL: reads, k6 and Schemathesis; WRITES=true adds writes |
 | `validate-invariants` | HOST | none | yes (G31) | Check the repository invariants: pins, versions, gate set, repository name, licence, suppressions, execution switch |
 | `validate-manifest` | TOOL | none | yes (G5) | Check that Cargo.lock matches the manifests |
 | `validate-openapi-spec` | HOST | none | yes (G18) | Lint the OpenAPI snapshot with Spectral |
@@ -173,7 +174,7 @@ All 68 targets of the PHP template are accounted for. "Kept" means the same name
 | `ci-deptrac` | merged into `ci-static-analysis` | |
 | `ci-tests-and-openapi` | split into `ci-tests` and `ci-contracts` | |
 
-New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `smoke-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `check-no-aws`, `validate-delivery-contract`, `validate-chart`, `check-base-images`, `ci-list`, `ci-delivery` and `ci-cli`.
+New targets without a PHP counterpart: `doctor`, `bootstrap`, `start-deps`, `ensure-deps`, `ensure-database`, `build-prod-image`, `smoke-image`, `format-repo`, `lint-code`, `lint-rustdoc`, `check-crate-isolation`, `validate-sqlx-metadata`, `doc-tests`, `unused-dependencies`, `unused-dependencies-fix`, `mutation-tests-diff`, `validate-contract-snapshots`, `graphql-diff`, `lint-load-tests`, `migrate-rollback`, `sqlx-prepare`, `check-security-offline`, `secrets-scan`, `image-scan`, `docs-check`, `validate-architecture-model`, the ten `lint-*` and `validate-invariants` targets, `install-hooks`, `pre-commit`, `pre-push`, `check-commit-message`, the five `bmalph-*` targets, `new-context`, `check-no-aws`, `validate-delivery-contract`, `validate-chart`, `check-base-images`, `verify-deployed`, `ci-list`, `ci-delivery` and `ci-cli`.
 
 Removed since the first version because no requirement asks for them: `run` (it ran cargo on the host outside the execution switch; `cargo run -p service -- serve` works without a wrapper) and `migrate-status`.
 
@@ -265,6 +266,8 @@ These inputs are not Make variables, so they are not in the environment referenc
 | `MAKE` | the git hooks | the make the hooks run; without it they use `gmake` when it exists, else `make` |
 | `ALLOW_PROTECTED_CONFIG_EDIT` | the assistant hook | set to `1` to allow an assistant edit of a protected configuration file |
 | `SERVICE_REPOSITORY` | `validate-chart` | the repository name of the service, when `GITHUB_REPOSITORY` and the remote `origin` do not give it |
+| `VERIFY_URL` | `verify-deployed` | the address of the deployed service |
+| `WRITES` | `verify-deployed` | `true` lets k6 and Schemathesis write; never against prod |
 | `SRC` | `provision-service-files` | the template checkout to copy the missing service-owned files from |
 | `SERVICE_DIR` | `check-template-sync` | the checkout of the service whose first and second sync are tried; it is only read |
 | `ADD_IGNORES` | `check-template-sync` | set to `1` to add the missing `deploy/` lines to the ignore list of the copy and go on |

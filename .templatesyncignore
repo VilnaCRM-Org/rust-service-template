@@ -63,6 +63,7 @@ deploy/chart/values.yaml
 deploy/chart/values-*.yaml
 deploy/chart/release.yaml
 deploy/chart/tests/
+deploy/chart/files/
 deploy/routes/
 deploy/flags/
 deploy/kafka/

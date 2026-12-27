@@ -47,7 +47,7 @@ cd "$source_dir"
 
 # Keep in step with .templatesyncignore.
 for path in deploy/chart/Chart.yaml deploy/chart/Chart.lock deploy/chart/vilna-service.digest \
-  deploy/chart/values.yaml deploy/chart/values-*.yaml deploy/chart/tests deploy/routes deploy/flags \
+  deploy/chart/values.yaml deploy/chart/values-*.yaml deploy/chart/tests deploy/chart/files deploy/routes deploy/flags \
   deploy/kafka deploy/verify/smoke; do
   [ -e "$path" ] || continue
   find "$path" -type f | LC_ALL=C sort | while IFS= read -r file; do

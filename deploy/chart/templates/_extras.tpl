@@ -231,3 +231,83 @@ periodSeconds: {{ int .period }}
 timeoutSeconds: 3
 failureThreshold: {{ int .failures }}
 {{- end -}}
+
+{{/*
+The gate after a sync: one k6 Job that runs files/gate.js against the Service, as a PostSync hook. A
+failure fails the sync and rolls nothing back. Argo CD starts it after the Rollout is healthy, so the
+canary analysis, not this Job, guards promotion (docs/operations.md, "Post-sync gate").
+*/}}
+{{- define "service.gate" -}}
+{{- $g := .Values.gate | default dict -}}
+{{- if and $g.enabled (not (include "service.inKafka" .)) -}}
+{{- $v := index .Values "vilna-service" -}}
+{{- if and $g.writes (eq $v.priorityClassName "vilna-prod") -}}
+{{- fail "service: gate.writes must be false in prod: the gate reads only there" -}}
+{{- end -}}
+{{- $name := printf "%s-gate" $v.name -}}
+{{- $script := required "service: gate.enabled needs files/gate.js in the chart" (.Files.Get "files/gate.js") -}}
+{{- /* No network class: the gate calls only the Service of its own namespace. */}}
+{{- $egress := dict "classes" (list) "external" false -}}
+{{- $ctx := merge (dict "root" .) (include "service.context" (dict "root" . "name" $name "egress" $egress) | fromYaml) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "vilna-service.labels" $ctx | nindent 4 }}
+data:
+  gate.js: |
+    {{- $script | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "vilna-service.labels" $ctx | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  # One attempt: a gate that passes on the second try hides a flaky release.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ int $g.deadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "vilna-service.podLabels" $ctx | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "service.podSpec" . | nindent 6 }}
+        - name: scripts
+          configMap:
+            name: {{ $name | quote }}
+      containers:
+        - name: k6
+          image: {{ $g.image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: ["run", "--no-usage-report", "/scripts/gate.js"]
+          workingDir: /tmp
+          env:
+            - name: HOME
+              value: /tmp
+            - name: BASE_URL
+              value: {{ printf "http://%s:%d" $v.name (int (index $v.ports 0).port) | quote }}
+            - name: WRITES
+              value: {{ $g.writes | default false | toString | quote }}
+            - name: MAX_P95_MS
+              value: {{ int $g.maxP95Milliseconds | quote }}
+          resources:
+            {{- toYaml $g.resources | nindent 12 }}
+          securityContext:
+            {{- include "vilna-service.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+{{- end -}}
+{{- end -}}

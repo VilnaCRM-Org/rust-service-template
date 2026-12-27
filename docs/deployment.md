@@ -7,12 +7,12 @@ The template ships the deploy contract of the VilnaCRM k3s platform: a thin Helm
 | Path | Content |
 | --- | --- |
 | `deploy/chart` | the chart: identity (`Chart.yaml`), values, schema, tests and the release record `release.yaml` |
-| `deploy/chart/templates` | one include of the library and the named extras (migration Job, workers) |
+| `deploy/chart/templates` | one include of the library and the named extras (migration Job, workers, post-sync gate) |
 | `deploy/routes/service.json` | the public routes, for the API gateway |
 | `deploy/flags` | feature flag files for test and prod |
 | `deploy/kafka/topics.yaml` | the topics the service needs, see [Kafka of the platform](#kafka-of-the-platform) |
 | `deploy/Tiltfile` | the chart on a local cluster, see [Local cluster](#local-cluster) |
-| `deploy/verify/layers.txt` | the layers of the delivery contract that are checked (only `1` exists) |
+| `deploy/verify/layers.txt` | the layers of the delivery contract that are checked (only `1` exists; [operations](operations.md#what-differs-from-the-delivery-contract-stories)) |
 
 ## Who owns what
 
@@ -137,7 +137,7 @@ Rollback: test has none, because the shape check admits only newer releases. The
 
 ## Migration and workers
 
-Both are off, because the platform project of a service behind the edge admits no `Job` and no `Deployment`. Turn them on only when the platform admits them.
+Both are off, because the platform project of a service behind the edge admits no `Job` and no `Deployment`. Turn them on only when the platform admits them. The [post-sync gate](operations.md#post-sync-gate) is off for the same reason.
 
 - `migrate.enabled: true` renders an Argo CD PreSync Job that runs `service migrate` with only `DATABASE_URL` from the Secret.
 - `workers.outboxRelay.enabled` and `workers.consume.enabled` render one Deployment each (`outbox-relay`, `consume`), probed by `service healthcheck --worker`.

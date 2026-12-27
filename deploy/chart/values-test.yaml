@@ -1,4 +1,8 @@
 # TEST environment of the platform. The image digest comes from the release (Argo CD sets it).
+# Off until the platform admits Jobs (values.yaml). In test the gate may write.
+gate:
+  writes: true
+
 vilna-service:
   replicas: 1
   priorityClassName: vilna-test

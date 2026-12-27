@@ -5,6 +5,8 @@ Runbooks for operating the service and for maintaining the repository that hosts
 ## Contents
 
 - [Releases on the platform](#releases-on-the-platform)
+- [Checking a deployed service](#checking-a-deployed-service)
+- [Statuses and health states](#statuses-and-health-states)
 - [Migrations and rollback](#migrations-and-rollback)
 - [Image contract](#image-contract)
 - [Database](#database)
@@ -22,6 +24,59 @@ Runbooks for operating the service and for maintaining the repository that hosts
 ## Releases on the platform
 
 Publishing, the release pull request, the canary, promotion and rollback are described in [deployment](deployment.md#release-canary-and-rollback). Verify a published image by hand with `cosign verify`, using the flags of the job `smoke` in `.github/workflows/publish.yml`. Only the organisation's release App writes `deploy/chart/release.yaml`.
+
+## Checking a deployed service
+
+### Post-sync gate
+
+With `gate.enabled: true` the chart renders a ConfigMap with `deploy/chart/files/gate.js` and a k6 `Job`, an Argo CD `PostSync` hook. It runs once, against the `Service`, within `gate.deadlineSeconds` (at most 900): `GET /ping`, `GET /api/health` and the list of the resource. With `gate.writes: true` it also creates one record whose name starts with `verify-`, reads it by id over REST and over GraphQL, and leaves it there, because there is no delete operation. The chart refuses `gate.writes` in prod. The script belongs to the service: keep its paths in step with the API.
+
+The gate is **off in every environment**: the platform project of a service behind the edge admits no `Job`, and a rendered one would fail the sync. Turn it on in `values-test.yaml` first, when the platform admits it. A red gate fails the sync and rolls nothing back, because the release already serves: read the log of the Job `<name>-gate`, then revert the code on `main` and merge the next release pull request (in prod, stop promotions with a `hold-prod` issue and use the rollback of the platform).
+
+### From outside the cluster
+
+```sh
+make verify-deployed VERIFY_URL=https://<host>
+```
+
+It runs three lanes and names every lane that failed or could not run: `read` (the paths of `deploy/verify/smoke/paths.txt` through `deploy/verify/readonly.sh`, which sends `GET` and `HEAD` only), `smoke` (the script of the gate, in the k6 image of `make/tool-versions.mk`) and `schemathesis` (the OpenAPI snapshot). Without `WRITES=true` every lane sends `GET` or `HEAD` only, so it is safe against prod; never add `WRITES=true` there. A public route serves only the API paths, so the `smoke` lane, which reads `/ping` and `/api/health`, needs the `Service` itself, for example through a port-forward.
+
+### What differs from the delivery-contract stories
+
+Stories 12.12 and 12.13 describe lanes that the platform refuses. The template records the difference instead of rendering objects that would fail a sync.
+
+| Story asks for | The template does | Why |
+| --- | --- | --- |
+| A blue-green test Rollout whose pre-promotion analysis runs a verify `Job` | A canary (unchanged) and the post-sync gate, off by default | The platform project admits no `Job`, and its admission policy refuses a `Job` of the Rollouts controller |
+| A verify image with every lane | The pinned k6 image and the script in a ConfigMap; Schemathesis runs from outside | The admission policy admits no other image for this |
+| Revision check against `source-sha` | None | The chart does not know the source commit of the digest |
+| Smoke as a canary step in prod | The metric analysis of the canary judges a release | The same refusal of a Rollouts `Job` |
+| Synthetic probes and a nightly `CronJob` in test | Neither | The probes are the platform's, and the project admits no `CronJob` |
+| Layers `2` and `3` in `deploy/verify/layers.txt`, checked by `make validate-delivery-contract` | Layer `1` only, so a removed gate or verify file fails no check | Both layers require the objects above, and the file and its checker are protected |
+| The k6 scenarios of `tests/Load/scripts` with their budgets | `gate.js` with `gate.maxP95Milliseconds`; `make smoke-load-tests` runs the scenarios on a local stack | The pinned image reads only the script of the chart |
+| Schemathesis against the deployed OpenAPI document | The committed snapshot, and `GET` only without `WRITES=true` | A release must answer to the contract of its commit, and a check of prod must not write |
+| A guard that refuses any namespace but test | None: `WRITES=true` writes wherever `VERIFY_URL` points | A command outside the cluster cannot tell the environment of an address |
+| A canary with too little traffic aborts at its deadline | It pauses | The behaviour of the library chart |
+| The on-demand rollout acceptance test, a measured peak memory of the Job | Neither | No Job runs, and the test Rollout is unchanged |
+
+`make stress-load-tests` and `make spike-load-tests` stay on demand: they push a service to and past its limits, so their result depends on the machine and they can starve a shared cluster. Run them before a change of capacity.
+
+## Statuses and health states
+
+The organisation plan names four commit statuses. The released platform reports none of them yet, so until it does, the local command is the way to the same answer.
+
+| Status or state | Means | Reproduce locally | Runbook |
+| --- | --- | --- | --- |
+| deploy/ci | the gates passed on the released commit | `make ci` | [troubleshooting](troubleshooting.md#a-ci-job-failed) |
+| deploy/verify | the deployed release answers | `make verify-deployed VERIFY_URL=<url>` | [Checking a deployed service](#checking-a-deployed-service) |
+| deploy/test-e2e | the end-to-end scenarios pass | `make e2e-tests` | [verification](../AGENTS.md#verification) |
+| prod smoke status | prod answers read requests | `deploy/verify/readonly.sh GET https://<host>/api/example_api_resources` | [Checking a deployed service](#checking-a-deployed-service) |
+| Argo CD `Healthy` | the objects run as declared | none needed | none |
+| Argo CD `Progressing` | a rollout or an analysis is running; it ends within the canary's time | `make validate-chart` if it never ends | [release, canary and rollback](deployment.md#release-canary-and-rollback) |
+| Argo CD `Suspended` | the canary paused: too little traffic to judge | none; send traffic or wait | the same |
+| Argo CD `Degraded` | the canary aborted, or a pod or a hook failed | `make smoke-image IMAGE=<ref>`, then `make verify-deployed VERIFY_URL=<url>` | the same |
+| Argo CD `Missing` | a declared object is not in the cluster, often refused by a project or a policy | `make validate-chart` | [Check the chart](deployment.md#check-the-chart) |
+| Argo CD `Unknown` | the state cannot be read | none: this is the platform's | the runbooks of bootstrap-infrastructure |
 
 ## Migrations and rollback
 

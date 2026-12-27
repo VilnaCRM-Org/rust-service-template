@@ -2,6 +2,26 @@
 
 Each section names a symptom and what to do about it.
 
+## A CI job failed
+
+Each job of `repository.yml`, `multi-arch.yml` and `publish.yml` maps to one target; the other workflows name their targets in their `run:` lines. Run it on the commit of the run. There is no `ci.yml`: `service-ci.yml` calls a workflow of bootstrap-infrastructure.
+
+| Workflow and job | Target |
+| --- | --- |
+| `repository.yml` `repository-checks`, step "Repository lint" | `make lint-repo` |
+| step "Repository invariants" | `make validate-invariants` |
+| step "No AWS dependency" | `make check-no-aws` |
+| step "Delivery contract" | `make validate-delivery-contract` |
+| step "OpenAPI lint" | `make validate-openapi-spec` |
+| step "Load-script lint" | `make lint-load-tests` |
+| step "Deploy chart" | `make validate-chart`; the job also sets `PLATFORM_ADMISSION_CHECKER` ([deployment](deployment.md#check-the-chart)) |
+| step "Documentation drift" | `make docs-check` |
+| `multi-arch.yml` `changes` | none: it only decides which jobs run |
+| `multi-arch.yml` `native-image` | `make ci-delivery`, on a host of the architecture of the failed leg |
+| `multi-arch.yml` `multi-arch` | `make ci-delivery` (it only collects the result of `native-image`) |
+| `publish.yml` `release` | `make build-prod-image` (signing and pushing happen only in the workflow) |
+| `publish.yml` `smoke` | `make smoke-image IMAGE=<image>@<digest>`; for a failed signature step, the `cosign verify` command of that step |
+
 ## `make doctor` findings
 
 `make doctor` prints one line per check; the command fails (exit status 1) while a `[MISSING]` or `[OUTDATED]` line remains.
