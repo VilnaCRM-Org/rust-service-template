@@ -1,44 +1,17 @@
-# Rendered diff and install check: ready to add
+# Rendered diff and install check
 
-Story 12.5 and the stories S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. `service-diff.yml` is released and called. `service-install.yml` exists only in an open pull request of bootstrap-infrastructure and runs scripts from its `main`, so a caller added now fails; this file holds it until then.
+Story 12.5 and the stories S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. `service-diff.yml` is released and called; its pinned workflow still runs `scripts/service_manifest_diff.py` from the `main` of bootstrap-infrastructure, so the SHA pin does not cover that script. `service-install.yml` exists only in an open pull request of bootstrap-infrastructure and runs scripts from its `main`, so a caller added now fails; this file holds it until then.
 
 | Check | Reusable workflow | Pull request | State on 2026-12-27 |
 | --- | --- | --- | --- |
 | Rendered diff of the chart as a comment | `service-diff.yml` | [924](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/924) | released in v0.83.0 |
 | Install on a throwaway k3d cluster | `service-install.yml` | [917](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/917) | not merged |
 
-## When both are released
+## When `service-install.yml` is released
 
 1. Replace `<SHA>` by the commit of the release and `<version>` by its tag, as in `service-ci.yml`.
-2. Add the files below and their jobs to the tables of `docs/repository-settings.md`; `make validate-invariants` and `make lint-actions` check both.
-3. Make neither a required check before it ran on a few pull requests.
-
-`.github/workflows/service-diff.yml` works in the template and in every service without a registration:
-
-```yaml
-# Shows what a pull request changes in the rendered chart, for test and prod.
-# `pull_request`, never `pull_request_target`: the job runs helm on files of the pull request.
-name: service-diff
-
-on:
-  pull_request:
-    branches: [main]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-jobs:
-  manifests:
-    # A called workflow cannot exceed the permissions of its caller.
-    permissions:
-      contents: read
-      pull-requests: write # the one comment with the diff
-    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-diff.yml@<SHA> # <version>
-```
+2. Add the file below and its job to the tables of `docs/repository-settings.md`; `make validate-invariants` and `make lint-actions` check it.
+3. Do not make it a required check before it ran on a few pull requests.
 
 `.github/workflows/service-install.yml` runs only where the repository variable `SERVICE_INSTALL_ENABLED` is `true`. The template leaves it unset, because it is no service of the platform:
 
