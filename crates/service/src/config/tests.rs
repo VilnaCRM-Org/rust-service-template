@@ -854,8 +854,7 @@ fn a_publish_in_the_request_ends_before_the_request_does(
 
     let problems = Config::from_args(args)
         .err()
-        .map(|errors| errors.problems().to_vec())
-        .unwrap_or_default();
+        .map_or_default(|errors| errors.problems().to_vec());
 
     let reported: Vec<_> = problems.iter().map(|problem| problem.variable).collect();
     assert_eq!(reported, named);
