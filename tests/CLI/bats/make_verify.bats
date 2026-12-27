@@ -17,6 +17,13 @@ setup() {
     "${calls}" >"${stubs}/docker"
   chmod +x "${stubs}/curl" "${stubs}/docker"
   export PATH="${stubs}:${PATH}" DOCKER="${stubs}/docker"
+  # A tree of its own: deploy/verify/smoke/ belongs to a service, so the suite brings its paths.
+  tree="${BATS_TEST_TMPDIR}/tree"
+  mkdir -p "${tree}/deploy/verify/smoke" "${tree}/deploy/chart/files"
+  cp deploy/verify/run.sh deploy/verify/readonly.sh "${tree}/deploy/verify/"
+  : >"${tree}/deploy/chart/files/gate.js"
+  printf '/one 200\n/two 200' >"${tree}/deploy/verify/smoke/paths.txt"
+  export K6_IMAGE=k6-image SCHEMATHESIS_IMAGE=schemathesis-image SCHEMATHESIS_FLAGS='--checks all'
 }
 
 teardown() {
@@ -52,39 +59,58 @@ teardown() {
   assert_output --partial "usage:"
 }
 
-@test "without WRITES every lane only reads" {
-  run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid
+@test "without --writes every lane only reads" {
+  run "${tree}/deploy/verify/run.sh" http://service.invalid
   assert_success
   assert_output --partial "every lane passed"
   run cat "${calls}"
+  assert_output --partial "http://service.invalid/two"
   assert_output --partial "WRITES=false"
-  assert_output --partial "--include-method=GET"
+  for method in POST PUT PATCH DELETE OPTIONS TRACE QUERY; do
+    assert_output --partial "--exclude-method=${method}"
+  done
 }
 
-@test "WRITES=true lets k6 and Schemathesis write" {
-  run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid WRITES=true
+@test "--writes lets k6 and Schemathesis write" {
+  run "${tree}/deploy/verify/run.sh" http://service.invalid --writes
   assert_success
   run cat "${calls}"
   assert_output --partial "WRITES=true"
-  refute_output --partial "--include-method=GET"
+  refute_output --partial "--exclude-method"
 }
 
-@test "an exported WRITES does not make make write" {
+@test "only WRITES=true on the command line of make asks for writes" {
+  run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid WRITES=true
+  run cat "${calls}"
+  assert_output --partial "WRITES=true"
+  : >"${calls}"
   WRITES=true run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid
-  assert_success
   run cat "${calls}"
   assert_output --partial "WRITES=false"
 }
 
+@test "make passes Schemathesis the flags of its gate" {
+  flags="$(sed -n -E 's/^SCHEMATHESIS_FLAGS[[:space:]]*=[[:space:]]*//p' make/gates.mk)"
+  run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid
+  run grep -F -- "${flags}" "${calls}"
+  assert_success
+}
+
 @test "a failed lane is named and the others still run" {
-  STUB_FAIL=gate.js run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid
-  assert_failure
+  STUB_FAIL=gate.js run "${tree}/deploy/verify/run.sh" http://service.invalid
+  assert_failure 1
   assert_output --partial "failed lanes: smoke"
   assert_output --partial "lane schemathesis"
 }
 
+@test "a red read or schemathesis lane is named" {
+  STUB_STATUS=500 STUB_FAIL=/data/spec.yaml run "${tree}/deploy/verify/run.sh" http://service.invalid
+  assert_failure 1
+  assert_output --partial "failed lanes: read schemathesis"
+}
+
 @test "a lane that cannot run fails and is named" {
-  run env -u SCHEMATHESIS_IMAGE -u K6_IMAGE deploy/verify/run.sh http://service.invalid
+  run env -u SCHEMATHESIS_IMAGE -u K6_IMAGE "${tree}/deploy/verify/run.sh" http://service.invalid
   assert_failure 1
   assert_output --partial "failed lanes: smoke schemathesis"
 }

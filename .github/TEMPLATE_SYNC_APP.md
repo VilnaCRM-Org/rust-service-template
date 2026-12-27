@@ -52,7 +52,7 @@ A service owns its chart identity, values, chart tests, release record, routes, 
 
 A service that existed before `deploy/` never receives this ignore list. To see what its first sync would do, run `make check-template-sync SERVICE_DIR=<checkout of the service>` in a checkout of the template: it repeats the steps of the sync action on a copy, without a network, and names the missing lines, the deploy files that the sync replaces and the files to delete by hand. Before the first sync that carries `deploy/`:
 
-1. Add the lines above to its own `.templatesyncignore`.
+1. Add the lines above to its own `.templatesyncignore`. A service that already syncs adds `deploy/chart/files/` before its next sync, or every sync replaces its `gate.js` with the template's.
 2. In a checkout of the template at the synced commit, run `make provision-service-files SRC=<that checkout>` from the service. It creates only the files that are missing. A missing `deploy/chart/release.yaml` is written as the placeholder of this service (the name of the repository, or `SERVICE_REPOSITORY`), which the check of `service-ci.yml` accepts as a new file; an existing one is never touched.
 3. Rename the chart (see `docs/deployment.md`).
 

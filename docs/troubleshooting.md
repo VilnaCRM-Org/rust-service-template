@@ -4,7 +4,7 @@ Each section names a symptom and what to do about it.
 
 ## A CI job failed
 
-Each job of the pull-request and publish workflows maps to one target. Run it on the commit of the run. There is no `ci.yml`: `service-ci.yml` calls a workflow of bootstrap-infrastructure.
+Each job of `repository.yml`, `multi-arch.yml` and `publish.yml` maps to one target; the other workflows name their targets in their `run:` lines. Run it on the commit of the run. There is no `ci.yml`: `service-ci.yml` calls a workflow of bootstrap-infrastructure.
 
 | Workflow and job | Target |
 | --- | --- |

@@ -3,7 +3,20 @@ templates:
   - all.yaml
 release:
   namespace: rust-service-template
+# Every key of the gate, so that the suite also runs on values that have no gate block yet.
 set:
+  gate:
+    enabled: false
+    writes: false
+    image: docker.io/grafana/k6@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+    deadlineSeconds: 300
+    maxP95Milliseconds: 1000
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
   vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
 tests:
   - it: is off by default in every environment
@@ -22,6 +35,7 @@ tests:
       - ../values-test.yaml
     set:
       gate.enabled: true
+      gate.writes: true
     documentSelector:
       path: kind
       value: Job

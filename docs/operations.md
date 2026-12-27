@@ -52,6 +52,12 @@ Stories 12.12 and 12.13 describe lanes that the platform refuses. The template r
 | Revision check against `source-sha` | None | The chart does not know the source commit of the digest |
 | Smoke as a canary step in prod | The metric analysis of the canary judges a release | The same refusal of a Rollouts `Job` |
 | Synthetic probes and a nightly `CronJob` in test | Neither | The probes are the platform's, and the project admits no `CronJob` |
+| Layers `2` and `3` in `deploy/verify/layers.txt`, checked by `make validate-delivery-contract` | Layer `1` only, so a removed gate or verify file fails no check | Both layers require the objects above, and the file and its checker are protected |
+| The k6 scenarios of `tests/Load/scripts` with their budgets | `gate.js` with `gate.maxP95Milliseconds`; `make smoke-load-tests` runs the scenarios on a local stack | The pinned image reads only the script of the chart |
+| Schemathesis against the deployed OpenAPI document | The committed snapshot, and `GET` only without `WRITES=true` | A release must answer to the contract of its commit, and a check of prod must not write |
+| A guard that refuses any namespace but test | None: `WRITES=true` writes wherever `VERIFY_URL` points | A command outside the cluster cannot tell the environment of an address |
+| A canary with too little traffic aborts at its deadline | It pauses | The behaviour of the library chart |
+| The on-demand rollout acceptance test, a measured peak memory of the Job | Neither | No Job runs, and the test Rollout is unchanged |
 
 `make stress-load-tests` and `make spike-load-tests` stay on demand: they push a service to and past its limits, so their result depends on the machine and they can starve a shared cluster. Run them before a change of capacity.
 
@@ -63,8 +69,8 @@ The organisation plan names four commit statuses. The released platform reports 
 | --- | --- | --- | --- |
 | deploy/ci | the gates passed on the released commit | `make ci` | [troubleshooting](troubleshooting.md#a-ci-job-failed) |
 | deploy/verify | the deployed release answers | `make verify-deployed VERIFY_URL=<url>` | [Checking a deployed service](#checking-a-deployed-service) |
-| deploy/test-e2e | the end-to-end scenarios pass | `make e2e-tests` | [testing](testing.md) |
-| prod smoke status | prod answers read requests | `make verify-deployed VERIFY_URL=<prod url>` | [Checking a deployed service](#checking-a-deployed-service) |
+| deploy/test-e2e | the end-to-end scenarios pass | `make e2e-tests` | [verification](../AGENTS.md#verification) |
+| prod smoke status | prod answers read requests | `deploy/verify/readonly.sh GET https://<host>/api/example_api_resources` | [Checking a deployed service](#checking-a-deployed-service) |
 | Argo CD `Healthy` | the objects run as declared | none needed | none |
 | Argo CD `Progressing` | a rollout or an analysis is running; it ends within the canary's time | `make validate-chart` if it never ends | [release, canary and rollback](deployment.md#release-canary-and-rollback) |
 | Argo CD `Suspended` | the canary paused: too little traffic to judge | none; send traffic or wait | the same |

@@ -2,27 +2,26 @@
 # Check a deployed service from outside the cluster (docs/operations.md, "Checking a deployed service").
 #
 # Usage: make verify-deployed VERIFY_URL=https://host [WRITES=true]
+#        deploy/verify/run.sh URL [--writes]
 #
 # Lanes, all of which must run and pass:
 #   read          GET of each path of deploy/verify/smoke/paths.txt, through readonly.sh
 #   smoke         deploy/chart/files/gate.js, the script of the post-sync gate, in k6
 #   schemathesis  the OpenAPI snapshot against the service
-# Without WRITES=true every lane sends GET or HEAD only, so it may run against prod. The public route
+# Without --writes every lane sends GET or HEAD only, so it may run against prod. The public route
 # of a service serves only its API paths, so the smoke lane needs the Service itself (a port-forward).
 # Exit status: 0 every lane passed; 1 a lane failed or could not run, named; 2 usage error.
 set -eu
 
-if [ $# -ne 1 ] || ! printf '%s\n' "$1" | grep -qE '^https?://[^[:space:]]+$'; then
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ "${2:---writes}" != --writes ] ||
+  ! printf '%s\n' "$1" | grep -qE '^https?://[^[:space:]]+$'; then
   echo "usage: make verify-deployed VERIFY_URL=http(s)://host[:port] [WRITES=true]" >&2
   exit 2
 fi
 url=${1%/}
-writes=${WRITES:-false}
-case $writes in true | false) ;; *)
-  echo "verify: WRITES must be true or false" >&2
-  exit 2
-  ;;
-esac
+# Only the argument counts: an exported variable must not make a check of prod write.
+writes=false
+[ $# -eq 1 ] || writes=true
 root=$(cd "$(dirname "$0")/../.." && pwd)
 docker=${DOCKER:-docker}
 
@@ -31,7 +30,7 @@ lane_read() {
   [ -r "$list" ] || return 1
   checked=0
   wrong=0
-  while read -r path status; do
+  while read -r path status || [ -n "$path" ]; do
     case $path in '' | '#'*) continue ;; esac
     "$root/deploy/verify/readonly.sh" GET "$url$path" "${status:-200}" || wrong=1
     checked=$((checked + 1))
@@ -48,11 +47,17 @@ lane_smoke() {
 
 lane_schemathesis() {
   [ -n "${SCHEMATHESIS_IMAGE:-}" ] && [ -n "${SCHEMATHESIS_FLAGS:-}" ] || return 1
-  only=--include-method=GET
-  [ "$writes" = false ] || only=
-  # shellcheck disable=SC2086 # the flags of the gate are a list of words
+  # The coverage phase also tries methods that an operation does not declare, so including GET is not
+  # enough: every other method is excluded.
+  only=
+  if [ "$writes" = false ]; then
+    for method in POST PUT PATCH DELETE OPTIONS TRACE QUERY; do
+      only="$only --exclude-method=$method"
+    done
+  fi
+  # shellcheck disable=SC2086 # the flags of the gate and the exclusions are lists of words
   "$docker" run --rm --network host -v "$root/.github/openapi-spec:/data:ro" "$SCHEMATHESIS_IMAGE" \
-    run /data/spec.yaml --url "$url" $SCHEMATHESIS_FLAGS ${only:+"$only"}
+    run /data/spec.yaml --url "$url" $SCHEMATHESIS_FLAGS $only
 }
 
 failed=

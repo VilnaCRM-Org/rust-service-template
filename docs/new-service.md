@@ -121,6 +121,8 @@ make ci
 
 `make ci` runs every gate; the ordered list is in the verification section of [`AGENTS.md`](../AGENTS.md#verification). A service that passes it is as strict as the template.
 
+An existing service gets the gate script and the smoke paths that it lacks with `make provision-service-files SRC=<template checkout>`, which never overwrites a file.
+
 ## 11. Extending a service: the security checklist
 
 Do this whenever an extension adds one of these. Each step names who acts.
