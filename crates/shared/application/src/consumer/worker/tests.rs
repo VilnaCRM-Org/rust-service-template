@@ -599,7 +599,10 @@ async fn a_dead_letter_the_broker_refuses_is_dropped_and_committed() {
     );
     assert!(recorder.lines().iter().any(|line| {
         line.level == tracing::Level::ERROR
+            && line.message == "the broker refused the dead letter; the message is committed past"
             && line.field("topic") == Some("service.events.v1.dlq")
+            && line.field("source") == Some("service.events.v1")
+            && line.field("partition") == Some("0")
             && line.field("offset") == Some("1")
     }));
 }

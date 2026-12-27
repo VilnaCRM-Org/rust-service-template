@@ -34,7 +34,7 @@ async fn a_record_is_written_with_its_key_value_and_headers() {
         Some(br#"{"id":"1"}"#.as_slice())
     );
     assert_eq!(
-        records[0].header_str("x-event-type"),
+        records[0].headers.get_str("x-event-type"),
         Some("user.registered")
     );
     drop(publisher);
