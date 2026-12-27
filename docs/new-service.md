@@ -164,7 +164,7 @@ The example context shows the wiring of one event and one flag ([extension seams
 
 The template no longer ships an SQS client or probe ([ADR 0013](adr/0013-sqs-is-removed.md)). A template sync never deletes a file and skips the files of your `.templatesyncignore`, so apply these steps by hand, in this order.
 
-1. Delete the files the template deleted: in `crates/shared/infrastructure`, the messaging module, its tests and `messaging.rs` of the integration tests; in `crates/internal/health-check/infrastructure`, the `sqs` probe module, its tests and `sqs_probe.rs` of the integration tests.
+1. Delete the files the template deleted: in `crates/shared/infrastructure`, the messaging module, its tests and `messaging.rs` of the integration tests; in `crates/internal/health-check/infrastructure`, the `sqs` probe module, its tests and `sqs_probe.rs` of the integration tests; in `tests/Load`, the EC2 load-test runner (`aws-execute-load-tests.sh`, `cleanup.sh`, `config.sh`, `user-data.sh` and the policy files `s3-access-policy.json`, `s3-bucket-policy.json` and `trust-policy.json`). If that directory holds a file `aws-run.env`, run the old target `aws-load-tests-cleanup` before the sync, which removes the target.
 2. Remove the line `pub mod sqs;` from `crates/internal/health-check/infrastructure/src/probe.rs`, which the sync skips.
 3. Remove the inherited entries `aws-config.workspace`, `aws-sdk-sqs.workspace` (the `test-util` entry too) and `aws-smithy-mocks.workspace` from the two member manifests.
 4. Remove `aws-config`, `aws-sdk-sqs` and `aws-smithy-mocks` from `[workspace.dependencies]` of the root `Cargo.toml`. Keep `aws-lc-rs` wherever you declare it.

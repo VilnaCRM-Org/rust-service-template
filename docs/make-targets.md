@@ -20,8 +20,6 @@ The ordered list of gate targets is not repeated here. It lives in one place, th
 | `all-tests` | TOOL | none | no | Run unit, integration and end-to-end tests |
 | `architecture` | TOOL | none | yes (G4) | Check layer and bounded-context boundaries |
 | `average-load-tests` | HOST | the isolated environment (the target starts and removes it) | no | Run every load scenario with the average profile |
-| `aws-load-tests` | HOST | AWS credentials in the environment (legacy) | no | Run the load tests on a temporary AWS instance |
-| `aws-load-tests-cleanup` | HOST | none | no | Remove everything aws-load-tests created |
 | `bats` | HOST | Docker | yes (G16) | Run the Makefile tests |
 | `bmalph-claude` | HOST | none | no | Install and verify bmalph for Claude Code |
 | `bmalph-codex` | HOST | none | no | Install and verify bmalph for Codex |
@@ -170,7 +168,7 @@ All 68 targets of the PHP template are accounted for. "Kept" means the same name
 | `build-k6-docker` | dropped | the stock K6 image is used |
 | `smoke-load-tests`, `average-load-tests`, `stress-load-tests`, `spike-load-tests`, `load-tests` | kept | isolated environment |
 | `execute-load-tests-script` | kept | starts the isolated environment; rejects an empty `scenario` |
-| `aws-load-tests`, `aws-load-tests-cleanup` | kept | options can be passed through Make, `repo_url` (`-u`) among them |
+| `aws-load-tests`, `aws-load-tests-cleanup` | dropped | no VilnaCRM service depends on AWS ([ADR 0013](adr/0013-sqs-is-removed.md)) |
 | `ci`, `all`, `ci-sequential` | kept | the seven stages in order |
 | `ci-preflight`, `ci-static-analysis`, `ci-mutation` | kept | contents redefined; no mutating step |
 | `ci-deptrac` | merged into `ci-static-analysis` | |
@@ -241,7 +239,6 @@ A gate target has its negative test in the Bats suite and no second passing run 
 
 The suite tests the targets that are not gates and the surface behaviour; the passing run of a gate is not repeated (see above). These targets have no Bats test, each with its reason. A test of `make_execution_mode.bats` fails when a target of `make help` is neither invoked by a Bats test nor named in the gate table above or in this section.
 
-- `aws-load-tests` and `aws-load-tests-cleanup`: the legacy runner needs cloud credentials, which CI has not, and the template ships no emulator for it.
 - `average-load-tests`, `stress-load-tests`, `spike-load-tests` and `load-tests`: minutes of load. The shared runner path is tested through `smoke-load-tests` and `execute-load-tests-script`.
 - `mutation-tests`: up to an hour. It is the mutation command without the diff, and the same command line is tested through `mutation-tests-diff`.
 - `coverage-xml` and `coverage-html`: a second and a third instrumented run of the suites. Their report commands are part of the tested `tests-with-coverage` sequence or differ from it in the output format only.
@@ -254,7 +251,7 @@ The suite tests the targets that are not gates and the surface behaviour; the pa
 
 The aliases and helper targets have no test of their own either; the target they point at, or the target that calls them, carries the test:
 
-- Aliases: `up` (alias of `start`), `clean` (alias of `purge`), `test` (alias of `all-tests`), `all` and `ci-sequential` (aliases of `ci`). The five are PHP target names of FR62, so the test "FR62: the 42 PHP target names are targets of make help" of `make_general.bats` checks that they exist: it fails and prints every name of FR62 that is no longer a target of `make help`.
+- Aliases: `up` (alias of `start`), `clean` (alias of `purge`), `test` (alias of `all-tests`), `all` and `ci-sequential` (aliases of `ci`). The five are PHP target names of FR62, so the test "FR62: the 40 PHP target names are targets of make help" of `make_general.bats` checks that they exist: it fails and prints every name of FR62 that is no longer a target of `make help`.
 - Helper targets: `ensure-deps`, `ensure-database` and `setup-test-kafka` (prerequisites of the tested targets that need services), `setup-load-test-db` (called by the isolated-environment wrapper), `check-security-offline` (a prerequisite of `pre-commit`; the offline subset of the tested `check-security`), `bmalph-claude` and `bmalph-codex` (call `bmalph-install` with a fixed platform), the stage targets `ci-preflight`, `ci-static-analysis`, `ci-tests`, `ci-contracts`, `ci-mutation`, `ci-delivery` and `ci-cli` (each recipe is generated from its `CI_*_TARGETS` variable, one line per gate, so a failing gate stops its stage; a Bats test checks that a dry run of `make ci` runs exactly the sequence that `make ci-list` prints), `static-analysis-sarif` (writes the lint findings in a publication format; the gate is `static-analysis`), `lint-code` and `lint-rustdoc` (the two halves of `static-analysis`), `all-tests`, `unit-tests` and `integration-tests` (compositions of the suites that the gates G11 to G13 run), `install` (downloads tools; run by `bootstrap`), `pre-push` (runs `unit-tests`) and `sh` (opens an interactive shell).
 
 ## Inputs that only a script reads
@@ -265,7 +262,6 @@ These inputs are not Make variables, so they are not in the environment referenc
 | --- | --- | --- |
 | `COMMIT_TITLE` | `check-commit-message` | the pull-request title to check; read from the environment so that a title cannot inject shell text into a recipe |
 | `COMMIT_MSG_FILE` | `check-commit-message` | the file of the commit message, set by the commit-msg hook |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` | `aws-load-tests` | credentials of the cloud load run; the instance and bucket it creates cost money until `aws-load-tests-cleanup` removes them |
 | `MAKE_COMMAND` | `doctor` | the GNU Make that runs the Makefile, set by the `doctor` and `bootstrap` recipes; without it the doctor checks the `make` on `PATH` (on macOS, with Homebrew, run `gmake` or put its `gnubin` directory first on `PATH`) |
 | `MAKE` | the git hooks | the make the hooks run; without it they use `gmake` when it exists, else `make` |
 | `ALLOW_PROTECTED_CONFIG_EDIT` | the assistant hook | set to `1` to allow an assistant edit of a protected configuration file |
