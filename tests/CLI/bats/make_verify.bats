@@ -84,6 +84,11 @@ teardown() {
   run cat "${calls}"
   assert_output --partial "WRITES=true"
   : >"${calls}"
+  : >"${calls}"
+  run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid WRITES='true false'
+  run cat "${calls}"
+  assert_output --partial "WRITES=false"
+  : >"${calls}"
   WRITES=true run make --no-print-directory verify-deployed VERIFY_URL=http://service.invalid
   run cat "${calls}"
   assert_output --partial "WRITES=false"

@@ -14,13 +14,13 @@ Each job of `repository.yml`, `multi-arch.yml` and `publish.yml` maps to one tar
 | step "Delivery contract" | `make validate-delivery-contract` |
 | step "OpenAPI lint" | `make validate-openapi-spec` |
 | step "Load-script lint" | `make lint-load-tests` |
-| step "Deploy chart" | `make validate-chart` |
+| step "Deploy chart" | `make validate-chart`; the job also sets `PLATFORM_ADMISSION_CHECKER` ([deployment](deployment.md#check-the-chart)) |
 | step "Documentation drift" | `make docs-check` |
 | `multi-arch.yml` `changes` | none: it only decides which jobs run |
-| `multi-arch.yml` `native-image` | `make ci-delivery` |
+| `multi-arch.yml` `native-image` | `make ci-delivery`, on a host of the architecture of the failed leg |
 | `multi-arch.yml` `multi-arch` | `make ci-delivery` (it only collects the result of `native-image`) |
 | `publish.yml` `release` | `make build-prod-image` (signing and pushing happen only in the workflow) |
-| `publish.yml` `smoke` | `make smoke-image IMAGE=<image>@<digest>` |
+| `publish.yml` `smoke` | `make smoke-image IMAGE=<image>@<digest>`; for a failed signature step, the `cosign verify` command of that step |
 
 ## `make doctor` findings
 
