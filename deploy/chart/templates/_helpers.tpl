@@ -42,4 +42,8 @@ reference to the Secret here; the render fails when the library no longer has th
 {{- $out = regexReplaceAll $place $out $secret -}}
 {{- end -}}
 {{- $out -}}
+{{- with include "service.gate" . }}
+---
+{{ . }}
+{{- end -}}
 {{- end -}}

@@ -22,6 +22,26 @@
         "resources": { "$ref": "#/$defs/resources" }
       }
     },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "writes",
+        "image",
+        "deadlineSeconds",
+        "maxP95Milliseconds",
+        "resources"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "writes": { "type": "boolean" },
+        "image": { "type": "string", "pattern": "@sha256:[0-9a-f]{64}$" },
+        "deadlineSeconds": { "type": "integer", "minimum": 30, "maximum": 900 },
+        "maxP95Milliseconds": { "type": "integer", "minimum": 1 },
+        "resources": { "$ref": "#/$defs/resources" }
+      }
+    },
     "workers": {
       "type": "object",
       "additionalProperties": false,

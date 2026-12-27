@@ -14,4 +14,4 @@ Three things judge a release. Before the merge, the gates of `make ci` run on th
 
 A service that removes a part of the contract fails the gate. The gate reads files and proves only what they declare.
 
-Accepted residuals: the deployed release gets no functional, Schemathesis or load test in the cluster (a verify Job needs a `Job`, which the platform project does not admit); `make ci` is not run again on the merge commit by the publish workflow; a canary with too few requests pauses instead of judging; a service behind the API gateway is not judged by the canary.
+Accepted residuals: the deployed release gets no functional, Schemathesis or load test in the cluster (a verify Job needs a `Job`, which the platform project does not admit; the chart holds a post-sync gate that stays off until it does, and `make verify-deployed` checks a deployed service from outside); `make ci` is not run again on the merge commit by the publish workflow; a canary with too few requests pauses instead of judging; a service behind the API gateway is not judged by the canary.

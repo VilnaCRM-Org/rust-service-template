@@ -48,7 +48,7 @@ The template ships the file without comments and with two groups: the files that
 
 ## What the sync never touches in `deploy/`
 
-A service owns its chart identity, values, chart tests, release record, routes, flags and topics, so `.templatesyncignore` lists them: `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/tests/`, `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` and the directory of a service's smoke scripts, deploy/verify/smoke/, which the template does not ship yet. Apply a newer library version (the three files `Chart.yaml`, `Chart.lock` and `vilna-service.digest` together) by hand.
+A service owns its chart identity, values, chart tests, release record, routes, flags and topics, so `.templatesyncignore` lists them: `deploy/chart/Chart.yaml`, `deploy/chart/Chart.lock`, `deploy/chart/vilna-service.digest`, `deploy/chart/values.yaml`, `deploy/chart/values-*.yaml`, `deploy/chart/release.yaml`, `deploy/chart/tests/`, `deploy/chart/files/`, `deploy/routes/`, `deploy/flags/`, `deploy/kafka/` and the directory of a service's smoke paths, `deploy/verify/smoke/`. Apply a newer library version (the three files `Chart.yaml`, `Chart.lock` and `vilna-service.digest` together) by hand.
 
 A service that existed before `deploy/` never receives this ignore list. To see what its first sync would do, run `make check-template-sync SERVICE_DIR=<checkout of the service>` in a checkout of the template: it repeats the steps of the sync action on a copy, without a network, and names the missing lines, the deploy files that the sync replaces and the files to delete by hand. Before the first sync that carries `deploy/`:
 

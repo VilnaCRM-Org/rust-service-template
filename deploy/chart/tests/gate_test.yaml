@@ -1,0 +1,97 @@
+suite: post-sync gate
+templates:
+  - all.yaml
+release:
+  namespace: rust-service-template
+set:
+  vilna-service.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+tests:
+  - it: is off by default in every environment
+    values:
+      - ../values-test.yaml
+    documentSelector:
+      path: kind
+      value: Job
+      skipEmptyTemplates: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs once, within a deadline, as a PostSync hook without a token
+    values:
+      - ../values-test.yaml
+    set:
+      gate.enabled: true
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PostSync
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 300
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: rust-service-template-gate
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WRITES
+            value: 'true'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BASE_URL
+            value: http://rust-service-template:8080
+
+  - it: reads only in prod
+    values:
+      - ../values-prod.yaml
+    set:
+      gate.enabled: true
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WRITES
+            value: 'false'
+
+  - it: refuses to write in prod
+    values:
+      - ../values-prod.yaml
+    set:
+      gate.enabled: true
+      gate.writes: true
+    asserts:
+      - failedTemplate:
+          errorPattern: gate.writes must be false in prod
+
+  - it: keeps the prod release a canary with an analysis before the last weight
+    values:
+      - ../values-prod.yaml
+    documentSelector:
+      path: kind
+      value: Rollout
+    asserts:
+      - notExists:
+          path: spec.strategy.blueGreen
+      - exists:
+          path: spec.strategy.canary.steps[1].analysis
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook"]

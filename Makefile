@@ -583,13 +583,17 @@ ci-delivery: ## Stage 6 of make ci: production image, image scan, Schemathesis, 
 ci-cli: ## Stage 7 of make ci: the Makefile tests
 	$(call STAGE_RECIPE,$(CI_CLI_TARGETS))
 
-.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files check-template-sync
+.PHONY: validate-chart validate-delivery-contract check-base-images provision-service-files check-template-sync verify-deployed
 
 validate-chart: ## Validate the deploy chart: library digest, lint, renders, schemas and unit tests
 	scripts/validate-chart.sh
 
 validate-delivery-contract: ## Check that releases stay published, signed and judged by the canary
 	scripts/validate-delivery-contract.sh
+
+# WRITES counts only on the command line: an exported variable must not make a check of prod write.
+verify-deployed: ## Check a deployed service at VERIFY_URL: reads, k6 and Schemathesis; WRITES=true adds writes
+	WRITES="$(if $(filter command line,$(origin WRITES)),$(WRITES),false)" SCHEMATHESIS_FLAGS="$(SCHEMATHESIS_FLAGS)" deploy/verify/run.sh "$(VERIFY_URL)"
 
 check-base-images: ## Check that every base and compose image exists for amd64 and arm64
 	$(REQUIRE_DOCKER)

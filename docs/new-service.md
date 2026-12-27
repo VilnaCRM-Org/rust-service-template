@@ -121,6 +121,26 @@ make ci
 
 `make ci` runs every gate; the ordered list is in the verification section of [`AGENTS.md`](../AGENTS.md#verification). A service that passes it is as strict as the template.
 
+## 11. Extending a service: the security checklist
+
+Do this whenever an extension adds one of these. Each step names who acts.
+
+| Extension | Steps | Owner |
+| --- | --- | --- |
+| A new secret | name it in `docs/environment.md`; never put it in the repository or the values | the service developer |
+| | create or add the key in the Secret `<name>-env` | the platform operator |
+| A new egress destination | add the class to `vilna-service.egress` in the values | the service developer |
+| | grant the class in the tenant entry of bootstrap-infrastructure | the platform team, by review |
+| A new image | pin it by digest; `make image-scan`, `make check-base-images` | the service developer |
+| | admit it in the admission policy | the platform team |
+| A new data store | migration or client, `architecture.toml` and `workspace.dsl`, backup and restore need | the service developer |
+| | provision it, back it up and prove a restore | the platform team |
+
+When a service is created, and again when it changes hands:
+
+1. Set `vilna.io/owner` and `vilna.io/cost-center` under `commonLabels` in `deploy/chart/values.yaml`; `make validate-chart` fails when either is empty. **Owner:** the service developer; the finance owner names the cost center.
+2. Add the row of the service, with its recovery time objective (the time until it is back) and its recovery point objective (the data that may be lost), to the availability and recovery record of the organisation (organisation story S36.44). **Owner:** the service owner; the platform team confirms that the backups meet the second.
+
 ## Adding Kafka, outbox and flags to an existing service
 
 A sync brings the shared crates, the workers and the compose files. It skips what your `.templatesyncignore` lists, so first add the four paths of the consumer command, its integration test and the observability feature from section 7 to that file, then copy by hand:

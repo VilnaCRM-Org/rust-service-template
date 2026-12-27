@@ -16,6 +16,23 @@ migrate:
     limits:
       memory: 256Mi
 
+# A k6 Job after each sync that checks the released version through its Service (files/gate.js, an Argo
+# CD PostSync hook). A failure fails the sync; it rolls nothing back. Needs a platform project that
+# admits Jobs. `writes` also creates one record and reads it back; prod refuses it.
+gate:
+  enabled: false
+  writes: false
+  # k6 1.8.3, the only k6 image that the admission policy of the platform admits.
+  image: docker.io/grafana/k6@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+  deadlineSeconds: 300
+  maxP95Milliseconds: 1000
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
 # Background processes. Need Kafka and a platform project that admits Deployments.
 # A worker pod reaches only the database and Kafka. A consumer that needs more gets its own
 # `egress: {classes: [...], external: ...}` in the form of `vilna-service.egress`.
