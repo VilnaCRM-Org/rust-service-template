@@ -72,7 +72,7 @@ Pull requests run the Quality, Tests, Contracts, Change control, Security, Repos
 
 Create a repository from this template and follow [`docs/new-service.md`](docs/new-service.md): set the package identity in the workspace manifest, adjust `bmalph/config.json` and the badges above, and choose one template-sync flavour. The two guides in the `.github` directory, `TEMPLATE_SYNC_APP.md` and `TEMPLATE_SYNC_PAT.md`, explain how updates of the template reach a service; each names the other by its bare file name, so deleting one flavour leaves no broken citation.
 
-## Cloud load testing
+## Load testing
 
 The k6 scenarios live in `tests/Load/`. `make load-tests` runs them locally. Profiles, budgets and the isolated environment are in [`docs/load-testing.md`](docs/load-testing.md).
 
