@@ -102,13 +102,9 @@ fn log_skipped(key: &MessageKey) {
 }
 
 fn log_dropped(topic: &str, record: &IncomingRecord) {
-    tracing::error!(
-        topic,
-        source = record.topic,
-        partition = record.partition,
-        offset = record.offset,
-        "the broker refused the dead letter; the message is committed past"
-    );
+    let (source, partition, offset) = (record.topic.as_str(), record.partition, record.offset);
+    let message = "the broker refused the dead letter; the message is committed past";
+    tracing::error!(topic, source, partition, offset, "{message}");
 }
 
 fn log_parked(topic: &str, class: &str, attempts: u32) {
