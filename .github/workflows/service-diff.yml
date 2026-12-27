@@ -1,0 +1,22 @@
+# Shows what a pull request changes in the rendered chart, for test and prod.
+# `pull_request`, never `pull_request_target`: the job runs helm on files of the pull request.
+name: service-diff
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  manifests:
+    # A called workflow cannot exceed the permissions of its caller.
+    permissions:
+      contents: read
+      pull-requests: write # the one comment with the diff
+    uses: VilnaCRM-Org/bootstrap-infrastructure/.github/workflows/service-diff.yml@036cfaf8e260906fcd76efee54c4fb06645e1bb3 # v0.83.0

@@ -1,10 +1,10 @@
 # Rendered diff and install check: ready to add
 
-Story 12.5 and the stories S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. The reusable workflows exist only in open pull requests of bootstrap-infrastructure, and both run scripts from its `main`. A caller that is added today fails, so this file holds the callers until then.
+Story 12.5 and the stories S36.28 and S36.32 of the organisation plan ask for two more checks on a service pull request. `service-diff.yml` is released and called. `service-install.yml` exists only in an open pull request of bootstrap-infrastructure and runs scripts from its `main`, so a caller added now fails; this file holds it until then.
 
-| Check | Reusable workflow | Pull request | State on 2026-12-25 |
+| Check | Reusable workflow | Pull request | State on 2026-12-27 |
 | --- | --- | --- | --- |
-| Rendered diff of the chart as a comment | `service-diff.yml` | [924](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/924) | not merged |
+| Rendered diff of the chart as a comment | `service-diff.yml` | [924](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/924) | released in v0.83.0 |
 | Install on a throwaway k3d cluster | `service-install.yml` | [917](https://github.com/VilnaCRM-Org/bootstrap-infrastructure/pull/917) | not merged |
 
 ## When both are released
@@ -24,7 +24,8 @@ on:
   pull_request:
     branches: [main]
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}

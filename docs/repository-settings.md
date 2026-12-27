@@ -88,6 +88,12 @@ The matrix job `native-image` has an aggregator job with a fixed name. The aggre
 | --- | --- | --- | --- |
 | `release` | release / Release shape | only the release App changes `deploy/chart/release.yaml` | yes |
 
+### `service-diff.yml` (service-diff)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `manifests` | named by the called workflow | none (a comment with the diff of the rendered chart) | no, until it ran on a few pull requests |
+
 `publish.yml` runs on a push to `main` only. Its jobs `release` and `smoke` have no pull-request check.
 
 ### Deployment settings
