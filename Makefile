@@ -593,7 +593,7 @@ validate-delivery-contract: ## Check that releases stay published, signed and ju
 
 # WRITES counts only on the command line: an exported variable must not make a check of prod write.
 verify-deployed: ## Check a deployed service at VERIFY_URL: reads, k6 and Schemathesis; WRITES=true adds writes
-	SCHEMATHESIS_FLAGS="$(SCHEMATHESIS_FLAGS)" deploy/verify/run.sh "$(VERIFY_URL)" $(if $(filter command line,$(origin WRITES)),$(if $(subst xtruex,,x$(WRITES)x),,--writes))
+	SCHEMATHESIS_FLAGS="$(SCHEMATHESIS_FLAGS)" deploy/verify/run.sh "$(VERIFY_URL)" $(if $(filter command line,$(origin WRITES)),$(if $(findstring |$(WRITES)|,|true|),--writes))
 
 check-base-images: ## Check that every base and compose image exists for amd64 and arm64
 	$(REQUIRE_DOCKER)
