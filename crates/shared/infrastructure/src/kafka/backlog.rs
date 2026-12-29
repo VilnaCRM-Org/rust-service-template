@@ -84,7 +84,7 @@ impl KrafkaBacklog {
         let outcome = self.over(kept, target).await;
         outcome.map_err(|failure| {
             *kept = None;
-            failure.log("backlog");
+            failure.log("kafka.backlog");
             ConsumerBacklogUnavailable
         })
     }
@@ -109,8 +109,7 @@ async fn partitions(kafka: &Kafka, topics: &[String]) -> Result<Vec<TopicPartiti
         .await?;
     let mut partitions = Vec::new();
     for topic in topics {
-        let description = described.get(topic).ok_or(Failure::Broker)?;
-        let description = description.as_ref().map_err(|_refused| Failure::Broker)?;
+        let description = answered(described.get(topic))?;
         partitions.extend(
             description
                 .partitions
@@ -206,12 +205,10 @@ pub(crate) async fn uncommitted_records(
     Ok(records && !committed)
 }
 
-/// The answer of the broker for one partition; a partition without one fails the read.
-const fn answered<T, E>(answer: Option<&Result<T, E>>) -> Result<&T, Failure> {
-    match answer {
-        Some(Ok(answer)) => Ok(answer),
-        _ => Err(Failure::Broker),
-    }
+/// The answer of the broker for one topic or partition; one without an answer fails the read.
+fn answered<T>(answer: Option<&krafka::Result<T>>) -> Result<&T, Failure> {
+    let answer = answer.ok_or_else(Failure::unanswered)?;
+    answer.as_ref().map_err(|error| error.clone().into())
 }
 
 #[async_trait]

@@ -152,7 +152,7 @@ impl MessagePublisher for KrafkaPublisher {
     async fn publish(&self, record: OutgoingRecord) -> Result<(), MessagingError> {
         self.write(record)
             .await
-            .map_err(|failure| failure.log("publish"))
+            .map_err(|failure| failure.log("kafka.publish"))
     }
 }
 

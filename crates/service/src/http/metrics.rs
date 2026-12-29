@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::{Method, header};
+use axum::http::header;
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
@@ -12,6 +12,7 @@ use shared_domain::{Gauge, Histogram, Label, Metrics};
 use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
 use tokio::time::Instant;
 
+use crate::http::method::method_name;
 use crate::http::trace::UNMATCHED;
 
 /// Content type of the Prometheus text exposition.
@@ -19,9 +20,6 @@ const CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
 
 /// Probe routes: they are called every few seconds and would hide the traffic of the service.
 const UNMEASURED: [&str; 2] = ["/ping", "/api/health"];
-
-/// Method label of a method outside the HTTP standard: a caller must not create series.
-const OTHER_METHOD: &str = "_OTHER";
 
 /// The router of the management listener: `GET /metrics` and nothing else.
 ///
@@ -37,30 +35,6 @@ async fn exposition(
     State(metrics): State<Arc<PrometheusMetrics>>,
 ) -> ([(header::HeaderName, &'static str); 1], String) {
     ([(header::CONTENT_TYPE, CONTENT_TYPE)], metrics.render())
-}
-
-fn method_label(method: &Method) -> &'static str {
-    [
-        Method::GET,
-        Method::HEAD,
-        Method::POST,
-        Method::PUT,
-        Method::PATCH,
-        Method::DELETE,
-        Method::OPTIONS,
-        Method::CONNECT,
-        Method::TRACE,
-    ]
-    .iter()
-    .position(|known| known == method)
-    .and_then(|index| {
-        [
-            "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE",
-        ]
-        .get(index)
-        .copied()
-    })
-    .unwrap_or(OTHER_METHOD)
 }
 
 /// Counts a request as active until it is dropped, also when the client goes away first.
@@ -98,7 +72,7 @@ pub async fn record_requests(
     if UNMEASURED.contains(&route.as_str()) {
         return next.run(request).await;
     }
-    let method = method_label(request.method());
+    let method = method_name(request.method());
     let _active = Active::start(Arc::clone(&metrics), method);
     let started = Instant::now();
     let response = next.run(request).await;

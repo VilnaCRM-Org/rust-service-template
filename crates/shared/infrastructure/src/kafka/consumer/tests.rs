@@ -269,8 +269,14 @@ async fn a_batch_above_the_decompression_limit_is_refused_and_the_member_is_kept
     let kept = source.consumer.lock().await.clone().unwrap();
     let second = bounded_test(source.fetch(WAIT)).await;
 
-    assert_eq!(first.map(|_| ()), Err(Failure::Undecodable));
-    assert_eq!(second.map(|_| ()), Err(Failure::Undecodable));
+    assert_eq!(
+        first.map_err(|failure| failure.reason).map(drop),
+        Err(Reason::Undecodable)
+    );
+    assert_eq!(
+        second.map_err(|failure| failure.reason).map(drop),
+        Err(Reason::Undecodable)
+    );
     assert!(Arc::ptr_eq(
         &kept,
         &source.consumer.lock().await.clone().unwrap()
@@ -348,7 +354,7 @@ async fn a_close_that_the_broker_does_not_answer_is_given_up_and_logged() {
     bounded_test(source.close()).await;
 
     assert!(recorder.lines().iter().any(|line| {
-        line.message == "kafka call failed" && line.field("operation") == Some("close")
+        line.message == "kafka call failed" && line.field("operation") == Some("kafka.close")
     }));
     drop(source);
 }

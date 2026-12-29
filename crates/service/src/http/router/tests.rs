@@ -38,7 +38,7 @@ fn config(app_env: &str) -> Config {
         app_env: Some(app_env.to_owned()),
         ..ServeArgs::default()
     };
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     Config::from_args(args).unwrap()
 }
 

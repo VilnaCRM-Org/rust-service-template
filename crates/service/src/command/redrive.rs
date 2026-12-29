@@ -9,11 +9,15 @@ use shared_application::consumer::dead_letter::dead_letter_topic;
 use shared_application::consumer::{RedriveEntry, RedriveReport, RedriveRequest, redrive};
 use shared_domain::BoxError;
 use shared_infrastructure::kafka::{KafkaSettings, KrafkaPublisher, dead_letter_source};
+use shared_logging::Dependency;
 
 use crate::cli::RedriveArgs;
 use crate::command::{self, serve, worker};
 use crate::config::Config;
 use crate::telemetry;
+
+/// The operation of a failure entry of this command.
+const OPERATION: &str = "dead_letters.redrive";
 
 /// The line of one dead letter: where it is and what the headers say, `-` for a missing one.
 fn line(entry: &RedriveEntry) -> String {
@@ -87,7 +91,7 @@ fn start(
 
 /// Lists or redrives the dead letters: 0 on success, 1 on a failure and 2 for an invalid
 /// configuration.
-pub(crate) fn run(args: RedriveArgs, stdout: &mut dyn Write, stderr: &mut dyn Write) -> ExitCode {
+pub(crate) fn run(args: RedriveArgs, stdout: &mut dyn Write) -> ExitCode {
     let request = RedriveRequest {
         limit: usize::try_from(args.limit).unwrap_or(usize::MAX),
         dry_run: args.dry_run,
@@ -98,7 +102,7 @@ pub(crate) fn run(args: RedriveArgs, stdout: &mut dyn Write, stderr: &mut dyn Wr
         Err(errors) => return serve::reject(&errors),
     };
     let outcome = start(&config, &kafka, args.topic.as_deref(), request);
-    finish(outcome, request.dry_run, stdout, stderr)
+    finish(outcome, request.dry_run, stdout)
 }
 
 /// Prints the outcome of the redrive and returns the exit status.
@@ -106,14 +110,13 @@ fn finish(
     outcome: Result<RedriveReport, BoxError>,
     dry_run: bool,
     stdout: &mut dyn Write,
-    stderr: &mut dyn Write,
 ) -> ExitCode {
     match outcome {
         Ok(report) => writeln!(stdout, "{}", render(&report, dry_run)).map_or_else(
-            |error| command::failure(&error, stderr),
+            |error| command::failure(OPERATION, Dependency::FileSystem, &error),
             |()| ExitCode::SUCCESS,
         ),
-        Err(error) => command::failure(&*error, stderr),
+        Err(error) => command::failure(OPERATION, Dependency::MessageBroker, &*error),
     }
 }
 

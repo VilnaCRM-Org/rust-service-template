@@ -90,15 +90,6 @@ async fn unmatched_paths_and_unknown_methods_add_no_series() {
     assert!(counts[1].contains("\"_OTHER\""), "{counts:?}");
 }
 
-#[test]
-fn every_standard_method_keeps_its_name() {
-    for name in [
-        "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE",
-    ] {
-        assert_eq!(method_label(&name.parse().unwrap()), name);
-    }
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_request_that_is_given_up_is_no_longer_active() {
     let metrics = Arc::default();

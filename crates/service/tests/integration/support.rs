@@ -82,6 +82,14 @@ fn from_environment(name: &str) -> Option<OsString> {
     std::env::var_os(name)
 }
 
+/// A variable of the test stack.
+pub(crate) fn variable(name: &str) -> String {
+    from_environment(name)
+        .unwrap_or_else(|| panic!("{name} is not set; run the tests through `make`"))
+        .into_string()
+        .unwrap()
+}
+
 /// Standard output as text.
 pub(crate) fn stdout(output: &Output) -> String {
     String::from_utf8(output.stdout.clone()).unwrap()
@@ -92,6 +100,31 @@ pub(crate) fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
+/// The log entries of a command that is no server: every line of standard error is one.
+pub(crate) fn entries(output: &Output) -> Vec<Value> {
+    json_lines(&stderr(output))
+}
+
+/// Every line of `text` as JSON.
+pub(crate) fn json_lines(text: &str) -> Vec<Value> {
+    text.lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// The `(variable, reason)` pairs of the entries `invalid configuration`.
+pub(crate) fn problems(entries: &[Value]) -> Vec<(&str, &str)> {
+    entries
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry["message"], "invalid configuration", "{entry}");
+            assert_eq!(entry["error.kind"], "configuration", "{entry}");
+            let text = |name: &str| entry[name].as_str().unwrap();
+            (text("variable"), text("reason"))
+        })
+        .collect()
+}
+
 /// The URL of the database a `#[sqlx::test]` gave the test: its name from the server, the rest
 /// from `DATABASE_URL`.
 pub(crate) async fn database_url(pool: &sqlx::PgPool) -> String {
@@ -99,10 +132,7 @@ pub(crate) async fn database_url(pool: &sqlx::PgPool) -> String {
         .fetch_one(pool)
         .await
         .unwrap();
-    let base = from_environment("DATABASE_URL")
-        .expect("DATABASE_URL is not set; run the tests through `make`")
-        .into_string()
-        .unwrap();
+    let base = variable("DATABASE_URL");
     let (server, _database) = base.rsplit_once('/').unwrap();
     format!("{server}/{name}")
 }
@@ -233,10 +263,7 @@ pub(crate) fn worker(scratch: &Scratch, command: &str, variables: &[(&str, &str)
 
 /// The `host:port` list of the test broker.
 pub(crate) fn kafka_servers() -> String {
-    from_environment("KAFKA_BOOTSTRAP_SERVERS")
-        .expect("KAFKA_BOOTSTRAP_SERVERS is not set; run the tests through `make`")
-        .into_string()
-        .unwrap()
+    variable("KAFKA_BOOTSTRAP_SERVERS")
 }
 
 /// The port of an address as the `listening` entry writes it.

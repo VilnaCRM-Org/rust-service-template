@@ -23,7 +23,7 @@ pub(crate) fn env(name: &str) -> String {
 /// connection, so it is long: a test that must succeed does not depend on the speed of the machine.
 pub(crate) fn postgres_settings() -> PostgresSettings {
     PostgresSettings {
-        url: env("DATABASE_URL"),
+        url: env("DATABASE_URL").into(),
         max_connections: 2,
         acquire_timeout: Duration::from_secs(30),
         statement_timeout: Duration::from_secs(5),
@@ -48,7 +48,7 @@ pub(crate) fn kafka_tls_settings() -> KafkaSettings {
         security: KafkaSecurity::SaslSsl(SaslCredentials {
             mechanism: SaslMechanism::ScramSha512,
             username: env("KAFKA_SASL_USERNAME"),
-            password: env("KAFKA_SASL_PASSWORD"),
+            password: env("KAFKA_SASL_PASSWORD").into(),
         }),
         tls_ca_file: Some(env("KAFKA_TLS_CA_FILE")),
         ..kafka_settings()

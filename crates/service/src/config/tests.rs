@@ -6,7 +6,7 @@ use crate::cli::{FlagsArgs, KafkaArgs, WorkerArgs};
 fn valid() -> ServeArgs {
     ServeArgs {
         database: DatabaseArgs {
-            url: Some("postgres://app:secret@localhost:5432/app".to_owned()),
+            url: Some("postgres://app:secret@localhost:5432/app".to_owned().into()),
             ..DatabaseArgs::default()
         },
         ..ServeArgs::default()
@@ -45,7 +45,7 @@ fn the_defaults_are_the_documented_ones() {
     assert_eq!(config.build.revision, "unknown");
     assert_eq!(config.log_level, "info");
     assert_eq!(
-        config.database.url,
+        config.database.url.expose(),
         "postgres://app:secret@localhost:5432/app"
     );
     assert_eq!(config.database.max_connections, 10);
@@ -68,7 +68,7 @@ fn every_variable_accepts_a_valid_value() {
         service_revision: some("abc123"),
         log_level: some("service=debug,warn"),
         database: DatabaseArgs {
-            url: some("postgresql://u:p@db:5433/name"),
+            url: some("postgresql://u:p@db:5433/name").map(Sensitive::from),
             max_connections: some("25"),
             acquire_timeout: some("1s"),
             statement_timeout: some("750ms"),
@@ -91,7 +91,10 @@ fn every_variable_accepts_a_valid_value() {
     assert_eq!(config.build.version, "1.2.3");
     assert_eq!(config.build.revision, "abc123");
     assert_eq!(config.log_level, "service=debug,warn");
-    assert_eq!(config.database.url, "postgresql://u:p@db:5433/name");
+    assert_eq!(
+        config.database.url.expose(),
+        "postgresql://u:p@db:5433/name"
+    );
     assert_eq!(config.database.max_connections, 25);
     assert_eq!(config.database.acquire_timeout, Duration::from_secs(1));
     assert_eq!(
@@ -195,10 +198,13 @@ fn app_port_rejects_the_rest(#[case] raw: &str) {
 }
 
 #[rstest]
-#[case("debug")]
-#[case("warn,service=trace")]
-fn log_level_accepts_filter_directives(#[case] raw: &str) {
+#[case("prod", "info")]
+#[case("prod", "warn,service=error")]
+#[case("dev", "debug")]
+#[case("dev", "warn,service=trace")]
+fn log_level_accepts_filter_directives(#[case] app_env: &str, #[case] raw: &str) {
     let args = ServeArgs {
+        app_env: some(app_env),
         log_level: some(raw),
         ..valid()
     };
@@ -209,6 +215,8 @@ fn log_level_accepts_filter_directives(#[case] raw: &str) {
 #[rstest]
 #[case("service=loud")]
 #[case("info,=debug")]
+#[case("debug")]
+#[case("warn,service=trace")]
 fn log_level_rejects_invalid_directives(#[case] raw: &str) {
     let args = ServeArgs {
         log_level: some(raw),
@@ -232,7 +240,7 @@ fn the_database_url_is_required() {
 fn a_blank_required_variable_is_reported_as_empty() {
     let args = ServeArgs {
         database: DatabaseArgs {
-            url: some("  "),
+            url: some("  ").map(Sensitive::from),
             ..valid().database
         },
         ..valid()
@@ -252,7 +260,7 @@ fn a_blank_required_variable_is_reported_as_empty() {
 fn the_database_url_must_be_a_postgres_url_and_is_never_echoed(#[case] raw: &str) {
     let args = ServeArgs {
         database: DatabaseArgs {
-            url: some(raw),
+            url: some(raw).map(Sensitive::from),
             ..DatabaseArgs::default()
         },
         ..valid()
@@ -354,7 +362,7 @@ fn the_migrate_wait_timeout_defaults_to_thirty_seconds() {
 
     assert_eq!(settings.wait_timeout, Duration::from_secs(30));
     assert_eq!(
-        settings.database.url,
+        settings.database.url.expose(),
         "postgres://app:secret@localhost:5432/app"
     );
 }
@@ -514,7 +522,7 @@ fn every_problem_is_reported_in_one_run_in_the_order_of_the_table() {
         app_env: some("staging"),
         app_port: some("99999"),
         database: DatabaseArgs {
-            url: some("mysql://user:hunter2@h/db"),
+            url: some("mysql://user:hunter2@h/db").map(Sensitive::from),
             ..DatabaseArgs::default()
         },
         http_max_body_bytes: some("1"),
@@ -665,7 +673,7 @@ const FIELDS: [(&str, Mutator, &str); 40] = [
             a.kafka.bootstrap_servers = some("k:9092");
             a.kafka.security_protocol = some("sasl_ssl");
             a.kafka.sasl_username = some("user");
-            a.kafka.sasl_password = "pass".parse().ok();
+            a.kafka.sasl_password = Some("pass".to_owned().into());
         },
         "KAFKA_SASL_MECHANISM",
     ),
@@ -675,7 +683,7 @@ const FIELDS: [(&str, Mutator, &str); 40] = [
             a.kafka.bootstrap_servers = some("k:9092");
             a.kafka.security_protocol = some("sasl_ssl");
             a.kafka.sasl_mechanism = some("plain");
-            a.kafka.sasl_password = "pass".parse().ok();
+            a.kafka.sasl_password = Some("pass".to_owned().into());
         },
         "KAFKA_SASL_USERNAME",
     ),

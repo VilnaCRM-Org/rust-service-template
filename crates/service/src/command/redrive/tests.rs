@@ -1,5 +1,7 @@
 use std::process::ExitCode;
 
+use test_support::log::LogRecorder;
+
 use super::*;
 
 fn entry() -> RedriveEntry {
@@ -46,31 +48,36 @@ fn the_redrive_reads_with_a_group_of_its_own() {
 
 #[test]
 fn a_report_goes_to_standard_output() {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let (recorder, _guard) = LogRecorder::install();
+    let mut out = Vec::new();
 
-    let code = finish(Ok(report(false)), false, &mut out, &mut err);
+    let code = finish(Ok(report(false)), false, &mut out);
 
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(String::from_utf8(out).unwrap().ends_with("message(s)\n"));
-    assert_eq!(String::from_utf8_lossy(&err), "");
+    assert_eq!(recorder.lines(), []);
 }
 
 #[test]
-fn a_failure_goes_to_standard_error() {
-    let (mut out, mut err) = (Vec::new(), Vec::new());
+fn a_failure_is_an_entry_and_not_a_report() {
+    let (recorder, _guard) = LogRecorder::install();
+    let mut out = Vec::new();
 
-    let code = finish(Err("boom".into()), false, &mut out, &mut err);
+    let code = finish(Err("boom".into()), false, &mut out);
 
+    let lines = recorder.lines();
     assert_eq!(code, ExitCode::FAILURE);
-    assert_eq!(String::from_utf8(err).unwrap(), "error: boom\n");
+    assert_eq!(lines[0].message, "command failed");
+    assert_eq!(lines[0].field("operation"), Some("dead_letters.redrive"));
+    assert_eq!(lines[0].field("error"), Some("boom"));
     assert_eq!(String::from_utf8_lossy(&out), "");
 }
 
 #[test]
 fn a_report_that_cannot_be_written_fails() {
-    let (mut out, mut err): (&mut [u8], _) = (&mut [], Vec::new());
+    let mut out: &mut [u8] = &mut [];
 
-    let code = finish(Ok(report(false)), false, &mut out, &mut err);
+    let code = finish(Ok(report(false)), false, &mut out);
 
     assert_eq!(code, ExitCode::FAILURE);
 }

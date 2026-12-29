@@ -14,6 +14,7 @@ use std::time::Duration;
 use shared_domain::BoxError;
 use shared_infrastructure::kafka::KafkaSettings;
 use shared_infrastructure::telemetry::prometheus::PrometheusMetrics;
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -66,7 +67,8 @@ fn log_metrics_listening(addr: SocketAddr) {
 }
 
 fn log_purge_failed(error: &sqlx::Error) {
-    tracing::warn!(error = %error, "old rows could not be removed");
+    let failure = DependencyFailure::caused_by("rows.purge", Dependency::Database, error);
+    log_failure!(WARN, failure, "old rows could not be removed");
 }
 
 /// Deletes batches until one is not full, a batch fails or the round is used up.
@@ -137,7 +139,8 @@ fn start(config: &Config, kafka: &KafkaSettings, body: Body) -> Result<(), BoxEr
 }
 
 fn log_failed(name: &str, error: &BoxError) {
-    tracing::error!(command = name, error = %error, "worker failed");
+    let failure = DependencyFailure::caused_by("worker.run", Dependency::Process, error.as_ref());
+    log_failure!(ERROR, failure, "worker failed"; command = name);
 }
 
 /// Runs `body` as the worker `name`: 0 on a clean stop, 1 on a failure, 2 for an invalid

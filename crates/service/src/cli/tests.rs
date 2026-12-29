@@ -68,7 +68,10 @@ fn serve_takes_every_setting_as_a_flag() {
     assert_eq!(args.app_host.as_deref(), Some("127.0.0.1"));
     assert_eq!(args.app_port.as_deref(), Some("9000"));
     assert_eq!(args.log_level.as_deref(), Some("debug"));
-    assert_eq!(args.database.url.as_deref(), Some("postgres://u@h/d"));
+    assert_eq!(
+        args.database.url,
+        Some("postgres://u@h/d".to_owned().into())
+    );
     assert_eq!(args.database.max_connections.as_deref(), Some("7"));
     assert_eq!(args.database.acquire_timeout.as_deref(), Some("1s"));
     assert_eq!(args.database.statement_timeout.as_deref(), Some("2s"));
@@ -98,7 +101,7 @@ fn migrate_applies_by_default_and_reverts_on_request() {
     };
     assert_eq!(apply.action, None);
     assert_eq!(apply.wait_timeout.as_deref(), Some("5s"));
-    assert_eq!(apply.database.url.as_deref(), Some("u"));
+    assert_eq!(apply.database.url, Some("u".to_owned().into()));
     let Command::Migrate(revert) = revert.command else {
         panic!("expected migrate");
     };
@@ -369,12 +372,4 @@ fn the_migrate_and_healthcheck_settings_are_bound_to_their_variables() {
     assert!(port.is_hide_env_values_set());
     assert_eq!(host.get_env().unwrap(), "APP_HOST");
     assert!(host.is_hide_env_values_set());
-}
-
-#[test]
-fn a_secret_is_never_printed() {
-    let secret: Secret = "hunter2".parse().unwrap();
-
-    assert_eq!(format!("{secret:?}"), "Secret(***)");
-    assert_eq!(secret.expose(), "hunter2");
 }

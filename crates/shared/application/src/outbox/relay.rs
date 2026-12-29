@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError};
-use shared_domain::port::outbox::{OutboxStore, RelayReport};
+use shared_domain::port::outbox::{OutboxStore, OutboxStoreError, RelayReport};
 use shared_domain::{Counter, Label, Metrics};
+use shared_logging::{Dependency, DependencyFailure, ErrorKind, log_failure};
 
 /// Name of the counter of messages that the broker did not take.
 pub const PUBLISH_FAILURES_METRIC: &str = "outbox_publish_failures_total";
@@ -160,7 +161,14 @@ impl RelayMetrics for RegistryRelayMetrics {
 }
 
 fn log_publish_failed(failure: MessagingError) {
-    tracing::warn!(error = %failure, "the outbox relay could not publish a message");
+    let failure =
+        DependencyFailure::caused_by("outbox.publish", Dependency::MessageBroker, &failure)
+            .or_kind(ErrorKind::Unavailable);
+    log_failure!(
+        WARN,
+        failure,
+        "the outbox relay could not publish a message"
+    );
 }
 
 fn count_of(count: usize) -> u64 {
@@ -168,7 +176,18 @@ fn count_of(count: usize) -> u64 {
 }
 
 fn log_rejected(count: usize) {
-    tracing::warn!(count, "the broker refused outbox rows");
+    let failure = DependencyFailure::of_kind(
+        "outbox.publish",
+        Dependency::MessageBroker,
+        ErrorKind::Rejected,
+    );
+    log_failure!(WARN, failure, "the broker refused outbox rows"; count);
+}
+
+fn log_unread(error: OutboxStoreError) {
+    let failure = DependencyFailure::caused_by("outbox.read", Dependency::Database, &error)
+        .or_kind(ErrorKind::Unavailable);
+    log_failure!(WARN, failure, "the outbox relay could not read the outbox");
 }
 
 fn log_lease_lost(count: usize) {
@@ -222,7 +241,7 @@ impl OutboxRelay {
             .await;
         outcome.map_or_else(
             |error| {
-                tracing::warn!(error = %error, "the outbox relay could not read the outbox");
+                log_unread(error);
                 RelayReport::IDLE
             },
             |report| self.account(report),

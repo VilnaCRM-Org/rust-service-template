@@ -18,7 +18,7 @@ pub use bus::command::{Command, CommandBus, CommandHandler};
 pub use bus::error::{BusError, ErasedBusError, ErasedMessage};
 pub use bus::event::{EventBus, EventBusError, SubscriberFailure};
 pub use bus::query::{Query, QueryBus, QueryHandler};
-pub use error::{BoxError, error_chain};
+pub use error::BoxError;
 pub use event::{DomainEvent, DomainEventSubscriber};
 pub use metrics::{Counter, Gauge, Histogram, Label, Metrics, NoMetrics};
 pub use port::cache::{Cache, CacheError};

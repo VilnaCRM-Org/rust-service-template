@@ -14,9 +14,9 @@ A service that adds variables for its own adapters adds their rows here. The syn
 | `APP_HOST` | IP address | `0.0.0.0` | no | `service serve`; `service healthcheck` (probes this address, or the loopback address when this one is `0.0.0.0` or `::`) | none (Caddy) |
 | `APP_PORT` | integer 0 to 65535 (0 = any free port, for tests) | `8081` | no | `service serve`, `service healthcheck`; compose | listener `:8081` in the Caddyfile |
 | `MANAGEMENT_PORT` | integer 0 to 65535 (0 = any free port, for tests), different from `APP_PORT` | `9090` | no | `service serve`, `outbox-relay`, `consume`: the listener of `GET /metrics` on the address of `APP_HOST` | none (FrankenPHP metrics) |
-| `SERVICE_VERSION` | at most 128 letters, digits or `._:/@+-` | `unknown`; the image sets it from `VERSION` | no | `service serve`: label `version` of `service_build_info` | none |
-| `SERVICE_REVISION` | at most 128 letters, digits or `._:/@+-` | `unknown`; the image sets it from `SOURCE_REVISION` | no | `service serve`: label `revision` of `service_build_info` | none |
-| `LOG_LEVEL` | `tracing` filter directives | `info` | no | `service serve`, `outbox-relay`, `consume`, `redrive` (to stderr); the other commands write plain text | none |
+| `SERVICE_VERSION` | at most 128 letters, digits or `._:/@+-` | `unknown`; the image sets it from `VERSION` | no | `service serve`: label `version` of `service_build_info`; every command: the field `release` of the log | none |
+| `SERVICE_REVISION` | at most 128 letters, digits or `._:/@+-` | `unknown`; the image sets it from `SOURCE_REVISION` | no | `service serve`: label `revision` of `service_build_info`; every command: the field `release` of the log when there is no version | none |
+| `LOG_LEVEL` | `tracing` filter directives; `debug` and `trace` with `APP_ENV=dev` only | `info` | no | `service serve`, `outbox-relay`, `consume`, `redrive`; the other commands log at `info` | none |
 | `DATABASE_URL` | `postgres://` or `postgresql://` URL | none | yes for `serve`, `migrate`, `migrate revert`, `check-config`, `outbox-relay`, `consume`, `redrive` | `service`; `sqlx-cli`; `#[sqlx::test]`; the end-to-end world | `DB_URL` |
 | `DATABASE_MAX_CONNECTIONS` | integer 1 to 100 | `10` | no | `service` | none |
 | `DATABASE_ACQUIRE_TIMEOUT` | duration | `2s` | no | `service` | none |
@@ -51,6 +51,12 @@ A service that adds variables for its own adapters adds their rows here. The syn
 | `WORKER_HEARTBEAT_MAX_AGE_SECONDS` | integer 1 to 3600 | `60` | no | `service healthcheck --worker` | none |
 | `FEATURE_FLAGS_OFREP_URL` | `http://` or `https://` URL with a host, a valid port and no user or password | unset (every flag has its default) | no | `service serve`: the OFREP flag relay; an evaluation is for the targeting key `service` (the service name) unless the code names a subject | none |
 | `FEATURE_FLAGS_TIMEOUT` | duration | `200ms` | no | `service serve`: the budget of one flag evaluation | none |
+
+Every command also reads the name of its deployment for the log. No command has an option for it, so it is not in the help.
+
+| Variable | Type | Default | Required | Consumer | PHP name |
+| --- | --- | --- | --- | --- | --- |
+| `DEPLOYMENT_ENVIRONMENT` | text | the value of `APP_ENV` | no | `service`: the field `environment` of every log line | none |
 
 Cross-field rules checked at start-up: `HEALTH_PROBE_TIMEOUT >= DATABASE_ACQUIRE_TIMEOUT`; `HTTP_REQUEST_TIMEOUT > HEALTH_PROBE_TIMEOUT`; `OUTBOX_LEASE_MS > KAFKA_DELIVERY_TIMEOUT_MS`; `PROCESSED_MESSAGE_TTL_SECONDS > PROCESSED_MESSAGE_LEASE_SECONDS`; `HTTP_REQUEST_TIMEOUT > FEATURE_FLAGS_TIMEOUT`; and, with Kafka on and the outbox off, `HTTP_REQUEST_TIMEOUT > KAFKA_DELIVERY_TIMEOUT_MS`, because the request waits for the publish. The Kafka, outbox and consumer variables are checked also when Kafka is off. A configuration problem never prints the value of a variable.
 
@@ -122,6 +128,7 @@ Every variable a caller may set, except `PROJECT_NAME` (see below the table), is
 | `MUTANTS_SHARD` | empty | `k/n`: adds `--shard k/n` to `mutation-tests` and `mutation-tests-diff` | none |
 | `MUTANTS_IN_PLACE` | empty | set by CI only: exactly `1` adds `--in-place` to `mutation-tests` and `mutation-tests-diff`, so cargo-mutants builds in the checkout and reuses the restored `target/` (NFR40); any other value adds nothing. Leave it unset locally: in place, cargo-mutants rewrites source files of the working tree while it runs | none |
 | `ARCH_ARGS` | empty | test hook of the negative Bats tests (`architecture`) | none |
+| `LOG_POLICY_ARGS` | empty | test hook of the negative Bats tests (`architecture`) | none |
 | `DENY_ARGS` | empty | test hook of the negative Bats tests (`check-security`) | none |
 | `BATS_PATH` | `tests/CLI/bats` | test hook: the suite `bats` runs | none |
 | `BATS_ARGS` | empty | extra arguments of `bats`, for example a tag filter | none |
