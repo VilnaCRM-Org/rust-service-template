@@ -46,7 +46,7 @@ fn config(app_env: &str) -> Config {
         app_env: Some(app_env.to_owned()),
         ..ServeArgs::default()
     };
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     Config::from_args(args).unwrap()
 }
 
@@ -376,7 +376,7 @@ fn kafka_config(change: fn(&mut ServeArgs)) -> Config {
         app_env: Some("test".to_owned()),
         ..ServeArgs::default()
     };
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     args.kafka.bootstrap_servers = Some("127.0.0.1:1".to_owned());
     change(&mut args);
     Config::from_args(args).unwrap()
@@ -449,7 +449,7 @@ async fn with_the_outbox_on_the_brokers_do_not_decide_the_health_answer() {
 #[tokio::test]
 async fn the_outbox_works_without_brokers() {
     let mut args = ServeArgs::default();
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     args.worker.outbox_enabled = Some("true".to_owned());
     args.flags.ofrep_url = Some("http://127.0.0.1:1".to_owned());
     let config = Config::from_args(args).unwrap();

@@ -11,6 +11,7 @@ members = [
     "crates/shared/application",
     "crates/shared/domain",
     "crates/shared/infrastructure",
+    "crates/shared/logging",
     "tests/e2e",
     "tests/support",
     "xtask",
@@ -36,6 +37,7 @@ service = { path = "crates/service" }
 shared-application = { path = "crates/shared/application" }
 shared-domain = { path = "crates/shared/domain" }
 shared-infrastructure = { path = "crates/shared/infrastructure" }
+shared-logging = { path = "crates/shared/logging" }
 some-module-application = { path = "crates/company-subdomain/some-module/application" }
 some-module-domain = { path = "crates/company-subdomain/some-module/domain" }
 some-module-infrastructure = { path = "crates/company-subdomain/some-module/infrastructure" }
@@ -53,6 +55,7 @@ krafka = { version = "=0.41.0", default-features = false, features = ["rustls-aw
 moka = { version = "0.12.16", features = ["future"] }
 open-feature = "0.3.0"
 open-feature-ofrep = "0.1.3"
+regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.0", default-features = false, features = [
@@ -83,6 +86,7 @@ uuid = { version = "1.29.2", default-features = false, features = ["std"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 # Tests
+base64 = "0.23.1"
 jsonschema = { version = "0.61", default-features = false }
 cucumber = "0.23.0"
 fake = { version = "5.1.0", features = ["uuid"] }
@@ -90,9 +94,11 @@ http-body-util = "0.1.5"
 proptest = "1.12.0"
 rand = "0.10.3"
 rstest = "0.29.1"
+sha2 = "0.11.1"
 
 # Tooling (xtask)
 cargo_metadata = "0.23.1"
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 toml = "1.2.1"
 toml_edit = "0.25.19"
 

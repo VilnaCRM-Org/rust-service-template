@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use shared_domain::port::consumption::{Claim, MessageKey, ProcessedMessages, ProcessedStoreError};
 use shared_domain::value_object::uuid::Uuid;
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 use sqlx::PgPool;
 
 /// Takes the message: a new row, or one whose lease ran out or whose retention ended.
@@ -141,7 +142,9 @@ impl PgProcessedMessages {
 }
 
 fn store_failed(error: &sqlx::Error) -> ProcessedStoreError {
-    tracing::warn!(error = %error, "the log of the processed messages failed");
+    let failure =
+        DependencyFailure::caused_by("processed_messages.access", Dependency::Database, error);
+    log_failure!(WARN, failure, "the log of the processed messages failed");
     ProcessedStoreError
 }
 

@@ -8,7 +8,7 @@ use crate::cli::ServeArgs;
 
 fn args(servers: Option<&str>) -> ServeArgs {
     let mut args = ServeArgs::default();
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     args.app_env = Some("test".to_owned());
     args.kafka.bootstrap_servers = servers.map(str::to_owned);
     args

@@ -23,5 +23,6 @@ These records explain why the structure of the template is what it is. Each one 
 | [0017](0017-multi-arch-images.md) | Multi-architecture images | specs/13 |
 | [0018](0018-delivery-test-gate.md) | Delivery test gate | specs/13 |
 | [0019](0019-feature-flags.md) | Feature flags over OFREP | deployment contract |
+| [0020](0020-safe-logging.md) | Safe logs that explain a failure | owner decision |
 
 A downstream service keeps its own records in this directory next to those of the template. To add one, copy the form of an existing record, number it with the next free four-digit prefix and add a row to the table above.

@@ -12,7 +12,7 @@ fn the_events_of_the_example_context_have_a_handler() {
 #[test]
 fn the_consumer_reads_the_events_topic_and_its_retry_topic() {
     let mut args = ServeArgs::default();
-    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned());
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     args.app_env = Some("test".to_owned());
     args.kafka.bootstrap_servers = Some("k:9092".to_owned());
     let (config, _kafka) = worker::settings(args).unwrap();

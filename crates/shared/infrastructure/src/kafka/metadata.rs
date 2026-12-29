@@ -75,9 +75,11 @@ impl KrafkaMetadata {
     /// # Errors
     ///
     /// [`MessagingError::Unavailable`] when the cluster cannot be reached, refuses the
-    /// credentials or does not answer in time; the reason is logged as a fixed word.
+    /// credentials or does not answer in time; the cause is logged.
     pub async fn fetch(&self) -> Result<(), MessagingError> {
-        self.list().await.map_err(|failure| failure.log("metadata"))
+        self.list()
+            .await
+            .map_err(|failure| failure.log("kafka.metadata"))
     }
 
     async fn list(&self) -> Result<(), Failure> {

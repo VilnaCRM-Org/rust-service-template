@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use shared_domain::port::flags::FlagEvaluator as _;
 use shared_infrastructure::flags::{FlagsSettings, OfrepFeatureFlags};
+use test_support::log::LogRecorder;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -71,12 +72,21 @@ async fn a_service_without_a_relay_gives_every_flag_its_default() {
 
 #[tokio::test]
 async fn a_relay_that_fails_or_answers_late_leaves_the_default() {
+    let (recorder, _guard) = LogRecorder::install();
     let failing = flags(relay("500 Internal Server Error", "{}", Duration::ZERO).await).await;
     let slow = flags(relay("200 OK", ON, Duration::from_secs(5)).await).await;
 
     assert!(!failing.evaluate("example", false).await);
     assert!(failing.evaluate("example", true).await);
     assert!(!slow.evaluate("example", false).await);
+    let failures: Vec<_> = recorder
+        .lines()
+        .iter()
+        .filter(|line| line.message == "a feature flag takes its default")
+        .map(|line| line.field("error.kind").map(str::to_owned))
+        .collect();
+    let [failed, late] = ["unavailable", "timeout"].map(|kind| Option::from(kind.to_owned()));
+    assert_eq!(failures, [failed.clone(), failed, late]);
 }
 
 /// A relay that answers `ON` once and hands over the request it read.

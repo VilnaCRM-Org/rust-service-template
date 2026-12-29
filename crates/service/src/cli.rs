@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
+use shared_logging::Sensitive;
 
 /// Service binary of the template: serves the API and runs the maintenance commands.
 #[derive(Debug, Parser)]
@@ -52,7 +53,7 @@ pub enum MigrateAction {
 pub struct DatabaseArgs {
     /// `postgres://` or `postgresql://` URL of the database (required).
     #[arg(long = "database-url", env = "DATABASE_URL", hide_env_values = true)]
-    pub url: Option<String>,
+    pub url: Option<Sensitive<String>>,
     /// Upper bound of open connections, 1 to 100 (default 10).
     #[arg(
         long = "database-max-connections",
@@ -74,32 +75,6 @@ pub struct DatabaseArgs {
         hide_env_values = true
     )]
     pub statement_timeout: Option<String>,
-}
-
-/// A value that is never printed.
-#[derive(Clone)]
-pub struct Secret(String);
-
-impl Secret {
-    /// The value.
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for Secret {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Secret(***)")
-    }
-}
-
-impl std::str::FromStr for Secret {
-    type Err = std::convert::Infallible;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Ok(Self(value.to_owned()))
-    }
 }
 
 /// Settings of the connection to Kafka and of its topics.
@@ -146,7 +121,7 @@ pub struct KafkaArgs {
         env = "KAFKA_SASL_PASSWORD",
         hide_env_values = true
     )]
-    pub sasl_password: Option<Secret>,
+    pub sasl_password: Option<Sensitive<String>>,
     /// PEM file of the only authority to trust (default: the public roots).
     #[arg(
         long = "kafka-tls-ca-file",

@@ -98,7 +98,7 @@ fn base_config() -> Config {
 
 /// Connection options of the server of `DATABASE_URL`.
 fn server_options() -> PgConnectOptions {
-    PgConnectOptions::from_str(&base_config().database.url).expect("valid database URL")
+    PgConnectOptions::from_str(base_config().database.url.expose()).expect("valid database URL")
 }
 
 /// A connection to the server of `DATABASE_URL`, used to create and drop databases.
@@ -231,7 +231,7 @@ impl AppWorld {
     ) {
         let url = self.database_url().await;
         let mut config = base_config();
-        config.database.url = url;
+        config.database.url = url.into();
         let mut adapters = Adapters::connect(&config).await.expect("production wiring");
         // `serve` runs the broker monitor beside the listeners; one answer is enough here.
         if let Some(monitor) = &adapters.background.monitor {
@@ -303,7 +303,7 @@ impl AppWorld {
 /// The URL of database `name` on the server of `DATABASE_URL`: the path segment is replaced.
 fn url_with_database(name: &str) -> String {
     let url = base_config().database.url;
-    let (server, database) = url.rsplit_once('/').expect("a database name");
+    let (server, database) = url.expose().rsplit_once('/').expect("a database name");
     let query = database
         .split_once('?')
         .map_or_else(String::new, |(_, query)| format!("?{query}"));

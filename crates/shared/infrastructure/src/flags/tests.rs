@@ -42,5 +42,7 @@ async fn a_relay_url_the_provider_rejects_is_treated_as_no_relay() {
         warnings[0].message,
         "feature-flag relay unusable, every flag takes its default"
     );
-    assert!(warnings[0].fields.is_empty(), "the URL is never logged");
+    assert_eq!(warnings[0].field("operation"), Some("flags.connect"));
+    assert_eq!(warnings[0].field("error.kind"), Some("configuration"));
+    assert_eq!(warnings[0].field("error"), None, "the URL is never logged");
 }
