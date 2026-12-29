@@ -31,6 +31,11 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                             tags "Application"
                         }
                     }
+                    group "Shared/Logging" {
+                        sharedLogging = component "shared-logging" "Log format, scrubber, failure entry, panic hook and the wrapper of a credential." "Rust crate" {
+                            tags "Infrastructure"
+                        }
+                    }
                     group "Shared/Infrastructure" {
                         sharedInfrastructure = component "shared-infrastructure" "In-process buses, cache adapter, clock, UUID generator, metric registry, connection pool, migrator, Kafka producer and consumer, outbox and processed-message stores, feature flags." "Rust crate" {
                             tags "Infrastructure"
@@ -80,18 +85,23 @@ workspace "Service architecture" "C4 model of the service: system context, conta
                 compositionRoot -> sharedDomain "Wires the bus, clock and UUID ports"
                 compositionRoot -> healthCheckDomain "Collects the probes behind the HealthProbe port"
                 compositionRoot -> someModuleDomain "Holds the repository behind the repository port"
+                compositionRoot -> sharedLogging "Installs the log format and the panic hook"
                 sharedApplication -> sharedDomain "Uses bus errors"
+                sharedApplication -> sharedLogging "Logs failures"
                 sharedInfrastructure -> sharedDomain "Implements bus, cache, clock and UUID ports"
+                sharedInfrastructure -> sharedLogging "Logs failures and wraps credentials"
                 healthCheckDomain -> sharedDomain "Uses the shared error type"
                 healthCheckApplication -> healthCheckDomain "Runs probes through the HealthProbe port"
                 healthCheckApplication -> sharedApplication "Returns problem documents"
                 healthCheckApplication -> sharedDomain "Formats the error chain of a failed probe"
+                healthCheckApplication -> sharedLogging "Logs failed probes"
                 healthCheckInfrastructure -> healthCheckDomain "Implements HealthProbe"
                 healthCheckInfrastructure -> sharedDomain "Uses the Cache and broker health ports"
                 someModuleDomain -> sharedDomain "Uses aggregate root, events and value objects"
                 someModuleApplication -> someModuleDomain "Uses the aggregate and the repository port"
                 someModuleApplication -> sharedDomain "Dispatches through the bus ports"
                 someModuleApplication -> sharedApplication "Uses extractors and problem documents"
+                someModuleApplication -> sharedLogging "Logs failed publications"
                 someModuleInfrastructure -> someModuleDomain "Implements the repository port"
                 someModuleInfrastructure -> sharedDomain "Uses shared value objects"
                 someModuleInfrastructure -> sharedInfrastructure "Appends outbox rows"

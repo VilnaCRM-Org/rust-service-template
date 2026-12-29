@@ -3,7 +3,7 @@ use std::process::Stdio;
 
 use rstest::rstest;
 
-use crate::support::{Scratch, VALID_ENVIRONMENT, stderr, stdout};
+use crate::support::{Scratch, VALID_ENVIRONMENT, entries, problems, stderr, stdout};
 
 const FULL_ENVIRONMENT: [(&str, &str); 40] = [
     ("MANAGEMENT_PORT", "0"),
@@ -99,11 +99,10 @@ fn every_missing_credential_of_the_brokers_is_named() {
     let output = scratch.run(&["check-config"], &variables);
 
     assert_eq!(output.status.code(), Some(2));
-    let errors = stderr(&output);
-    let named: Vec<&str> = errors
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(variable, _)| variable)
+    let entries = entries(&output);
+    let named: Vec<&str> = problems(&entries)
+        .into_iter()
+        .map(|(variable, _reason)| variable)
         .collect();
     assert_eq!(
         named,
@@ -166,11 +165,12 @@ fn every_invalid_or_missing_variable_is_named_in_one_run_without_its_value() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output), "");
     let errors = stderr(&output);
-    let lines: Vec<&str> = errors.lines().collect();
-    assert_eq!(lines.len(), 3, "{errors}");
-    assert!(lines[0].starts_with("APP_ENV: "));
-    assert!(lines[1].starts_with("APP_PORT: "));
-    assert!(lines[2].starts_with("DATABASE_URL: "));
+    let entries = entries(&output);
+    let named: Vec<&str> = problems(&entries)
+        .into_iter()
+        .map(|(variable, _reason)| variable)
+        .collect();
+    assert_eq!(named, ["APP_ENV", "APP_PORT", "DATABASE_URL"]);
     assert!(!errors.contains("hunter2"));
     assert!(!errors.contains("99999"));
     assert!(!errors.contains("staging"));
@@ -189,8 +189,11 @@ fn a_statement_timeout_outside_its_range_is_rejected(#[case] value: &str) {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output), "");
     assert_eq!(
-        stderr(&output),
-        "DATABASE_STATEMENT_TIMEOUT: must be a duration from 1ms to 24d\n"
+        problems(&entries(&output)),
+        [(
+            "DATABASE_STATEMENT_TIMEOUT",
+            "must be a duration from 1ms to 24d"
+        )]
     );
 }
 
@@ -274,17 +277,26 @@ fn the_version_is_the_package_version() {
 }
 
 #[rstest]
-#[case(&["frobnicate"])]
-#[case(&["check-config", "--frobnicate"])]
-#[case(&[])]
-fn a_usage_error_exits_2_with_the_text_on_stderr(#[case] arguments: &[&str]) {
+#[case(&["frobnicate"], "unknown")]
+#[case(&["check-config", "--frobnicate"], "unknown")]
+#[case(&["check-config", "--app-port"], "--app-port <APP_PORT>")]
+#[case(&[], "none")]
+fn a_usage_error_exits_2_with_one_entry_that_names_the_argument(
+    #[case] arguments: &[&str],
+    #[case] named: &str,
+) {
     let scratch = Scratch::new();
 
     let output = scratch.run(arguments, &VALID_ENVIRONMENT);
 
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output), "");
-    assert!(stderr(&output).contains("Usage:"));
+    let entries = entries(&output);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0]["message"], "the command line is not valid");
+    assert_eq!(entries[0]["operation"], "command.parse");
+    assert_eq!(entries[0]["error.kind"], "configuration");
+    assert_eq!(entries[0]["argument"], named);
 }
 
 #[test]
@@ -317,7 +329,7 @@ fn the_process_environment_wins_over_the_env_file() {
     );
 
     assert_eq!(invalid_in_the_process.status.code(), Some(2));
-    assert!(stderr(&invalid_in_the_process).starts_with("APP_PORT: "));
+    assert_eq!(problems(&entries(&invalid_in_the_process))[0].0, "APP_PORT");
     assert_eq!(valid_in_the_process.status.code(), Some(0));
 }
 
@@ -329,8 +341,10 @@ fn a_directory_without_an_env_file_has_no_configuration() {
     let output = scratch.run(&["check-config"], &[]);
 
     assert_eq!(output.status.code(), Some(2));
-    let errors = stderr(&output);
-    assert_eq!(errors, "DATABASE_URL: is required\n");
+    assert_eq!(
+        problems(&entries(&output)),
+        [("DATABASE_URL", "is required")]
+    );
 }
 
 #[test]
@@ -344,11 +358,13 @@ fn a_failed_write_of_the_success_line_exits_1() {
     let output = command.output().unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).starts_with("error: "));
+    let entries = entries(&output);
+    assert_eq!(entries[0]["message"], "command failed");
+    assert_eq!(entries[0]["operation"], "configuration.report");
 }
 
 #[test]
-fn a_failed_write_of_a_problem_line_exits_1() {
+fn a_log_that_cannot_be_written_changes_no_exit_status() {
     let scratch = Scratch::new();
     let mut command = scratch.service(&["check-config"], &[]);
     command.stderr(Stdio::from(
@@ -357,7 +373,7 @@ fn a_failed_write_of_a_problem_line_exits_1() {
 
     let output = command.output().unwrap();
 
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     assert_eq!(stdout(&output), "");
 }
 

@@ -12,6 +12,7 @@ use shared_domain::port::sampling::{
     BacklogUnavailable, ConsumerBacklogProbe, ConsumerBacklogUnavailable, OutboxBacklogProbe,
 };
 use shared_domain::{Clock, Gauge, Metrics};
+use shared_logging::{Dependency, DependencyFailure, ErrorKind, log_failure};
 
 /// How often the gauges are sampled.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(15);
@@ -29,11 +30,20 @@ pub struct Sampler {
 }
 
 fn log_unreadable(error: BacklogUnavailable) {
-    tracing::warn!(error = %error, "the backlog gauges keep their last values");
+    let failure = DependencyFailure::caused_by("outbox.sample", Dependency::Database, &error)
+        .or_kind(ErrorKind::Unavailable);
+    log_failure!(WARN, failure, "the backlog gauges keep their last values");
 }
 
 fn log_broker_unreadable(error: ConsumerBacklogUnavailable) {
-    tracing::warn!(error = %error, "a consumer backlog gauge keeps its last value");
+    let failure =
+        DependencyFailure::caused_by("consumer.sample", Dependency::MessageBroker, &error)
+            .or_kind(ErrorKind::Unavailable);
+    log_failure!(
+        WARN,
+        failure,
+        "a consumer backlog gauge keeps its last value"
+    );
 }
 
 /// A count as a gauge value; a count above `u32::MAX` reads as `u32::MAX`.

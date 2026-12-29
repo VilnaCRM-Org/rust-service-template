@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use shared_domain::Clock;
 use shared_domain::port::messaging::Heartbeat;
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 
 /// A heartbeat that sets the modification time of a file to the time of the clock.
 #[derive(Debug)]
@@ -34,7 +35,8 @@ impl FileHeartbeat {
 }
 
 fn log_failed(error: &std::io::Error) {
-    tracing::warn!(error = %error, "the heartbeat file could not be touched");
+    let failure = DependencyFailure::caused_by("heartbeat.touch", Dependency::FileSystem, error);
+    log_failure!(WARN, failure, "the heartbeat file could not be touched");
 }
 
 impl Heartbeat for FileHeartbeat {
@@ -47,6 +49,7 @@ impl Heartbeat for FileHeartbeat {
 /// or its time cannot be read; zero when the file is dated after `now`.
 #[must_use]
 pub fn age(path: &Path, now: SystemTime) -> Option<Duration> {
+    // log-policy: a file that is not there yet is an answer, which the probe of the worker reports
     let modified = std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()?;

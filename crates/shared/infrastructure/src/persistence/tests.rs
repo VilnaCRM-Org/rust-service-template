@@ -31,7 +31,7 @@ fn a_statement_timeout_above_the_maximum_is_lowered_to_it() {
 #[tokio::test]
 async fn an_unparsable_url_is_rejected_without_network_access() {
     let settings = PostgresSettings {
-        url: "not a url".to_owned(),
+        url: "not a url".to_owned().into(),
         max_connections: 1,
         acquire_timeout: Duration::from_millis(100),
         statement_timeout: Duration::from_secs(1),
@@ -45,7 +45,7 @@ async fn an_unparsable_url_is_rejected_without_network_access() {
 #[tokio::test]
 async fn a_valid_url_gives_a_pool_that_has_not_connected() {
     let settings = PostgresSettings {
-        url: "postgres://app:unused@127.0.0.1:1/app".to_owned(),
+        url: "postgres://app:unused@127.0.0.1:1/app".to_owned().into(),
         max_connections: 3,
         acquire_timeout: Duration::from_millis(100),
         statement_timeout: Duration::from_secs(1),

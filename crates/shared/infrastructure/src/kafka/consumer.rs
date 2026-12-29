@@ -19,7 +19,7 @@ use shared_domain::port::messaging::MessagingError;
 use tokio::sync::Mutex;
 
 use super::backlog::{BacklogTarget, end_offsets, uncommitted_records};
-use super::{Connector, Failure, KafkaSettings, timed_out};
+use super::{Connector, Failure, KafkaSettings, Reason, timed_out};
 
 /// The most bytes one record batch may decompress to. The events are at most 64 KiB each, so only
 /// a hostile or broken producer writes more; the default of the client is 128 MiB.
@@ -126,7 +126,7 @@ impl KrafkaSource {
             .and_then(|closed| closed.map_err(Failure::from));
         drop(consumer);
         if let Err(failure) = closed {
-            failure.log("close");
+            failure.log("kafka.close");
         }
     }
 
@@ -169,7 +169,7 @@ impl KrafkaSource {
             .await
             .map_err(timed_out)
             .and_then(|records| records.map_err(Failure::from));
-        if matches!(&outcome, Err(failure) if *failure != Failure::Undecodable) {
+        if matches!(&outcome, Err(failure) if failure.reason != Reason::Undecodable) {
             self.forget(&consumer).await;
         }
         drop(consumer);
@@ -179,7 +179,7 @@ impl KrafkaSource {
     /// Commits the offset behind each of `records`.
     async fn commit_after(&self, records: &[IncomingRecord]) -> Result<(), Failure> {
         let kept = self.consumer.lock().await.clone();
-        let consumer = kept.ok_or(Failure::Broker)?;
+        let consumer = kept.ok_or_else(Failure::unanswered)?;
         let timeout = self.connector.settings.request_timeout;
         let committed =
             tokio::time::timeout(timeout, consumer.commit_offsets(next_offsets(records)))
@@ -241,13 +241,13 @@ impl MessageSource for KrafkaSource {
     async fn poll(&self, wait: Duration) -> Result<Vec<IncomingRecord>, MessagingError> {
         self.fetch(wait)
             .await
-            .map_err(|failure| failure.log("poll"))
+            .map_err(|failure| failure.log("kafka.poll"))
     }
 
     async fn commit(&self, records: &[IncomingRecord]) -> Result<(), MessagingError> {
         self.commit_after(records)
             .await
-            .map_err(|failure| failure.log("commit"))
+            .map_err(|failure| failure.log("kafka.commit"))
     }
 
     async fn close(&self) {
@@ -260,11 +260,13 @@ impl DeadLetterSource for KrafkaSource {
     async fn never_committed(&self) -> Result<bool, MessagingError> {
         self.history_without_a_commit()
             .await
-            .map_err(|failure| failure.log("offsets"))
+            .map_err(|failure| failure.log("kafka.offsets"))
     }
 
     async fn end_offsets(&self) -> Result<Vec<(i32, i64)>, MessagingError> {
-        self.ends().await.map_err(|failure| failure.log("offsets"))
+        self.ends()
+            .await
+            .map_err(|failure| failure.log("kafka.offsets"))
     }
 
     async fn assigned(&self) -> bool {

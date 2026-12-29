@@ -17,6 +17,7 @@ use shared_domain::port::consumption::{
 use shared_domain::port::messaging::{Heartbeat, MessagePublisher, MessagingError};
 use shared_domain::value_object::uuid::Uuid;
 use shared_domain::{Clock, Counter, Gauge, Label, Metrics};
+use shared_logging::{Dependency, DependencyFailure, ErrorKind, log_failure};
 use tokio::time::Instant;
 
 use super::dead_letter::{
@@ -94,7 +95,9 @@ pub struct MessageConsumer {
 }
 
 fn log_poll_failed(error: MessagingError) {
-    tracing::warn!(error = %error, "the consumer could not poll");
+    let failure = DependencyFailure::caused_by("consumer.poll", Dependency::MessageBroker, &error)
+        .or_kind(ErrorKind::Unavailable);
+    log_failure!(WARN, failure, "the consumer could not poll");
 }
 
 fn log_skipped(key: &MessageKey) {
@@ -104,7 +107,12 @@ fn log_skipped(key: &MessageKey) {
 fn log_dropped(topic: &str, record: &IncomingRecord) {
     let (source, partition, offset) = (record.topic.as_str(), record.partition, record.offset);
     let message = "the broker refused the dead letter; the message is committed past";
-    tracing::error!(topic, source, partition, offset, "{message}");
+    let failure = DependencyFailure::of_kind(
+        "dead_letter.publish",
+        Dependency::MessageBroker,
+        ErrorKind::Rejected,
+    );
+    log_failure!(ERROR, failure, message; topic, source, partition, offset);
 }
 
 fn log_parked(topic: &str, class: &str, attempts: u32) {

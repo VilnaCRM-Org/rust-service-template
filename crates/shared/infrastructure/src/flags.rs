@@ -10,6 +10,10 @@ use open_feature::EvaluationContext;
 use open_feature::provider::FeatureProvider as _;
 use open_feature_ofrep::{OfrepOptions, OfrepProvider};
 use shared_domain::port::flags::FlagEvaluator;
+use shared_logging::{Dependency, DependencyFailure, ErrorKind, log_failure};
+
+/// The operation of an evaluation in the log.
+const EVALUATE: &str = "flags.evaluate";
 
 /// How to reach the relay.
 #[derive(Debug, Clone)]
@@ -52,10 +56,19 @@ impl OfrepFeatureFlags {
         let context = EvaluationContext::default().with_targeting_key(targeting_key);
         let answered =
             tokio::time::timeout(self.timeout, provider.resolve_bool_value(key, &context)).await;
-        match answered {
-            Ok(Ok(details)) => details.value,
-            _ => default,
-        }
+        let failure = match answered {
+            Ok(Ok(details)) => return details.value,
+            Ok(Err(refusal)) => {
+                DependencyFailure::caused_by(EVALUATE, Dependency::FeatureFlags, &refusal.code)
+                    .or_kind(ErrorKind::Unavailable)
+            }
+            Err(elapsed) => {
+                DependencyFailure::caused_by(EVALUATE, Dependency::FeatureFlags, &elapsed)
+                    .or_kind(ErrorKind::Timeout)
+            }
+        };
+        log_failure!(WARN, failure, "a feature flag takes its default");
+        default
     }
 }
 
@@ -64,13 +77,22 @@ async fn provider(url: &str) -> Option<OfrepProvider> {
         base_url: url.trim_end_matches('/').to_owned(),
         ..OfrepOptions::default()
     };
-    // The error of the client can repeat the URL, which is never logged.
     let created = OfrepProvider::new(options).await;
+    // log-policy: the error of the client repeats the URL, whose host may be private
     created.map_or_else(|_shows_the_url| warn_unusable(), Some)
 }
 
 fn warn_unusable() -> Option<OfrepProvider> {
-    tracing::warn!("feature-flag relay unusable, every flag takes its default");
+    let failure = DependencyFailure::of_kind(
+        "flags.connect",
+        Dependency::FeatureFlags,
+        ErrorKind::Configuration,
+    );
+    log_failure!(
+        WARN,
+        failure,
+        "feature-flag relay unusable, every flag takes its default"
+    );
     None
 }
 

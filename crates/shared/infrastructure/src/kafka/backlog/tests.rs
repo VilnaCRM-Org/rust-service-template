@@ -7,9 +7,9 @@ use shared_domain::port::consumption::MessageSource as _;
 use shared_domain::port::messaging::{MessagePublisher as _, OutgoingRecord};
 
 use super::*;
-use crate::kafka::KrafkaPublisher;
 use crate::kafka::consumer::{KrafkaSource, SourceConfig};
 use crate::kafka::tests::{Broker, TOPIC, bounded_test};
+use crate::kafka::{KrafkaPublisher, Reason};
 
 const GROUP: &str = "service";
 const DEAD: &str = "service.events.v1.dlq";
@@ -140,12 +140,13 @@ fn the_debug_output_names_the_groups_only() {
 
 #[test]
 fn a_partition_without_an_answer_fails_the_read() {
-    let refused: Result<u8, u8> = Err(3);
+    let refused: krafka::Result<u8> = Err(krafka::KrafkaError::config("bad"));
 
     for answer in [None, Some(&refused)] {
-        assert!(matches!(answered(answer), Err(Failure::Broker)));
+        let failure = answered(answer).unwrap_err();
+        assert_eq!(failure.reason, Reason::Broker);
     }
-    assert!(matches!(answered(Some(&Ok::<u8, u8>(3))), Ok(&3)));
+    assert_eq!(answered(Some(&Ok(3_u8))).unwrap(), &3);
 }
 
 #[tokio::test(start_paused = true)]

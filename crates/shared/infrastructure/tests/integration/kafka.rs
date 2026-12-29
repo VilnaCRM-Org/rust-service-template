@@ -175,7 +175,7 @@ async fn a_wrong_password_is_refused() {
         security: KafkaSecurity::SaslSsl(SaslCredentials {
             mechanism: SaslMechanism::ScramSha512,
             username: support::env("KAFKA_SASL_USERNAME"),
-            password: "not-the-password".to_owned(),
+            password: "not-the-password".to_owned().into(),
         }),
         ..support::kafka_tls_settings()
     };

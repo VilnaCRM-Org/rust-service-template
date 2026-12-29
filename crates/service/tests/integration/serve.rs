@@ -11,7 +11,7 @@ use crate::support::{
     DEAD_DATABASE_URL, Scratch, Server, VALID_ENVIRONMENT, database_url, serve, stack_with,
 };
 
-const REQUEST_ID: &str = "serve-test-1";
+const REQUEST_ID: &str = "0190f2a8-7b3c-4d4e-8f10-1234567890ab";
 
 /// The configuration of a service that starts but whose dependencies do not answer.
 const DEAD_DEPENDENCIES: [(&str, &str); 1] = [("DATABASE_URL", DEAD_DATABASE_URL)];
@@ -60,7 +60,8 @@ async fn a_request_sequence_is_logged_as_json_with_the_request_id(pool: PgPool) 
     assert_eq!((ping.status, ping.body.as_str()), (200, "pong"));
     assert_eq!(health.status, 204);
     assert!(
-        ping.head.contains("x-request-id: serve-test-1"),
+        ping.head
+            .contains("x-request-id: 0190f2a8-7b3c-4d4e-8f10-1234567890ab"),
         "{}",
         ping.head
     );
@@ -80,7 +81,15 @@ async fn a_request_sequence_is_logged_as_json_with_the_request_id(pool: PgPool) 
     assert_eq!(listening["env"], "prod");
     assert_eq!(listening["version"], env!("CARGO_PKG_VERSION"));
     for line in &finished.lines {
-        for key in ["timestamp", "level", "message"] {
+        for key in [
+            "timestamp",
+            "level",
+            "service",
+            "release",
+            "environment",
+            "target",
+            "message",
+        ] {
             assert!(line[key].is_string(), "{key} missing in {line}");
         }
     }
@@ -92,7 +101,7 @@ async fn a_request_sequence_is_logged_as_json_with_the_request_id(pool: PgPool) 
     assert!(
         inside
             .iter()
-            .all(|line| line["span"]["request_id"] == REQUEST_ID),
+            .all(|line| line["request_id"] == REQUEST_ID && line["trace_id"].is_string()),
         "{inside:?}"
     );
     assert_eq!(messages_of(&finished.lines, "request completed").len(), 4);
@@ -201,7 +210,7 @@ fn a_connection_open_at_the_end_of_the_grace_period_forces_exit_status_1() {
     let last = finished.lines.last().unwrap();
     assert_eq!(last["message"], "grace period elapsed, forcing shutdown");
     assert_eq!(last["level"], "WARN");
-    assert_eq!(last["grace_period"], "1s");
+    assert_eq!(last["grace_period_ms"], 1000);
     assert!(!finished.messages().contains(&"stopped"));
     assert!(
         read.is_err() || rest.is_empty(),
@@ -321,6 +330,8 @@ fn an_invalid_variable_is_one_json_entry_per_problem_and_exit_status_2() {
     for line in &lines {
         assert_eq!(line["message"], "invalid configuration");
         assert_eq!(line["level"], "ERROR");
+        assert_eq!(line["operation"], "configuration.load");
+        assert_eq!(line["dependency"], "process");
         assert!(
             line["reason"]
                 .as_str()
@@ -401,6 +412,7 @@ async fn entries_written_during_a_request_carry_its_request_id(pool: PgPool) {
     let url = database_url(&pool).await;
     let mut owned = stack_with(&url);
     owned.push(("LOG_LEVEL", "debug".to_owned()));
+    owned.push(("APP_ENV", "dev".to_owned()));
     let server = serve(&scratch, &as_pairs(&owned));
 
     let health = server.request("GET", "/api/health", &[("x-request-id", REQUEST_ID)], "");

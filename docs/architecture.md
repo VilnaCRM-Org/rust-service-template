@@ -20,11 +20,11 @@ Application and Infrastructure never depend on each other. A handler therefore c
 
 ## Crates and bounded contexts
 
-The workspace has thirteen crates: nine layer crates (three bounded contexts times three layers), the composition root `service` (a library plus the binary), the test-double crate `test-support`, the Gherkin suite `e2e-tests` and the tooling crate `xtask`.
+The workspace has fourteen crates: nine layer crates (three bounded contexts times three layers), the logging crate `shared-logging`, the composition root `service` (a library plus the binary), the test-double crate `test-support`, the Gherkin suite `e2e-tests` and the tooling crate `xtask`.
 
 | Bounded context | Purpose | Crates |
 | --- | --- | --- |
-| `shared` | The shared kernel: aggregate root, domain event, bus ports and their in-process adapters, technical ports and adapters, the problem type and the problem-aware extractors | `shared-domain`, `shared-application`, `shared-infrastructure` |
+| `shared` | The shared kernel: aggregate root, domain event, bus ports and their in-process adapters, technical ports and adapters, the problem type and the problem-aware extractors | `shared-domain`, `shared-application`, `shared-infrastructure`, `shared-logging` |
 | `health-check` | The readiness check: the probe port, the orchestration of the probes, and the PostgreSQL, cache and broker probes | `health-check-domain`, `health-check-application`, `health-check-infrastructure` |
 | `some-module` | The example context: create, read by id and list `ExampleApiResource`, REST and GraphQL | `some-module-domain`, `some-module-application`, `some-module-infrastructure` |
 

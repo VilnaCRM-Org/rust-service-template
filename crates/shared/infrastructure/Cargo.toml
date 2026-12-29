@@ -15,6 +15,7 @@ moka.workspace = true
 open-feature.workspace = true
 open-feature-ofrep.workspace = true
 shared-domain.workspace = true
+shared-logging.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

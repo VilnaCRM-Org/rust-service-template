@@ -13,7 +13,7 @@ use shared_infrastructure::persistence::outbox::OutboxLease;
 use shared_infrastructure::persistence::processed_messages::ProcessedWindow;
 
 use super::{AppEnv, Collector, Parsed, bounded, duration};
-use crate::cli::{KafkaArgs, Secret, WorkerArgs};
+use crate::cli::{KafkaArgs, WorkerArgs};
 
 /// Heartbeat file of a worker when `WORKER_HEARTBEAT_FILE` is not set.
 pub(crate) const DEFAULT_HEARTBEAT_FILE: &str = "/tmp/service-worker.heartbeat";
@@ -344,12 +344,16 @@ fn credentials(collector: &mut Collector, args: &KafkaArgs) -> Option<SaslCreden
     );
     let password = collector.collect(
         "KAFKA_SASL_PASSWORD",
-        sasl_value(args.sasl_password.as_ref().map(Secret::expose)),
+        sasl_value(
+            args.sasl_password
+                .as_ref()
+                .map(|password| password.expose().as_str()),
+        ),
     );
     Some(SaslCredentials {
         mechanism: mechanism?,
         username: username?,
-        password: password?,
+        password: password?.into(),
     })
 }
 

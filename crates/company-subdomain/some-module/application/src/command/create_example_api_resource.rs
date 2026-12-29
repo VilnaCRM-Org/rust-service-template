@@ -7,8 +7,9 @@ use shared_application::flags::{DefaultFlags, Flag, FlagEvaluator};
 use shared_domain::port::outbox::OutboxMessage;
 use shared_domain::{
     AggregateRoot as _, Clock, Command, CommandHandler, DomainEvent, EventBus, SubscriberFailure,
-    Uuid, UuidGenerator, error_chain,
+    Uuid, UuidGenerator,
 };
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 use some_module_domain::{
     ExampleApiResource, ExampleApiResourceCreated, ExampleApiResourceDescription,
     ExampleApiResourceId, ExampleApiResourceName, ExampleApiResourceOutbox,
@@ -150,7 +151,7 @@ impl CreateExampleApiResourceHandler {
     async fn publish(&self, events: Vec<Box<dyn DomainEvent>>) {
         if let Err(error) = self.event_bus.publish(events).await {
             for failure in &error.failures {
-                log_publication_failure(failure, &error_chain(&*failure.source));
+                log_publication_failure(failure);
             }
         }
     }
@@ -185,8 +186,10 @@ impl CommandHandler<CreateExampleApiResource> for CreateExampleApiResourceHandle
     }
 }
 
-fn log_publication_failure(failure: &SubscriberFailure, error: &str) {
-    tracing::error!(event_name = failure.event_name, event_id = %failure.event_id, error = %error, "event publication failed");
+fn log_publication_failure(refusal: &SubscriberFailure) {
+    let failure =
+        DependencyFailure::caused_by("event.publish", Dependency::Process, &*refusal.source);
+    log_failure!(ERROR, failure, "event publication failed"; event_name = refusal.event_name, event_id = %refusal.event_id);
 }
 
 #[cfg(test)]
