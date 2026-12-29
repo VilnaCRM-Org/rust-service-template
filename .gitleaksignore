@@ -3,3 +3,11 @@
 #   # <date of acceptance>: <reason>. Review by <review date, at most three months later>.
 #   <commit>:<file>:<rule>:<line>      (history finding) or <file>:<rule>:<line> (working file)
 # A real secret is never accepted: revoke and rotate it, then remove it from the history.
+
+# 2026-12-29: a made-up token (its claims say "7f3a-marker" and its signature is the text "signature-7f3a") that the log tests send to prove that no token reaches the log. Review by 2027-03-28.
+02c74cbf8a98e6fc2981bc6e8118ac1fe82c1fd7:crates/service/tests/integration/log_leaks.rs:jwt:21
+crates/service/tests/integration/log_leaks.rs:jwt:21
+
+# 2026-12-29: the frame of a PEM private key around the text "abc" in the tests of the log scrubber, which prove that a key is removed from a text. Review by 2027-03-28.
+02c74cbf8a98e6fc2981bc6e8118ac1fe82c1fd7:crates/shared/logging/src/scrub/tests.rs:private-key:59
+crates/shared/logging/src/scrub/tests.rs:private-key:59
