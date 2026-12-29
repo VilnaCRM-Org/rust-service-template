@@ -21,8 +21,10 @@ use crate::telemetry;
 /// Pause between two attempts to reach the database.
 const ATTEMPT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Applies the pending migrations (entry `applied <n> migration(s)`) or, with the action `revert`,
-/// reverts the most recent one (`reverted <version>` or `nothing to revert`).
+/// Applies the pending migrations or, with the action `revert`, reverts the most recent one.
+///
+/// The entry is `applied the pending migrations` with their `count`, `reverted the migration` with
+/// its `version`, or `nothing to revert`.
 ///
 /// Returns 0 on success, 1 when the database stays unreachable or a migration fails (the entry
 /// `command failed` says why) and 2 for an invalid configuration, which is one entry
@@ -35,22 +37,43 @@ pub fn run(args: &MigrateArgs) -> ExitCode {
     };
     match execute(&settings, args.action) {
         Ok(done) => {
-            log_done(&done);
+            log_done(done);
             ExitCode::SUCCESS
         }
         Err(error) => command::failure("database.migrate", Dependency::Database, &*error),
     }
 }
 
-fn log_done(message: &str) {
-    tracing::info!("{message}");
+/// What the command did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Done {
+    /// So many migrations were pending.
+    Applied(usize),
+    /// The migration of this version is not applied any more.
+    Reverted(i64),
+    /// No migration was applied.
+    Nothing,
+}
+
+fn log_done(done: Done) {
+    let message = match done {
+        Done::Applied(_) => "applied the pending migrations",
+        Done::Reverted(_) => "reverted the migration",
+        Done::Nothing => "nothing to revert",
+    };
+    let (count, version) = match done {
+        Done::Applied(count) => (Some(count), None),
+        Done::Reverted(version) => (None, Some(version)),
+        Done::Nothing => (None, None),
+    };
+    tracing::info!(count, version, "{message}");
 }
 
 /// Waits for the database, does the action and says what was done.
 fn execute(
     settings: &MigrateSettings,
     action: Option<MigrateAction>,
-) -> Result<String, Box<dyn Error>> {
+) -> Result<Done, Box<dyn Error>> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -65,11 +88,10 @@ fn execute(
             };
             wait_for_database(&pool, wait).await?;
             Ok(match action {
-                None => format!("applied {} migration(s)", apply(&pool).await?),
-                Some(MigrateAction::Revert) => revert(&pool).await?.map_or_else(
-                    || "nothing to revert".to_owned(),
-                    |version| format!("reverted {version}"),
-                ),
+                None => Done::Applied(apply(&pool).await?),
+                Some(MigrateAction::Revert) => {
+                    revert(&pool).await?.map_or(Done::Nothing, Done::Reverted)
+                }
             })
         })
 }

@@ -28,7 +28,7 @@ use tower::ServiceExt as _;
 use crate::log_markers::{Marker, leaks, unclear};
 use crate::support::json_lines;
 
-const REQUEST_ID: &str = "panic-test-1";
+const REQUEST_ID: &str = "0190f2a8-7b3c-4d4e-8f10-1234567890ab";
 
 /// An in-memory log sink that the test reads back.
 #[derive(Debug, Clone, Default)]

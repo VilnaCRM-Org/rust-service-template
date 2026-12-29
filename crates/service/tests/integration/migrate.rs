@@ -28,13 +28,17 @@ async fn exists(pool: &PgPool, query: &'static str) -> bool {
     sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
 }
 
-/// The message of the one entry of a migration that succeeded.
+/// The message of the one entry of a migration that succeeded, with its number.
 fn done(output: &Output) -> String {
     let entries = entries(output);
     assert_eq!(stdout(output), "");
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0]["level"], "INFO");
-    entries[0]["message"].as_str().unwrap().to_owned()
+    let message = entries[0]["message"].as_str().unwrap();
+    ["count", "version"]
+        .iter()
+        .filter_map(|name| entries[0][name].as_i64())
+        .fold(message.to_owned(), |text, value| format!("{text}: {value}"))
 }
 
 /// Checks that `lines` are one entry per failed attempt and then the failure of the command.
@@ -64,10 +68,10 @@ async fn migrate_applies_once_and_changes_nothing_the_second_time(pool: PgPool) 
     let second = scratch.run(&["migrate"], &[("DATABASE_URL", &url)]);
 
     assert!(first.status.success());
-    assert_eq!(done(&first), "applied 3 migration(s)");
+    assert_eq!(done(&first), "applied the pending migrations: 3");
     assert!(table_after_first);
     assert!(second.status.success());
-    assert_eq!(done(&second), "applied 0 migration(s)");
+    assert_eq!(done(&second), "applied the pending migrations: 0");
     assert!(table_exists(&pool).await);
 }
 
@@ -92,14 +96,14 @@ async fn revert_takes_one_migration_at_a_time_and_migrate_applies_them_again(poo
 
     for (output, version) in [&first, &second, &third].into_iter().zip(VERSIONS) {
         assert!(output.status.success());
-        assert_eq!(done(output), format!("reverted {version}"));
+        assert_eq!(done(output), format!("reverted the migration: {version}"));
     }
     assert_eq!(after_first, (false, true, true));
     assert!(!table_after_third);
     assert!(fourth.status.success());
     assert_eq!(done(&fourth), "nothing to revert");
     assert!(again.status.success());
-    assert_eq!(done(&again), "applied 3 migration(s)");
+    assert_eq!(done(&again), "applied the pending migrations: 3");
     assert!(table_exists(&pool).await);
 }
 

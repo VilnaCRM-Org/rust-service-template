@@ -369,11 +369,11 @@ fn a_configuration_or_a_command_line_that_is_refused_is_never_echoed() {
     assert_failed(&usage, ("command.parse", "process", "configuration"));
 }
 
-/// The proof that the checks above can fail: the request id is logged as it arrives, so a marker
-/// that is sent as one must be found in the log of the real binary.
+/// The proof that the checks above can fail: a request id that is a UUID is logged as it arrives,
+/// so a marker that is sent as one must be found in the log of the real binary.
 #[test]
 fn a_value_that_the_binary_does_log_is_reported_as_a_leak() {
-    let leaked = "7f3a-marker-request-id";
+    let leaked = "7f3a7f3a-7f3a-4f3a-8f3a-7f3a7f3a7f3a";
     let database = dead_database();
     let server = serve(&Scratch::new(), &dead_stack(&database));
     let _answer = server.request("GET", "/ping", &[("x-request-id", leaked)], "");

@@ -84,8 +84,8 @@ Migrations are plain SQL files in `migrations/` at the workspace root, written a
 
 | Task | Command | Result |
 | --- | --- | --- |
-| Apply every pending migration to the development database | `make migrate` | `applied <n> migration(s)` on stdout; nothing changes when none is pending |
-| Revert the most recently applied migration | `make migrate-rollback` | `reverted <version>` on stdout, or `nothing to revert` |
+| Apply every pending migration to the development database | `make migrate` | `applied the pending migrations` with their `count` on stdout; nothing changes when none is pending |
+| Revert the most recently applied migration | `make migrate-rollback` | `reverted the migration` with its `version` on stdout, or `nothing to revert` |
 | Create a new reversible pair | `make create-migration name=<snake_case_description>` | an empty `.up.sql` and `.down.sql` |
 | Refresh the committed query metadata after a query changed | `make sqlx-prepare` | updated files in `.sqlx/`, committed with the migration |
 
@@ -249,8 +249,8 @@ The level filter is `LOG_LEVEL`. It takes `tracing_subscriber::EnvFilter` direct
 No line holds personal data or a credential: no name, e-mail address, phone number, client address, user agent, header, cookie, query string, body, password, token, session id or hash of one of them. A client address is written as its network only (`203.0.113.0/24`, `2001:db8:1::/48`). Four layers keep this true ([ADR 0020](adr/0020-safe-logging.md)):
 
 1. The type `Sensitive<T>` holds every credential of the configuration. Its Debug output is `[REDACTED]`, and it cannot be formatted or serialised.
-2. `cargo xtask log-policy`, part of `make architecture`, refuses a log statement with Debug output, a raw error, a value inside the message or a field that is on no list. It also refuses a dropped cause where a dependency is called, and a debug level in the values below `deploy/`.
-3. The log format writes the value of a listed field only and scrubs every text: e-mail addresses, IP addresses, phone numbers, tokens, headers, credentials in URLs, query strings and values that PostgreSQL repeats become `[REDACTED]`.
+2. `cargo xtask log-policy`, part of `make architecture`, refuses a log statement with Debug output, a raw error, a message that is no literal, constant or `&'static str`, a value that goes by the name of personal data or of a credential, or a field that is on no list. It also refuses a log macro under another name, `#[instrument]` with arguments or results, a derived `Debug` that shows a credential, a dropped cause where a dependency is called, and a debug level in the values below `deploy/`.
+3. The log format writes the value of a listed field only and scrubs every text: e-mail addresses, IP addresses, phone numbers, tokens, headers, credentials in URLs, query strings, named values such as `token: x`, and values that PostgreSQL or a JSON decoder repeats become `[REDACTED]`.
 4. The test `log_leaks.rs` starts the real binary, sends markers as every kind of personal value and credential, and fails when a marker appears in the log as text, percent-encoded, in base64 or as SHA-256.
 
 A new field needs a review: add its name to `crates/service/src/telemetry/fields.rs` only when no client can put personal data into it.
@@ -268,7 +268,7 @@ docker compose logs --no-log-prefix app | jq -c 'select(.dependency == "database
 
 ### Request ids
 
-The header is `x-request-id`. An inbound value is accepted when it matches `^[A-Za-z0-9._-]{1,128}$`; any other value is dropped and a UUID is generated. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of every log line of the request, also of the lines written inside a span the request opened. To follow one request:
+The header is `x-request-id`. An inbound value is accepted when it is a UUID in its usual form of 36 characters; any other value is dropped and a UUID is generated, because the id is in every log line of the request and a client must not write a text of its own there. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of every log line of the request, also of the lines written inside a span the request opened. To follow one request:
 
 ```sh
 docker compose logs --no-log-prefix app | jq -c 'select(.request_id == "<id>")'

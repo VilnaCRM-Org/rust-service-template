@@ -116,6 +116,7 @@ where
     let server = serve::spawn_server(listener, management_router(registry), stopping);
     let outcome = work.await;
     stop.send_replace(true);
+    // log-policy: the work has ended, and its outcome is the one of the process
     drop(tokio::time::timeout(MANAGEMENT_GRACE, server).await);
     outcome
 }
