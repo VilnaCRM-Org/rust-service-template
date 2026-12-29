@@ -84,8 +84,8 @@ Migrations are plain SQL files in `migrations/` at the workspace root, written a
 
 | Task | Command | Result |
 | --- | --- | --- |
-| Apply every pending migration to the development database | `make migrate` | `applied the pending migrations` with their `count` on stdout; nothing changes when none is pending |
-| Revert the most recently applied migration | `make migrate-rollback` | `reverted the migration` with its `version` on stdout, or `nothing to revert` |
+| Apply every pending migration to the development database | `make migrate` | `applied the pending migrations` with their `count` on stderr; nothing changes when none is pending |
+| Revert the most recently applied migration | `make migrate-rollback` | `reverted the migration` with its `version` on stderr, or `nothing to revert` |
 | Create a new reversible pair | `make create-migration name=<snake_case_description>` | an empty `.up.sql` and `.down.sql` |
 | Refresh the committed query metadata after a query changed | `make sqlx-prepare` | updated files in `.sqlx/`, committed with the migration |
 
@@ -249,8 +249,8 @@ The level filter is `LOG_LEVEL`. It takes `tracing_subscriber::EnvFilter` direct
 No line holds personal data or a credential: no name, e-mail address, phone number, client address, user agent, header, cookie, query string, body, password, token, session id or hash of one of them. A client address is written as its network only (`203.0.113.0/24`, `2001:db8:1::/48`). Four layers keep this true ([ADR 0020](adr/0020-safe-logging.md)):
 
 1. The type `Sensitive<T>` holds every credential of the configuration. Its Debug output is `[REDACTED]`, and it cannot be formatted or serialised.
-2. `cargo xtask log-policy`, part of `make architecture`, refuses a log statement with Debug output, a raw error, a message that is no literal, constant or `&'static str`, a value that goes by the name of personal data or of a credential, or a field that is on no list. It also refuses a log macro under another name, `#[instrument]` with arguments or results, a derived `Debug` that shows a credential, a dropped cause where a dependency is called, and a debug level in the values below `deploy/`.
-3. The log format writes the value of a listed field only and scrubs every text: e-mail addresses, IP addresses, phone numbers, tokens, headers, credentials in URLs, query strings, named values such as `token: x`, and values that PostgreSQL or a JSON decoder repeats become `[REDACTED]`.
+2. `cargo xtask log-policy`, part of `make architecture`, refuses a log statement with Debug output, a raw error, a message that is no literal, constant or `&'static str`, a value that goes by the name of personal data, of a credential or of a part of a request, or a field that is on no list. It also refuses a text written to stdout or stderr without the log layer, a log macro under another name, `#[instrument]` with arguments or results, a derived `Debug` that shows a credential, a dropped cause where a dependency is called, and a debug level in the values below `deploy/`.
+3. The log format writes the value of a listed field only and scrubs every text: e-mail addresses, IP addresses, phone numbers, tokens, headers, credentials in URLs, query strings, named values such as `token: x`, and values that PostgreSQL or a JSON decoder repeats become `[REDACTED]`. It reads the first 4,000 characters of a text and writes at most 2,000.
 4. The test `log_leaks.rs` starts the real binary, sends markers as every kind of personal value and credential, and fails when a marker appears in the log as text, percent-encoded, in base64 or as SHA-256.
 
 A new field needs a review: add its name to `crates/service/src/telemetry/fields.rs` only when no client can put personal data into it.
