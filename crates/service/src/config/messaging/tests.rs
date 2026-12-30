@@ -11,7 +11,7 @@ fn some(value: &str) -> Option<String> {
 
 fn valid() -> ServeArgs {
     let mut args = ServeArgs::default();
-    args.database.url = some("postgres://app:unused@127.0.0.1:1/app");
+    args.database.url = Some("postgres://app:unused@127.0.0.1:1/app".to_owned().into());
     args
 }
 
@@ -22,7 +22,7 @@ fn with_brokers(protocol: &str) -> ServeArgs {
     args.kafka.security_protocol = some(protocol);
     args.kafka.sasl_mechanism = some("scram-sha-256");
     args.kafka.sasl_username = some("user");
-    args.kafka.sasl_password = "topsecret".parse().ok();
+    args.kafka.sasl_password = Some("topsecret".to_owned().into());
     args
 }
 
@@ -93,7 +93,7 @@ fn the_connection_follows_the_protocol(#[case] protocol: &str) {
         | ("sasl_ssl", KafkaSecurity::SaslSsl(sasl)) => {
             assert!(matches!(sasl.mechanism, SaslMechanism::ScramSha256));
             assert_eq!(sasl.username, "user");
-            assert_eq!(sasl.password, "topsecret");
+            assert_eq!(sasl.password.expose(), "topsecret");
         }
         (_, security) => panic!("{protocol} gave {security:?}"),
     }

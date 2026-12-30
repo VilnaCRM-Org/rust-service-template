@@ -47,6 +47,8 @@ Then replace the placeholder hosts (`*.invalid`) in `values-test.yaml` and `valu
 | Priority | `vilna-test` in test, `vilna-prod` in prod |
 | Hardening | non-root, read-only root file system, no capabilities, `RuntimeDefault` seccomp, no service account token |
 
+`APP_ENV` is `prod` on both clusters. `DEPLOYMENT_ENVIRONMENT` in the values of each environment tells them apart in the field `environment` of every log line.
+
 With `APP_ENV: prod` the service accepts brokers only over TLS (`KAFKA_SECURITY_PROTOCOL` `ssl` or `sasl_ssl`). Set `OUTBOX_ENABLED` to `true` only together with `workers.outboxRelay.enabled`: nothing else publishes the stored events. For a broker with a private authority, put its certificate (public, never a key) into `vilna-service.config`, for example as `KAFKA_CA_PEM`, mount it with `vilna-service.configFiles` at `/srv/kafka/ca.crt` and set `KAFKA_TLS_CA_FILE` to that path: the library mounts it into the app, the chart into the workers.
 
 Only the paths of `httpRoute.rules` are public. Keep the metrics path, the probes and the API documentation out of them. Add `kafka` or `flags` to `vilna-service.egress.classes` when you set `KAFKA_BOOTSTRAP_SERVERS` or `FEATURE_FLAGS_OFREP_URL`, and keep the tenant's catalog entry in step.

@@ -3,7 +3,7 @@ use std::process::Stdio;
 
 use rstest::rstest;
 
-use crate::support::{Scratch, stderr};
+use crate::support::{Scratch, entries, stderr};
 
 #[rstest]
 #[case("openapi-export", "openapi: 3.1.0\n")]
@@ -52,16 +52,17 @@ fn the_output_file_equals_standard_output(#[case] command: &str) {
 #[rstest]
 #[case("openapi-export")]
 #[case("graphql-export")]
-fn a_path_that_cannot_be_written_exits_1_with_one_error_line(#[case] command: &str) {
+fn a_path_that_cannot_be_written_exits_1_with_one_entry(#[case] command: &str) {
     let scratch = Scratch::new();
 
     let output = scratch.run(&[command, "--output", "no-such-directory/spec"], &[]);
 
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, Vec::<u8>::new());
-    let message = stderr(&output);
-    assert!(message.starts_with("error: "), "{message}");
-    assert_eq!(message.lines().count(), 1);
+    let entries = entries(&output);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["message"], "command failed");
+    assert_eq!(entries[0]["error.kind"], "not_found");
 }
 
 #[rstest]
@@ -77,6 +78,6 @@ fn an_output_error_on_standard_output_exits_1(#[case] command: &str) {
     let output = child.output().unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    let message = stderr(&output);
-    assert!(message.starts_with("error: "), "{message}");
+    let entries = entries(&output);
+    assert_eq!(entries[0]["operation"], "document.export");
 }

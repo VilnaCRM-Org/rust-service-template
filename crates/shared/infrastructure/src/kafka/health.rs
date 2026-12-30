@@ -67,6 +67,7 @@ trait Cluster: std::fmt::Debug + Send + Sync {
 #[async_trait]
 impl Cluster for KrafkaMetadata {
     async fn answers(&self) -> bool {
+        // log-policy: the request logs why it failed
         self.fetch().await.is_ok()
     }
 }

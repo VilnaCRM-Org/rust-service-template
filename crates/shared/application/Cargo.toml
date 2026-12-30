@@ -16,6 +16,7 @@ humantime.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shared-domain.workspace = true
+shared-logging.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

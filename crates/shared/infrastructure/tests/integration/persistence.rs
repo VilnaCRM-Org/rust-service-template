@@ -53,7 +53,7 @@ async fn migrations_apply_revert_and_apply_again_to_the_same_catalog(pool: PgPoo
 #[tokio::test]
 async fn a_lazy_pool_is_created_and_fails_a_query_within_the_acquire_timeout() {
     let settings = PostgresSettings {
-        url: support::DEAD_DATABASE_URL.to_owned(),
+        url: support::DEAD_DATABASE_URL.to_owned().into(),
         max_connections: 1,
         acquire_timeout: Duration::from_millis(500),
         statement_timeout: Duration::from_secs(5),

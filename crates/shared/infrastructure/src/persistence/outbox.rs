@@ -45,6 +45,7 @@ use shared_domain::port::messaging::{MessagePublisher, MessagingError, RecordToo
 use shared_domain::port::outbox::{OutboxMessage, OutboxStore, OutboxStoreError, RelayReport};
 use shared_domain::port::sampling::{BacklogUnavailable, OutboxBacklog, OutboxBacklogProbe};
 use shared_domain::value_object::uuid::Uuid;
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, PgPool, Row as _};
 use tokio::time::Instant;
@@ -339,7 +340,10 @@ impl PgOutboxStore {
     async fn settle_twice(&self, claim: &Claim, outcome: &Published) -> Result<usize, sqlx::Error> {
         match self.settle(claim, outcome).await {
             Ok(marked) => Ok(marked),
-            Err(_first) => self.settle(claim, outcome).await,
+            Err(first) => {
+                log_unsettled(&first);
+                self.settle(claim, outcome).await
+            }
         }
     }
 
@@ -403,14 +407,33 @@ fn log_lease_nearly_spent() {
     tracing::warn!("the outbox lease is nearly spent; the rest of the batch is given back");
 }
 
+fn log_unsettled(error: &sqlx::Error) {
+    let failure =
+        DependencyFailure::caused_by("outbox.settle", Dependency::Database, error).on_attempt(1);
+    log_failure!(WARN, failure, "the outbox relay marks its rows again");
+}
+
 /// Logs that the marking failed twice and answers nothing marked, with the failure flagged.
 fn settle_gave_up(error: &sqlx::Error) -> (usize, bool) {
-    tracing::warn!(error = %error, "the outbox relay could not mark its rows twice");
+    let failure =
+        DependencyFailure::caused_by("outbox.settle", Dependency::Database, error).on_attempt(2);
+    log_failure!(
+        WARN,
+        failure,
+        "the outbox relay could not mark its rows twice"
+    );
     (0, true)
 }
 
+fn backlog_unreadable(error: &sqlx::Error) -> BacklogUnavailable {
+    let failure = DependencyFailure::caused_by("outbox.backlog", Dependency::Database, error);
+    log_failure!(WARN, failure, "the outbox backlog could not be read");
+    BacklogUnavailable
+}
+
 fn store_failed(error: &sqlx::Error) -> OutboxStoreError {
-    tracing::warn!(error = %error, "the outbox could not be read or written");
+    let failure = DependencyFailure::caused_by("outbox.access", Dependency::Database, error);
+    log_failure!(WARN, failure, "the outbox could not be read or written");
     OutboxStoreError
 }
 
@@ -437,10 +460,9 @@ const PURGE_PUBLISHED: &str = "\
 #[async_trait]
 impl OutboxBacklogProbe for PgOutboxStore {
     async fn backlog(&self) -> Result<OutboxBacklog, BacklogUnavailable> {
-        self.oldest().await.map_err(|error| {
-            tracing::warn!(error = %error, "the outbox backlog could not be read");
-            BacklogUnavailable
-        })
+        self.oldest()
+            .await
+            .map_err(|error| backlog_unreadable(&error))
     }
 }
 

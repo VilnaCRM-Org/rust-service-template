@@ -1,8 +1,7 @@
 //! The Kafka adapters: the connection settings, how a client is built from them and the producer.
 //!
-//! A failed call is logged as a fixed reason (`tls`, `credentials`, `timeout`, `record` or
-//! `broker`), never as the message of the client, which can name a host or a user. The port's error
-//! is [`MessagingError::Rejected`] for a record the broker refuses,
+//! A failed call is logged once, here, with the scrubbed error of the client: the port's error does
+//! not carry it. That error is [`MessagingError::Rejected`] for a record the broker refuses,
 //! [`MessagingError::Unreadable`] for a batch that cannot be read and
 //! [`MessagingError::Unavailable`] for everything else.
 
@@ -16,6 +15,7 @@ pub mod redrive;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +24,7 @@ use krafka::auth::{AuthConfig, TlsConfig};
 use krafka::error::ErrorCode;
 use krafka::{Kafka, KafkaBuilder, KrafkaError};
 use shared_domain::port::messaging::MessagingError;
+use shared_logging::{Dependency, DependencyFailure, ErrorKind, Sensitive, log_failure};
 use tokio::time::error::Elapsed;
 
 pub use backlog::{BacklogTarget, KrafkaBacklog};
@@ -47,26 +48,15 @@ pub enum SaslMechanism {
     ScramSha512,
 }
 
-/// The SASL credentials of a connection. `Debug` prints the password as `<redacted>`.
-#[derive(Clone, PartialEq, Eq)]
+/// The SASL credentials of a connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaslCredentials {
     /// The mechanism.
     pub mechanism: SaslMechanism,
     /// The user name.
     pub username: String,
-    /// The password; never logged.
-    pub password: String,
-}
-
-impl fmt::Debug for SaslCredentials {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SaslCredentials")
-            .field("mechanism", &self.mechanism)
-            .field("username", &self.username)
-            .field("password", &format_args!("<redacted>"))
-            .finish()
-    }
+    /// The password.
+    pub password: Sensitive<String>,
 }
 
 /// The security protocol of `KAFKA_SECURITY_PROTOCOL`, with the credentials of the SASL ones.
@@ -98,9 +88,9 @@ pub struct KafkaSettings {
     pub tls_ca_file: Option<String>,
 }
 
-/// Why a client call failed, as a fixed word for the log.
+/// What a failed client call means for the caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Failure {
+pub(crate) enum Reason {
     /// The TLS handshake failed.
     Tls,
     /// The broker refused the credentials.
@@ -115,45 +105,20 @@ pub(crate) enum Failure {
     Broker,
 }
 
-/// The start of the message of a failed TLS handshake (`KrafkaError::Auth`, whose other messages
-/// are failed SASL exchanges).
-const TLS_HANDSHAKE_FAILED: &str = "TLS handshake failed";
-
-/// The start of the message of a batch that is corrupt or decompresses above the limit.
-const UNDECODABLE_BATCH: &str = "undecodable record batch";
-
-impl Failure {
-    /// The value of the field `reason` of the log entry.
-    #[must_use]
-    pub(crate) const fn word(self) -> &'static str {
+impl Reason {
+    /// The field `error.kind` when the error of the client says nothing about it.
+    const fn kind(self) -> ErrorKind {
         match self {
-            Self::Tls => "tls",
-            Self::Credentials => "credentials",
-            Self::Timeout => "timeout",
-            Self::Rejected => "record",
-            Self::Undecodable => "batch",
-            Self::Broker => "broker",
+            Self::Tls => ErrorKind::Tls,
+            Self::Credentials => ErrorKind::Authentication,
+            Self::Timeout => ErrorKind::Timeout,
+            Self::Rejected => ErrorKind::Rejected,
+            Self::Undecodable => ErrorKind::InvalidData,
+            Self::Broker => ErrorKind::Unavailable,
         }
     }
 
-    /// The failure that a client error means.
-    pub(crate) fn of(error: &KrafkaError) -> Self {
-        if let KrafkaError::Auth { message, .. } = error {
-            return of_authentication(message);
-        }
-        if matches!(error, KrafkaError::Timeout { .. }) {
-            return Self::Timeout;
-        }
-        of_refusal(error).unwrap_or(Self::Broker)
-    }
-
-    /// Logs the failure of `operation` and answers the port's error.
-    pub(crate) fn log(self, operation: &'static str) -> MessagingError {
-        tracing::warn!(operation, reason = self.word(), "kafka call failed");
-        self.answer()
-    }
-
-    /// The port's error for the failure.
+    /// The port's error for the reason.
     const fn answer(self) -> MessagingError {
         match self {
             Self::Rejected => MessagingError::Rejected,
@@ -163,24 +128,73 @@ impl Failure {
             }
         }
     }
+
+    /// The reason that a client error means.
+    fn of(error: &KrafkaError) -> Self {
+        if let KrafkaError::Auth { message, .. } = error {
+            return of_authentication(message);
+        }
+        if matches!(error, KrafkaError::Timeout { .. }) {
+            return Self::Timeout;
+        }
+        of_refusal(error).unwrap_or(Self::Broker)
+    }
+}
+
+/// A failed client call: what it means and the error to log.
+#[derive(Debug)]
+pub(crate) struct Failure {
+    pub(crate) reason: Reason,
+    error: Option<Box<dyn Error + Send + Sync>>,
+}
+
+/// The start of the message of a failed TLS handshake (`KrafkaError::Auth`, whose other messages
+/// are failed SASL exchanges).
+const TLS_HANDSHAKE_FAILED: &str = "TLS handshake failed";
+
+/// The start of the message of a batch that is corrupt or decompresses above the limit.
+const UNDECODABLE_BATCH: &str = "undecodable record batch";
+
+impl Failure {
+    /// The failure of an answer that leaves out what was asked for.
+    pub(crate) const fn unanswered() -> Self {
+        Self {
+            reason: Reason::Broker,
+            error: None,
+        }
+    }
+
+    /// Logs the failure of `operation` and answers the port's error.
+    pub(crate) fn log(self, operation: &'static str) -> MessagingError {
+        let kind = self.reason.kind();
+        let failure = self.error.map_or_else(
+            || DependencyFailure::of_kind(operation, Dependency::MessageBroker, kind),
+            |error| {
+                DependencyFailure::caused_by(operation, Dependency::MessageBroker, &*error)
+                    .or_kind(kind)
+            },
+        );
+        log_failure!(WARN, failure, "kafka call failed");
+        self.reason.answer()
+    }
 }
 
 /// Whether the TLS handshake or the SASL exchange failed.
-fn of_authentication(message: &str) -> Failure {
+fn of_authentication(message: &str) -> Reason {
     if message.contains(TLS_HANDSHAKE_FAILED) {
-        Failure::Tls
+        Reason::Tls
     } else {
-        Failure::Credentials
+        Reason::Credentials
     }
 }
 
-/// The failure of a record or of a batch that is itself the reason.
-fn of_refusal(error: &KrafkaError) -> Option<Failure> {
+/// The reason of a record or of a batch that is itself the reason.
+fn of_refusal(error: &KrafkaError) -> Option<Reason> {
     if matches!(error, KrafkaError::Broker { code, .. } if refuses_the_record(*code)) {
-        return Some(Failure::Rejected);
+        return Some(Reason::Rejected);
     }
     matches!(error, KrafkaError::Protocol { message, .. } if message.starts_with(UNDECODABLE_BATCH))
-        .then_some(Failure::Undecodable)
+        .then_some(Reason::Undecodable)
 }
 
 /// Whether the broker's code says that this record can never be written.
@@ -196,13 +210,19 @@ const fn refuses_the_record(code: ErrorCode) -> bool {
 
 impl From<KrafkaError> for Failure {
     fn from(error: KrafkaError) -> Self {
-        Self::of(&error)
+        Self {
+            reason: Reason::of(&error),
+            error: Some(Box::new(error)),
+        }
     }
 }
 
 /// The failure of a call whose limit elapsed.
-pub(crate) const fn timed_out(_elapsed: Elapsed) -> Failure {
-    Failure::Timeout
+pub(crate) fn timed_out(elapsed: Elapsed) -> Failure {
+    Failure {
+        reason: Reason::Timeout,
+        error: Some(Box::new(elapsed)),
+    }
 }
 
 /// Makes the builder of every new handle: its bootstrap servers and its transport.
@@ -281,7 +301,10 @@ fn tls_config(settings: &KafkaSettings) -> TlsConfig {
 
 /// The SASL configuration over cleartext for `credentials`.
 fn sasl(credentials: &SaslCredentials) -> AuthConfig {
-    let (username, password) = (credentials.username.as_str(), credentials.password.as_str());
+    let (username, password) = (
+        credentials.username.as_str(),
+        credentials.password.expose().as_str(),
+    );
     match credentials.mechanism {
         SaslMechanism::Plain => AuthConfig::sasl_plain(username, password),
         SaslMechanism::ScramSha256 => AuthConfig::sasl_scram_sha256(username, password),

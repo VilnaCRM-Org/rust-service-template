@@ -4,6 +4,9 @@ gate:
   writes: true
 
 vilna-service:
+  config:
+    # The field `environment` of every log line; APP_ENV is `prod` on both clusters.
+    DEPLOYMENT_ENVIRONMENT: test
   replicas: 1
   priorityClassName: vilna-test
   # The last step before promotion has all three analyses. At most 80 % and under 40 minutes in total.

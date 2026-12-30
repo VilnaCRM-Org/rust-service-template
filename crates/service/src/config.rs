@@ -16,8 +16,9 @@ use shared_infrastructure::persistence::{
     MAX_STATEMENT_TIMEOUT, MIN_STATEMENT_TIMEOUT, PostgresSettings,
 };
 use shared_infrastructure::telemetry::prometheus::BuildInfo;
+use shared_logging::Sensitive;
+use shared_logging::format::level_filter;
 use sqlx::postgres::PgConnectOptions;
-use tracing_subscriber::EnvFilter;
 
 use crate::cli::{DatabaseArgs, FlagsArgs, MigrateArgs, ServeArgs};
 
@@ -336,7 +337,7 @@ fn server(collector: &mut Collector, args: &ServeArgs) -> Option<Server> {
         "SERVICE_REVISION",
         build_label(args.service_revision.as_deref()),
     );
-    let log_level = collector.collect("LOG_LEVEL", log_level(args.log_level.as_deref()));
+    let log_level = collector.collect("LOG_LEVEL", log_level(args.log_level.as_deref(), app_env));
     Some(Server {
         app_env: app_env?,
         host: host?,
@@ -351,7 +352,7 @@ fn server(collector: &mut Collector, args: &ServeArgs) -> Option<Server> {
 }
 
 fn database(collector: &mut Collector, args: &DatabaseArgs) -> Option<PostgresSettings> {
-    let url = collector.collect("DATABASE_URL", database_url(args.url.as_deref()));
+    let url = collector.collect("DATABASE_URL", database_url(args.url.as_ref()));
     let max_connections = collector.collect(
         "DATABASE_MAX_CONNECTIONS",
         bounded(args.max_connections.as_deref(), 10, 1..=100),
@@ -486,18 +487,19 @@ fn build_label(raw: Option<&str>) -> Parsed<String> {
     }
 }
 
-fn log_level(raw: Option<&str>) -> Parsed<String> {
+/// `debug` and `trace` print what a request holds, so only `APP_ENV=dev` admits them.
+fn log_level(raw: Option<&str>, app_env: Option<AppEnv>) -> Parsed<String> {
     let directives = raw.unwrap_or("info");
-    EnvFilter::try_new(directives)
+    level_filter(directives, app_env == Some(AppEnv::Dev))
         .map(|_filter| directives.to_owned())
-        .map_err(|_error| "must be valid tracing filter directives, for example info".to_owned())
+        .map_err(|refusal| refusal.to_string())
 }
 
-fn database_url(raw: Option<&str>) -> Parsed<String> {
-    let url = required(raw)?;
+fn database_url(raw: Option<&Sensitive<String>>) -> Parsed<Sensitive<String>> {
+    let url = required(raw.map(|url| url.expose().as_str()))?;
     let scheme_ok = url.starts_with("postgres://") || url.starts_with("postgresql://");
     if scheme_ok && PgConnectOptions::from_str(&url).is_ok() {
-        Ok(url)
+        Ok(url.into())
     } else {
         Err("must be a postgres:// or postgresql:// URL".to_owned())
     }

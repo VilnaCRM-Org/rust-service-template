@@ -84,8 +84,8 @@ Migrations are plain SQL files in `migrations/` at the workspace root, written a
 
 | Task | Command | Result |
 | --- | --- | --- |
-| Apply every pending migration to the development database | `make migrate` | `applied <n> migration(s)` on stdout; nothing changes when none is pending |
-| Revert the most recently applied migration | `make migrate-rollback` | `reverted <version>` on stdout, or `nothing to revert` |
+| Apply every pending migration to the development database | `make migrate` | `applied the pending migrations` with their `count` on stderr; nothing changes when none is pending |
+| Revert the most recently applied migration | `make migrate-rollback` | `reverted the migration` with its `version` on stderr, or `nothing to revert` |
 | Create a new reversible pair | `make create-migration name=<snake_case_description>` | an empty `.up.sql` and `.down.sql` |
 | Refresh the committed query metadata after a query changed | `make sqlx-prepare` | updated files in `.sqlx/`, committed with the migration |
 
@@ -134,11 +134,11 @@ A change of the major version needs a fresh volume or `pg_upgrade`: the server r
 
 ## Health-probe runbook
 
-`GET /api/health` answers `204` with an empty body when every probe succeeds. Otherwise it answers `500` with a problem document of type `/problems/dependency-unavailable`. Its `failures` member holds one entry per failing dependency, and `detail` joins the messages with a semicolon and a space. The messages are fixed and identical in every environment. The underlying cause is never returned: it is a log line `health probe failed` at `WARN` with the fields `dependency` and `cause` (the whole error chain, outermost first, joined by a colon and a space, for example `error returned from database: <reason>`), and it carries the request id of the probe request.
+`GET /api/health` answers `204` with an empty body when every probe succeeds. Otherwise it answers `500` with a problem document of type `/problems/dependency-unavailable`. Its `failures` member holds one entry per failing dependency, and `detail` joins the messages with a semicolon and a space. The messages are fixed and identical in every environment. The underlying cause is never returned: it is a log line `health probe failed` at `WARN` with the fields `dependency`, `error.kind` and `error` (the whole error chain, scrubbed, outermost first, joined by a colon and a space, for example `error returned from database: <reason>`), and it carries the request id of the probe request.
 
 `GET /ping` is the liveness check. It touches no dependency, so a dependency outage never restarts a healthy process. Use `/ping` for container and process liveness and `/api/health` for readiness behind a load balancer.
 
-All probes run concurrently and each has a deadline of `HEALTH_PROBE_TIMEOUT` (default 3 seconds). A probe that hangs counts as failed, and its `cause` is `timed out after 3s`. The adapters have shorter limits of their own (database pool acquisition 2 seconds), so a refused connection reports its real cause and the outer deadline only catches a dependency that hangs.
+All probes run concurrently and each has a deadline of `HEALTH_PROBE_TIMEOUT` (default 3 seconds). A probe that hangs counts as failed: its `error.kind` is `timeout` and its `error` is `probe timed out after 3s`. The adapters have shorter limits of their own (database pool acquisition 2 seconds), so a refused connection reports its real cause and the outer deadline only catches a dependency that hangs.
 
 To see the cause, filter the log for the probe line:
 
@@ -159,7 +159,7 @@ Likely causes:
 
 Checks:
 
-1. Read the `cause` of the `health probe failed` line with `dependency` equal to `database`.
+1. Read `error.kind` and `error` of the `health probe failed` line with `dependency` equal to `database`.
 2. From the same network as the service, connect with `psql` using the host, port and user of `DATABASE_URL`. Never paste the URL into a ticket: it contains the password.
 3. Compare `DATABASE_MAX_CONNECTIONS` with the database's connection limit and with the number of running instances.
 4. Look for long-running or locked statements in `pg_stat_activity`.
@@ -171,12 +171,12 @@ Wire identifier: `dependency` is `cache`. The probe stores the key `health_check
 
 Likely causes:
 
-- the shipped adapter is the in-process `MokaCache`, which cannot be unreachable, so a failure means the write or the comparison failed: look at `cause` for a cache error or a value mismatch;
+- the shipped adapter is the in-process `MokaCache`, which cannot be unreachable, so a failure means the write or the comparison failed: look at `error` for a cache error or a value mismatch;
 - after a service replaced the adapter with an external one (see `docs/extension-seams.md`): the cache server is down, refuses the credentials or is slower than the probe deadline.
 
 Checks:
 
-1. Read the `cause` of the `health probe failed` line with `dependency` equal to `cache`.
+1. Read `error.kind` and `error` of the `health probe failed` line with `dependency` equal to `cache`.
 2. For an external cache, connect to it from the service's network with its own client and run a write and a read.
 3. Check that the adapter's connection and operation timeouts are below `HEALTH_PROBE_TIMEOUT`; configuration validation enforces this for the shipped settings, and a new adapter must keep the rule.
 
@@ -199,48 +199,79 @@ When more than one probe fails, `detail` lists all messages in registration orde
 
 ## Logs and request ids
 
-`serve`, `outbox-relay` and `consume` write one JSON object per line on stdout; `serve` writes nothing else on stdout or stderr. `redrive` writes its log as JSON on stderr and its report as plain text on stdout. The other commands write plain text. Keys:
+Every command writes one JSON object per line: `serve`, `outbox-relay` and `consume` on stdout, every other command on stderr, because its stdout holds a result (a document, a report or `configuration OK`). A panic, a usage error and an invalid configuration are lines of the same form. Keys:
 
 | Key | Present | Content |
 | --- | --- | --- |
 | `timestamp` | always | RFC 3339, UTC, microseconds |
-| `level` | always | `ERROR`, `WARN`, `INFO`, `DEBUG` or `TRACE` |
-| `message` | always | fixed text from the list below |
+| `level` | always | `ERROR`, `WARN` or `INFO`; `DEBUG` and `TRACE` in `APP_ENV=dev` only |
+| `service` | always | the name of the service |
+| `release` | always | `SERVICE_VERSION`, else `SERVICE_REVISION`, else `unknown` |
+| `environment` | always | `DEPLOYMENT_ENVIRONMENT`, else `APP_ENV` |
 | `target` | always | Rust module path, or `audit` for audit entries |
-| event fields | per message | flattened into the top level |
-| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"url.path":…,"request_id":…,"trace_id":…,"span_id":…}`, or a span opened inside the request |
-| `spans` | inside a request | every open span, outermost first; the first element is always the `http.request` span with the `request_id`, `trace_id` and `span_id` |
+| `message` | always | fixed text from the list below |
+| `request_id`, `trace_id` | inside a request | the ids of the request |
+| `operation`, `dependency`, `error.kind` | on every failure | what was done, with what, and why it failed, in fixed words |
+| `error`, `error.code`, `duration_ms`, `attempt` | on a failure, when known | the scrubbed error chain, the code of the dependency (an SQLSTATE, a Kafka error number), how long the call took, the number of the attempt |
+| other fields | per message | flattened into the top level |
+| `span` | inside a request | the innermost open span: `{"name":"http.request","http.request.method":…,"http.route":…,"request_id":…,"trace_id":…,"span_id":…}`, or a span opened inside the request. A method outside the HTTP standard is written as `_OTHER`, because a client may send any word |
+| `spans` | inside a request | every open span, outermost first |
 
 Fixed messages:
 
 | Message | Level | Fields | Meaning |
 | --- | --- | --- | --- |
-| `invalid configuration` | ERROR | `variable`, `reason` | one entry per problem; `serve` then exits with status 2 |
+| `invalid configuration` | ERROR | failure, `variable`, `reason` | one entry per problem; the command then exits with status 2 |
+| `the command line is not valid` | ERROR | failure, `reason`, `argument` | a usage error; the command exits with status 2 |
+| `command failed` | ERROR | failure | a command that is no server failed and exits with status 1 |
 | `listening` | INFO | `addr`, `management_addr`, `env`, `version` | start-up marker |
 | `request completed` | INFO | `http.response.status_code`, `duration_ms` | the access log, exactly one per request, `/ping`, 404 and 405 included |
-| `request failed` | ERROR | `error` | the error chain behind a 5xx problem |
-| `panic` | ERROR | `panic` | message and location; the request gets a 500 problem and the process keeps running |
-| `health probe failed` | WARN | `dependency`, `cause` | see the health-probe runbook |
-| `event publication failed` | ERROR | `event_name`, `event_id`, `error` | one per failing subscriber, `error` is the whole error chain joined by a colon and a space; the request still succeeds |
+| `request failed` | ERROR | failure | the error chain behind a 5xx problem |
+| `panic` | ERROR | failure, `panic`, `panic.location` | the place, and the text when it is fixed in the source; the request gets a 500 problem and the process keeps running |
+| `health probe failed` | WARN | failure | see the health-probe runbook |
+| `event publication failed` | ERROR | failure, `event_name`, `event_id` | one per failing subscriber; the request still succeeds |
 | `domain event` | INFO, target `audit` | `event_name`, `event_id`, `aggregate_id`, `occurred_at` | the audit subscriber |
 | `shutdown signal received` | INFO | `signal` | start of the shutdown sequence |
-| `grace period elapsed, forcing shutdown` | WARN | `grace_period` | `serve` then exits with status 1 |
+| `grace period elapsed, forcing shutdown` | WARN | `grace_period_ms` | `serve` then exits with status 1 |
 | `stopped` | INFO | none | `serve` then exits with status 0 |
-| `serve failed` | ERROR | `error` | bind or runtime failure; `serve` then exits with status 1 |
+| `serve failed` | ERROR | failure | bind or runtime failure; `serve` then exits with status 1 |
 | `metrics listening` | INFO | `addr` | a worker answers `GET /metrics` |
-| `worker failed` | ERROR | `command`, `error` | `outbox-relay` or `consume` stopped on a failure and exits with status 1 |
-| `kafka call failed` | WARN | `operation`, `reason` | a call to the brokers failed |
+| `worker failed` | ERROR | failure, `command` | `outbox-relay` or `consume` stopped on a failure and exits with status 1 |
+| `kafka call failed` | WARN | failure | a call to the brokers failed |
+| `waiting for database` | WARN | failure | one failed attempt of `migrate` to connect |
 
-Lines written outside a request (start-up, shutdown) carry no request span.
+"Failure" stands for the fields `operation`, `dependency`, `error.kind` and, when known, `error`, `error.code`, `duration_ms` and `attempt`. Lines written outside a request (start-up, shutdown) carry no request id.
 
-The level filter is `LOG_LEVEL`. It takes `tracing_subscriber::EnvFilter` directives: a level such as `debug`, or per-target levels such as `info,sqlx=warn,audit=info`. An invalid directive is a configuration error. Request and response bodies, request headers other than the request id, and `DATABASE_URL` are never logged.
+The level filter is `LOG_LEVEL`. It takes `tracing_subscriber::EnvFilter` directives: a level such as `warn`, or per-target levels such as `info,sqlx=warn,audit=info`. An invalid directive is a configuration error, and so is a directive that switches on `debug` or `trace` outside `APP_ENV=dev`: the libraries print whole requests at these levels.
+
+### What the log never holds
+
+No line holds personal data or a credential: no name, e-mail address, phone number, client address, user agent, header, cookie, query string, body, password, token, session id or hash of one of them. A client address is written as its network only (`203.0.113.0/24`, `2001:db8:1::/48`). Four layers keep this true ([ADR 0020](adr/0020-safe-logging.md)):
+
+1. The type `Sensitive<T>` holds every credential of the configuration. Its Debug output is `[REDACTED]`, and it cannot be formatted or serialised.
+2. `cargo xtask log-policy`, part of `make architecture`, refuses a log statement with Debug output, a raw error, a message that is no literal, constant or `&'static str`, a value that goes by the name of personal data, of a credential or of a part of a request, or a field that is on no list. It also refuses a text written to stdout or stderr without the log layer, a log macro under another name, `#[instrument]` with arguments or results, a derived `Debug` that shows a credential, a dropped cause where a dependency is called, and a debug level in the values below `deploy/`.
+3. The log format writes the value of a listed field only and scrubs every text: e-mail addresses, IP addresses, phone numbers, tokens, headers, credentials in URLs, query strings, named values such as `token: x`, and values that PostgreSQL or a JSON decoder repeats become `[REDACTED]`. It reads the first 4,000 characters of a text and writes at most 2,000.
+4. The test `log_leaks.rs` starts the real binary, sends markers as every kind of personal value and credential, and fails when a marker appears in the log as text, percent-encoded, in base64 or as SHA-256.
+
+A new field needs a review: add its name to `crates/service/src/telemetry/fields.rs` only when no client can put personal data into it.
+
+### Finding the cause of a failure
+
+Log a failure once, where the cause is known, with `shared_logging::log_failure!`. These filters answer the usual questions:
+
+```sh
+docker compose logs --no-log-prefix app | jq -c 'select(.level == "ERROR")'
+docker compose logs --no-log-prefix app | jq -c 'select(.dependency == "database" and ."error.kind" != null)'
+```
+
+`error.kind` is one of `timeout`, `connection_refused`, `connection_lost`, `unavailable`, `tls`, `authentication`, `permission_denied`, `not_found`, `conflict`, `invalid_data`, `rejected`, `overloaded`, `canceled`, `configuration`, `panic`, `invariant_broken` and `other`.
 
 ### Request ids
 
-The header is `x-request-id`. An inbound value is accepted when it matches `^[A-Za-z0-9._-]{1,128}$`; any other value is dropped and a UUID is generated. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of the first element of `spans` of every log line of the request, also of the lines written inside a span the request opened. To follow one request:
+The header is `x-request-id`. An inbound value is accepted when it is a UUID in its usual form of 36 characters; any other value is dropped and a UUID is generated, because the id is in every log line of the request and a client must not write a text of its own there. The id is echoed on every response, including 404, 405, panic and timeout responses, and it is the field `request_id` of every log line of the request, also of the lines written inside a span the request opened. To follow one request:
 
 ```sh
-docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .request_id == "<id>"))'
+docker compose logs --no-log-prefix app | jq -c 'select(.request_id == "<id>")'
 ```
 
 A client that reports a problem should quote the `x-request-id` of the response; the bug-report template asks for it.
@@ -250,7 +281,7 @@ A client that reports a problem should quote the `x-request-id` of the response;
 The `trace_id` of a request is the one of a valid W3C `traceparent` header (`<version>-<32 hex>-<16 hex>-<2 hex>`, lower case, ids not all zero, version not `ff`). Without one the service starts a new trace. The `span_id` is always new. No response header is added.
 
 ```sh
-docker compose logs --no-log-prefix app | jq -c 'select(any(.spans[]?; .trace_id == "<trace id>"))'
+docker compose logs --no-log-prefix app | jq -c 'select(.trace_id == "<trace id>")'
 ```
 
 ## Metrics
@@ -626,7 +657,7 @@ A message goes to `<topic>.dlq` when its handler fails permanently, when it fail
 
 A record above 64 KiB, or one whose dead letter the broker refuses, is parked without its value and without the headers of the producer: `x-payload-omitted` holds the size, and the value is read at `x-source-topic`, `x-source-partition` and `x-source-offset` while the topic still has it. `redrive` lists such a dead letter and commits past it without publishing anything. When the broker refuses even that, the consumer logs an error with the topic, partition and offset, counts `consumer_messages_dropped_total` and goes on: alert on any increase.
 
-The consumer reads no record batch that decompresses to more than 8 MiB; the events are at most 64 KiB each. Such a batch, or a corrupt one, stops its partition: the log repeats `kafka call failed` with `reason: batch`, the client names the topic, partition and offset, and the lag of the group grows while the other partitions go on. The consumer keeps beating its heartbeat, so `service healthcheck --worker` stays green and the pod is not restarted; a restart would not get past the batch. `consumer_last_poll_timestamp_seconds` does not move on a failed poll, so it goes stale when no other partition has records. Alert on a `consumer_lag` that keeps growing, then look for `reason: batch` in the log. Nothing is skipped on its own, because the events of the batch cannot be told apart. After you have checked the producer, stop the consumers and move the offset of the group past the batch (`kafka-consumer-groups.sh --reset-offsets`).
+The consumer reads no record batch that decompresses to more than 8 MiB; the events are at most 64 KiB each. Such a batch, or a corrupt one, stops its partition: the log repeats `kafka call failed` with `operation: kafka.poll` and `error.kind: invalid_data`, the client names the topic, partition and offset, and the lag of the group grows while the other partitions go on. The consumer keeps beating its heartbeat, so `service healthcheck --worker` stays green and the pod is not restarted; a restart would not get past the batch. `consumer_last_poll_timestamp_seconds` does not move on a failed poll, so it goes stale when no other partition has records. Alert on a `consumer_lag` that keeps growing, then look for `error.kind: invalid_data` in the log. Nothing is skipped on its own, because the events of the batch cannot be told apart. After you have checked the producer, stop the consumers and move the offset of the group past the batch (`kafka-consumer-groups.sh --reset-offsets`).
 
 ### Redrive
 

@@ -1487,6 +1487,7 @@ dependencies = [
  "serde_json",
  "shared-application",
  "shared-domain",
+ "shared-logging",
  "test-support",
  "tokio",
  "tower",
@@ -3399,6 +3400,7 @@ dependencies = [
  "async-graphql",
  "async-trait",
  "axum",
+ "base64 0.23.1",
  "clap",
  "dotenvy",
  "health-check-application",
@@ -3406,11 +3408,14 @@ dependencies = [
  "health-check-infrastructure",
  "http-body-util",
  "humantime",
+ "krafka",
  "rstest",
  "serde_json",
+ "sha2",
  "shared-application",
  "shared-domain",
  "shared-infrastructure",
+ "shared-logging",
  "some-module-application",
  "some-module-domain",
  "some-module-infrastructure",
@@ -3479,6 +3484,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shared-domain",
+ "shared-logging",
  "test-support",
  "thiserror 2.0.24",
  "tokio",
@@ -3511,12 +3517,24 @@ dependencies = [
  "open-feature-ofrep",
  "rstest",
  "shared-domain",
+ "shared-logging",
  "sqlx",
  "test-support",
  "thiserror 2.0.24",
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "shared-logging"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rstest",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -3629,6 +3647,7 @@ dependencies = [
  "serde_json",
  "shared-application",
  "shared-domain",
+ "shared-logging",
  "some-module-domain",
  "test-support",
  "thiserror 2.0.24",
@@ -5089,6 +5108,8 @@ version = "0.1.0"
 dependencies = [
  "cargo_metadata",
  "clap",
+ "proc-macro2",
+ "rstest",
  "serde",
  "serde_json",
  "thiserror 2.0.24",

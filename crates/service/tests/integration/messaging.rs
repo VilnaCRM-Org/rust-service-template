@@ -37,7 +37,7 @@ fn config(database: &str, brokers: Option<&str>) -> Config {
     let Command::Serve(mut args) = Cli::parse_from(["service", "serve"]).command else {
         panic!("`serve` arguments expected");
     };
-    args.database.url = Some(database.to_owned());
+    args.database.url = Some(database.to_owned().into());
     args.kafka.bootstrap_servers = brokers.map(str::to_owned);
     Config::from_args(args).unwrap()
 }

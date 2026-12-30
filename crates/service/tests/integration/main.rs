@@ -9,6 +9,10 @@ mod export;
 #[cfg(test)]
 mod healthcheck;
 #[cfg(test)]
+mod log_leaks;
+#[cfg(test)]
+mod log_markers;
+#[cfg(test)]
 mod messaging;
 #[cfg(test)]
 mod migrate;

@@ -1,120 +1,123 @@
 //! `service migrate` and `service migrate revert`: wait for the database, then apply every pending
-//! migration or revert the most recently applied one. Output is plain text.
+//! migration or revert the most recently applied one. It runs as a Job, so everything it says is a
+//! log entry.
 
 use std::error::Error;
-use std::io::{self, Write};
+use std::io;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use shared_infrastructure::persistence::{MIGRATOR, connect_lazy};
+use shared_logging::{Dependency, DependencyFailure, log_failure};
 use sqlx::migrate::Migrate as _;
 use sqlx::{ConnectOptions as _, PgPool};
-use tokio::runtime::Runtime;
 use tokio::time::Instant;
 
 use crate::cli::{MigrateAction, MigrateArgs};
-use crate::command::{self, REJECTED};
-use crate::config::{ConfigErrors, MigrateSettings};
+use crate::command::{self, serve};
+use crate::config::MigrateSettings;
+use crate::telemetry;
 
 /// Pause between two attempts to reach the database.
 const ATTEMPT_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Applies the pending migrations (`applied <n> migration(s)`) or, with the action `revert`,
-/// reverts the most recent one (`reverted <version>` or `nothing to revert`).
+/// Applies the pending migrations or, with the action `revert`, reverts the most recent one.
 ///
-/// Returns 0 on success, 1 when the database stays unreachable or a migration fails (the error is
-/// printed as `error: <message>`) and 2 for an invalid configuration, which is reported as one
-/// line `<VARIABLE>: <reason>` per problem.
-pub fn run(args: &MigrateArgs, stdout: &mut dyn Write, stderr: &mut dyn Write) -> ExitCode {
-    let outcome = match MigrateSettings::from_args(args) {
-        Ok(settings) => execute(&settings, args.action, stdout, stderr).map_err(Failure::Run),
-        Err(errors) => Err(Failure::Rejected(errors)),
+/// The entry is `applied the pending migrations` with their `count`, `reverted the migration` with
+/// its `version`, or `nothing to revert`.
+///
+/// Returns 0 on success, 1 when the database stays unreachable or a migration fails (the entry
+/// `command failed` says why) and 2 for an invalid configuration, which is one entry
+/// `invalid configuration` per problem.
+pub fn run(args: &MigrateArgs) -> ExitCode {
+    telemetry::init_command();
+    let settings = match MigrateSettings::from_args(args) {
+        Ok(settings) => settings,
+        Err(errors) => return serve::report(&errors),
     };
-    match outcome {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(Failure::Run(error)) => command::failure(&*error, stderr),
-        Err(Failure::Rejected(errors)) => reject(&errors, stderr)
-            .map_or_else(|error| command::failure(&error, stderr), |()| rejected()),
+    match execute(&settings, args.action) {
+        Ok(done) => {
+            log_done(done);
+            ExitCode::SUCCESS
+        }
+        Err(error) => command::failure("database.migrate", Dependency::Database, &*error),
     }
 }
 
-enum Failure {
-    Run(Box<dyn Error>),
-    Rejected(ConfigErrors),
+/// What the command did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Done {
+    /// So many migrations were pending.
+    Applied(usize),
+    /// The migration of this version is not applied any more.
+    Reverted(i64),
+    /// No migration was applied.
+    Nothing,
 }
 
-fn rejected() -> ExitCode {
-    ExitCode::from(REJECTED)
+fn log_done(done: Done) {
+    let message = match done {
+        Done::Applied(_) => "applied the pending migrations",
+        Done::Reverted(_) => "reverted the migration",
+        Done::Nothing => "nothing to revert",
+    };
+    let (count, version) = match done {
+        Done::Applied(count) => (Some(count), None),
+        Done::Reverted(version) => (None, Some(version)),
+        Done::Nothing => (None, None),
+    };
+    tracing::info!(count, version, "{message}");
 }
 
-fn reject(errors: &ConfigErrors, stderr: &mut dyn Write) -> io::Result<()> {
-    for problem in errors.problems() {
-        writeln!(stderr, "{}: {}", problem.variable, problem.reason)?;
-    }
-    Ok(())
-}
-
+/// Waits for the database, does the action and says what was done.
 fn execute(
     settings: &MigrateSettings,
     action: Option<MigrateAction>,
-    stdout: &mut dyn Write,
-    stderr: &mut dyn Write,
-) -> Result<(), Box<dyn Error>> {
-    // The report goes through `dyn Write` values that cannot cross threads, so the asynchronous
-    // parts are small futures driven one at a time and every line is written between them.
-    let runtime = tokio::runtime::Builder::new_current_thread()
+) -> Result<Done, Box<dyn Error>> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?;
-    let _entered = runtime.enter();
-    let pool = connect_lazy(&settings.database)?;
-    let wait = Wait {
-        attempts: settings.wait_timeout.as_secs().max(1),
-        timeout: settings.wait_timeout,
-        limit: settings.database.acquire_timeout,
-    };
-    wait_for_database(&runtime, &pool, wait, stderr)?;
-    match action {
-        None => {
-            let applied = runtime.block_on(apply(&pool))?;
-            writeln!(stdout, "applied {applied} migration(s)")?;
-        }
-        Some(MigrateAction::Revert) => match runtime.block_on(revert(&pool))? {
-            Some(version) => writeln!(stdout, "reverted {version}")?,
-            None => writeln!(stdout, "nothing to revert")?,
-        },
-    }
-    Ok(())
+        .build()?
+        .block_on(async {
+            let pool = connect_lazy(&settings.database)?;
+            let wait = Wait {
+                attempts: u32::try_from(settings.wait_timeout.as_secs())
+                    .unwrap_or(u32::MAX)
+                    .max(1),
+                timeout: settings.wait_timeout,
+                limit: settings.database.acquire_timeout,
+            };
+            wait_for_database(&pool, wait).await?;
+            Ok(match action {
+                None => Done::Applied(apply(&pool).await?),
+                Some(MigrateAction::Revert) => {
+                    revert(&pool).await?.map_or(Done::Nothing, Done::Reverted)
+                }
+            })
+        })
 }
 
 /// Tries to open a connection, one attempt per second, until the wait timeout has elapsed, and
-/// reports every failed attempt on `stderr`. The error of the last attempt is returned.
+/// logs every failed attempt. The error of the last attempt is returned.
 ///
 /// The timeout is a deadline measured from the first attempt: an attempt is limited to the time
 /// left, and no attempt starts once the deadline has passed. A wait shorter than a second still
 /// makes one attempt. An attempt is one connection, not a pool acquisition: a pool retries until
 /// its own timeout, so the attempts would no longer be a second apart. Each attempt lasts at most
 /// `Wait::limit`.
-fn wait_for_database(
-    runtime: &Runtime,
-    pool: &PgPool,
-    wait: Wait,
-    stderr: &mut dyn Write,
-) -> Result<(), Box<dyn Error>> {
+async fn wait_for_database(pool: &PgPool, wait: Wait) -> Result<(), sqlx::Error> {
     let started = Instant::now();
     for number in 1..wait.attempts {
         let limit = wait.limit.min(time_left(started, wait.timeout));
-        let Err(error) = attempt(runtime, pool, limit, number, stderr) else {
+        let Err(error) = attempt(pool, limit, number).await else {
             return Ok(());
         };
-        runtime.block_on(tokio::time::sleep(
-            ATTEMPT_INTERVAL.min(time_left(started, wait.timeout)),
-        ));
+        tokio::time::sleep(ATTEMPT_INTERVAL.min(time_left(started, wait.timeout))).await;
         if time_left(started, wait.timeout).is_zero() {
             return Err(error);
         }
     }
     let limit = wait.limit.min(time_left(started, wait.timeout));
-    attempt(runtime, pool, limit, wait.attempts, stderr)
+    attempt(pool, limit, wait.attempts).await
 }
 
 fn time_left(started: Instant, timeout: Duration) -> Duration {
@@ -124,30 +127,34 @@ fn time_left(started: Instant, timeout: Duration) -> Duration {
 #[derive(Clone, Copy)]
 struct Wait {
     /// The most attempts that fit into `timeout`, one per second, and at least one.
-    attempts: u64,
+    attempts: u32,
     timeout: Duration,
     limit: Duration,
 }
 
-fn attempt(
-    runtime: &Runtime,
-    pool: &PgPool,
-    limit: Duration,
-    number: u64,
-    stderr: &mut dyn Write,
-) -> Result<(), Box<dyn Error>> {
+async fn attempt(pool: &PgPool, limit: Duration, number: u32) -> Result<(), sqlx::Error> {
+    let started = Instant::now();
     let options = pool.connect_options();
-    let connecting = tokio::time::timeout(limit, options.connect());
-    let error = match runtime.block_on(connecting) {
-        Ok(Ok(_connection)) => return Ok(()),
-        Ok(Err(error)) => error,
-        Err(_elapsed) => sqlx::Error::Io(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "the connection attempt timed out",
-        )),
-    };
-    writeln!(stderr, "waiting for database (attempt {number}): {error}")?;
-    Err(error.into())
+    let connected = tokio::time::timeout(limit, options.connect())
+        .await
+        .unwrap_or_else(|_elapsed| Err(timed_out()));
+    connected.map(drop).inspect_err(|error| {
+        log_waiting(error, started.elapsed(), number);
+    })
+}
+
+fn timed_out() -> sqlx::Error {
+    sqlx::Error::Io(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "the connection attempt timed out",
+    ))
+}
+
+fn log_waiting(error: &sqlx::Error, waited: Duration, number: u32) {
+    let failure = DependencyFailure::caused_by("database.connect", Dependency::Database, error)
+        .after(waited)
+        .on_attempt(number);
+    log_failure!(WARN, failure, "waiting for database");
 }
 
 /// Applies every pending migration and returns how many were applied.
