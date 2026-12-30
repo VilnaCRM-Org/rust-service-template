@@ -88,6 +88,12 @@ The matrix job `native-image` has an aggregator job with a fixed name. The aggre
 | --- | --- | --- | --- |
 | `release` | release / Release shape | only the release App changes `deploy/chart/release.yaml` | yes |
 
+### `service-diff.yml` (service-diff)
+
+| Job | Check name | Gate | Required |
+| --- | --- | --- | --- |
+| `manifests` | manifests / Render service diff, manifests / Comment service diff | none (a comment with the diff of the rendered chart) | no, until it ran on a few pull requests |
+
 `publish.yml` runs on a push to `main` only. Its jobs `release` and `smoke` have no pull-request check.
 
 ### Deployment settings
@@ -138,7 +144,7 @@ The file is the PHP template's `.coderabbit.yaml` unchanged (FR97). The test "FR
 
 No step reads a secret in a condition. A job that needs an optional secret writes a notice to its log when the secret is missing and skips the later steps, so a repository without any of these settings stays green. `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` are not used.
 
-Pull requests from forks and from Dependabot run with a read-only token and without secrets; the steps that need more are skipped by condition.
+Pull requests from forks and from Dependabot run with a read-only token and without secrets; the steps that need more are skipped by condition. One exception: the diff comment of `service-diff.yml` is skipped for forks only, and its `pull-requests: write` also applies to Dependabot.
 
 ## Labels to create
 

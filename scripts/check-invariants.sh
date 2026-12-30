@@ -235,6 +235,8 @@ check_workflow_hygiene() {
     # release and sync jobs of a workflow that no pull request starts, and issues in its job nightly-alert.
     function grant(scope) {
       if (scope == "security-events" && (job in scanning)) return
+      # The rendered-diff comment: only this job of this caller of a bootstrap-infrastructure workflow.
+      if (scope == "pull-requests" && job == "manifests" && FILENAME ~ /(^|\/)service-diff\.yml$/) return
       if (!pull_requests && (job in exempt)) return
       if (!pull_requests && scope == "issues" && job == "nightly-alert") return
       out("job " job " grants " scope ": write")
