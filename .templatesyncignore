@@ -48,6 +48,7 @@ crates/service/src/http/router/tests.rs
 crates/service/tests/integration/bootstrap.rs
 crates/service/tests/integration/migrate.rs
 crates/service/tests/integration/serve.rs
+crates/service/tests/integration/log_leaks.rs
 crates/service/tests/integration/panic.rs
 crates/service/tests/integration/messaging.rs
 crates/service/src/openapi.rs
