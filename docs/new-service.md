@@ -80,6 +80,8 @@ A service adds to these files, and the template sync ignores them so that the ad
 | `crates/service/src/http/router/tests.rs` and `crates/service/tests/integration/{bootstrap,migrate,serve,panic,log_leaks}.rs` | the tests that construct `Adapters` and call the routes, the table and the migration of the example context; keep them in step with your wiring |
 | files changed through an extension seam (see `docs/extension-seams.md`) | the change the seam describes; the template does not ignore these files, so add each synchronised path you change, in full from the root of the repository, to your `.templatesyncignore` in the same pull request and apply later template changes to it by hand |
 
+Your `.templatesyncignore` is yours: a sync does not change it. When the template adds a file to this table, as it did with `log_leaks.rs`, a service that exists already takes two steps by hand. First copy the file and adapt it, because `main.rs` of the integration tests arrives with a sync and names the module. Then add its path to your list, before the next sync writes over your copy.
+
 `Makefile` and `docs/make-targets.md` are synchronised, not ignored; a service adds targets through the fragment of section 6 instead.
 
 ## 8. Secrets, variables and labels to create
