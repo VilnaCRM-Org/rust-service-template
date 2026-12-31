@@ -12,6 +12,7 @@ use shared_domain::value_object::uuid::Uuid;
 use shared_infrastructure::persistence::MIGRATOR;
 use shared_infrastructure::persistence::outbox::{OutboxLease, PgOutboxStore, append};
 use sqlx::{PgPool, Postgres, Transaction};
+use test_support::log::LogRecorder;
 use tokio::sync::{Notify, Semaphore};
 
 fn message(number: u128) -> OutboxMessage {
@@ -753,6 +754,7 @@ impl MessagePublisher for Saboteur {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_relay_that_cannot_mark_its_rows_twice_reports_it(pool: PgPool) {
     seed(&pool, &[message(1)]).await;
+    let (recorder, _guard) = LogRecorder::install();
 
     let report = store(&pool)
         .relay_batch(10, &Saboteur(pool.clone()))
@@ -761,6 +763,19 @@ async fn a_relay_that_cannot_mark_its_rows_twice_reports_it(pool: PgPool) {
 
     assert!(report.settle_failed);
     assert_eq!((report.published, report.unmarked), (0, 0));
+    let lines = recorder.lines();
+    let attempts: Vec<_> = lines
+        .iter()
+        .filter(|line| line.field("operation") == Some("outbox.settle"))
+        .map(|line| (line.message.as_str(), line.field("attempt")))
+        .collect();
+    assert_eq!(
+        attempts,
+        [
+            ("the outbox relay marks its rows again", Some("1")),
+            ("the outbox relay could not mark its rows twice", Some("2")),
+        ]
+    );
 }
 
 /// The statistics say that next to nothing waits, as after a quiet time that ended in a burst.

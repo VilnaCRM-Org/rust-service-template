@@ -167,7 +167,8 @@ fn a_batch_that_published_something_without_a_failure_is_followed_at_once(
 }
 
 #[tokio::test]
-async fn a_store_failure_is_a_round_with_nothing_published() {
+async fn a_store_failure_is_a_logged_round_with_nothing_published() {
+    let (recorder, _guard) = LogRecorder::install();
     let store = ScriptedStore::answering(vec![Err(OutboxStoreError)]);
     let (metrics, beats) = (
         Arc::new(CountingRelayMetrics::default()),
@@ -179,6 +180,15 @@ async fn a_store_failure_is_a_round_with_nothing_published() {
     assert_eq!(outcome.published, 0);
     assert_eq!(metrics.published_total(), 0);
     assert_eq!(metrics.failures_total(), 0);
+    let lines = recorder.lines();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].level, tracing::Level::WARN);
+    assert_eq!(
+        lines[0].message,
+        "the outbox relay could not read the outbox"
+    );
+    assert_eq!(lines[0].field("operation"), Some("outbox.read"));
+    assert_eq!(lines[0].field("error.kind"), Some("unavailable"));
 }
 
 #[tokio::test(start_paused = true)]
